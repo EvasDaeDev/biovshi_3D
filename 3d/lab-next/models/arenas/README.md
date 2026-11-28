@@ -9,3 +9,5 @@ Surveillance camera fixtures should use `camera_XX_*` names (housing, hood, lens
 
 
 `eccepry_crossed_loc.glb`: separate cross arena; `nav_mesh` must have upward flat floor and inward vertical walls on a single orthogonal 12-edge cross perimeter. Four `camera_XX_*` fixtures define end mounts. Do not mark as visual-only CI asset: the mesh defines physics/navigation.
+
+For Cross Blender preview materials, procedural Color Ramp nodes are not exported by standard glTF. Use constant Principled Base Color for GLB export (generator MATERIAL_MODE='EXPORT', or its --export-glb path). Stage recovers missing known Cross_*_Gradient palette colors only, preserving explicit colors/textures and all binary geometry. This is a fallback to the generator defaults, not recovery of later custom Blender edits.

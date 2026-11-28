@@ -116,6 +116,7 @@ try{
   await page.locator('#scenario').selectOption('location-cross');
   await page.waitForFunction(()=>{const d=document.getElementById('stats').dataset;return d.state==='running'&&d.location==='cross'&&Number(d.tick)>3;},{},{timeout:45000});
   assert.equal(await page.locator('#stats').getAttribute('data-arena-geometry'),'glb');
+  assert.ok(Number(await page.locator('#stats').getAttribute('data-arena-visual-colors'))>3,'Cross GLB must retain distinct base colors, not just emissive lamps');
   assert.equal(await page.locator('#stats').getAttribute('data-nav-floor-triangles'),'10');
   assert.equal(await page.locator('#stats').getAttribute('data-nav-wall-segments'),'12');
   const mounts=[];

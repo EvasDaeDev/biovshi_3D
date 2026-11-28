@@ -317,6 +317,7 @@ function reset(savedFloor=null){try{if(frameRequest)cancelAnimationFrame(frameRe
  stats.dataset.arenaGeometry=visual?'glb':'native';
  stats.dataset.arenaVisualMeshes=visual?String(visual.children.length):'0';
  stats.dataset.arenaVisualTriangles=visual?String(visual.userData.triangles):'0';
+ stats.dataset.arenaVisualColors=String(new Set((visual?.children??[]).map(mesh=>mesh.material.color?.getHex()).filter(color=>color!==undefined)).size);
  stats.dataset.navFloorTriangles=String(location?.navMesh?.floorTriangles.length??0);
  stats.dataset.navWallSegments=String(location?.navMesh?.perimeter.length??0);
  if(!visual&&location&&location.shape!=='circle'){
