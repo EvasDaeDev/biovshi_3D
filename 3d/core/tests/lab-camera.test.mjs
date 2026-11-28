@@ -17,7 +17,7 @@ const fighter=(x,z)=>[{a:[x,.2,z],b:[x,1.58,z],radius:.12}];
 test('every arena has four distinct unobstructed mounts 3 m above the floor',()=>{
  for(const arena of Object.values(catalog)){
   const {camera,controller}=setup(arena),mounts=new Set();
-  assert.equal(arena.boundaryHeight,3.1);
+  assert.equal(arena.boundaryHeight,arena.id==='cross'?2.5:3.1);
   for(let i=1;i<=4;i++){
    controller.select('corner-'+i);
    const {x,y,z}=camera.position;

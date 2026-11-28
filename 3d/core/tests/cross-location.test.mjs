@@ -5,7 +5,7 @@ import {readCrossLocation} from '../scripts/cross-location.mjs';
 import {PolygonNavigation} from '../dist/arena/polygon-navigation.js';
 import {LabSimulationCore,createAuthoredCombatConfig,FIXED_DT} from '../dist/index.js';
 import {DebrisWorld} from '../../lab-next/debris.js';
-import RAPIER from '@dimforge/rapier3d-compat';
+import RAPIER from '../node_modules/@dimforge/rapier3d-compat/rapier.es.js';
 
 const bytes=await readFile(new URL('../../lab-next/models/arenas/eccepry_crossed_loc.glb',import.meta.url));
 const cross=readCrossLocation(bytes),nav=new PolygonNavigation(cross);

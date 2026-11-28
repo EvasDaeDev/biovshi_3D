@@ -29,10 +29,15 @@ export class DebrisWorld {
   if(location?.navMesh){
    // Static floor from the cleaned authored triangles. No legacy 14m slab
    // or +/-7m safety box inside the long corridors.
-   const vertices=new Float32Array(location.navMesh.floorTriangles.flat(2));
-   const indices=Uint32Array.from({length:vertices.length/3},(_,i)=>i);
+   const points=[],indices=[],weld=new Map();
+   for(const triangle of location.navMesh.floorTriangles)for(const p of triangle){
+    const key=p.join(',');
+    if(!weld.has(key)){weld.set(key,points.length/3);points.push(...p);}
+    indices.push(weld.get(key));
+   }
+   const vertices=new Float32Array(points);
    const body=this.world.createRigidBody(R.RigidBodyDesc.fixed());
-   this.world.createCollider(R.ColliderDesc.trimesh(vertices,indices).setFriction(.95),body);
+   this.world.createCollider(R.ColliderDesc.trimesh(vertices,new Uint32Array(indices)).setFriction(.95),body);
   }else{
   const floor=this.world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(0,-.19,0));
   this.world.createCollider(R.ColliderDesc.cuboid(7,.19,7).setFriction(.95),floor);
@@ -71,7 +76,7 @@ export class DebrisWorld {
    for(let i=0;i<boundary.length;i++){
     const a=boundary[i],b=boundary[(i+1)%boundary.length];
     const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz),yaw=-Math.atan2(dz,dx);
-    const height=location.boundaryHeight??2.8,offset=location.navMesh||location.shape==='circle'?.10:0;
+    const height=location.boundaryHeight??2.8,offset=(location.navMesh||location.shape==='circle')?.10:0;
     const body=this.world.createRigidBody(R.RigidBodyDesc.fixed()
      .setTranslation((a.x+b.x)/2+dz/len*offset,height/2,(a.z+b.z)/2-dx/len*offset)
      .setRotation({x:0,y:Math.sin(yaw/2),z:0,w:Math.cos(yaw/2)}));

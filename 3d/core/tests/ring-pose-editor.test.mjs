@@ -6,9 +6,9 @@ import {buildLocationCatalog} from '../scripts/catalog-locations.mjs';
 import {LabSimulationCore,PolygonNavigation,createAuthoredCombatConfig,FIXED_DT} from '../dist/index.js';
 import {buildEditedPose,readPoseDocument,referencePose} from '../dist/rig/pose-editor.js';
 
-test('the active catalog exposes two native arenas and the 9 m ring protects its perimeter',async()=>{
+test('the active catalog retains ring and square and the 9 m ring protects its perimeter',async()=>{
  const catalog=await buildLocationCatalog();
- assert.deepEqual(Object.keys(catalog),['ring','square']);
+ assert.deepEqual(Object.keys(catalog),['ring','square',...(catalog.cross?['cross']:[])]);
  const {ring}=catalog;
  assert.equal(ring.shape,'circle');
  assert.equal(ring.capacity,8);

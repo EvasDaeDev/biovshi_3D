@@ -86,6 +86,8 @@ export function readCrossLocation(bytes){
  do{loop.push({x:p[0],z:p[2]});p=next.get(key(p));if(!p||loop.length>next.size)fail('open boundary');}while(key(p)!==key(first));
  if(loop.length!==next.size||loop.length!==12)fail('requires single 12-edge orthogonal cross');
  if(area(loop)<0)loop.reverse();
+ const start=loop.reduce((best,p,i)=>p.x<loop[best].x||p.x===loop[best].x&&p.z<loop[best].z?i:best,0);
+ loop.push(...loop.splice(0,start));
  // Cross is exactly a union of two rectangles. Derive excluded corners
  // from the welded floor contour, not hand-authored dimensions.
  const xs=[...new Set(loop.map(p=>p.x))].sort((a,b)=>a-b),zs=[...new Set(loop.map(p=>p.z))].sort((a,b)=>a-b);
