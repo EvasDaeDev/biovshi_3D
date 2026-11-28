@@ -59,18 +59,26 @@ function transaction(key,kind,value,{indexedDB=globalThis.indexedDB,timeoutMs=15
  });
 }
 
+function readStoredFloor(input,arenaId){
+ const floor=readFloorHistory(input,arenaId),texture=input.oilTexture;
+ if(texture===undefined)return floor;
+ if(!(texture instanceof Blob)||texture.type!=='image/png'||texture.size===0||texture.size>17*1024*1024)
+  throw new RangeError('Invalid baked oil texture');
+ return {...floor,oilTexture:texture};
+}
+
 export function loadFloorHistory(sessionId,arenaId,options){
  const key=floorScopeKey(sessionId,arenaId);
  return inOrder(key,async()=>{
   const saved=await transaction(key,'read',undefined,options);
-  return saved===undefined?null:readFloorHistory(saved,arenaId);
+  return saved===undefined?null:readStoredFloor(saved,arenaId);
  });
 }
 
 export function saveFloorHistory(sessionId,arenaId,snapshot,options){
  const key=floorScopeKey(sessionId,arenaId);
  // Validation precedes opening a DB or replacing a previous valid snapshot.
- const copy=readFloorHistory(snapshot,arenaId);
+ const copy=readStoredFloor(snapshot,arenaId);
  return inOrder(key,()=>transaction(key,'write',copy,options));
 }
 

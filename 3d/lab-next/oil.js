@@ -4,8 +4,14 @@ import {FLOOR_OIL_LIMIT} from '../core/dist/arena/floor-history.js';
 
 // Round the endpoints in centimetres and keep the original continuous growth.
 const smallDiameter=metres=>Math.ceil(metres*125)/100;
-const SMALL_START=smallDiameter(.070),SMALL_END=smallDiameter(.105);
+const SMALL_START=smallDiameter(.070)*1.5,SMALL_END=smallDiameter(.105)*1.5;
+export const OIL_OPACITY=.82;
+export function oilRadius(mark,age){
+ return mark.radius===undefined?(SMALL_START+(SMALL_END-SMALL_START)*Math.min(1,age/3))/2:poolRadius(mark.radius,age);
+}
 const luma=({r,g,b})=>.2126*r+.7152*g+.0722*b;
+
+export const oilDryBrightness=THREE=>luma(new THREE.Color(0x160c09))/luma(new THREE.Color(0x380607));
 
 /** Visual-only stains. Dry marks keep their instance data until evicted. */
 export class OilMarks {
@@ -13,14 +19,14 @@ export class OilMarks {
   const geometry=new THREE.PlaneGeometry(2,2);
   this.tiles=new THREE.InstancedBufferAttribute(new Float32Array(FLOOR_OIL_LIMIT*4),4);
   geometry.setAttribute('oilTile',this.tiles);
-  const material=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.82,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
+  const material=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:OIL_OPACITY,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
   applyOilAtlas(material,atlases);
   this.mesh=new THREE.InstancedMesh(geometry,material,FLOOR_OIL_LIMIT);
   this.mesh.frustumCulled=false;scene.add(this.mesh);
   this.dummy=new THREE.Object3D();this.dummy.rotation.x=-Math.PI/2;
   this.color=new THREE.Color();
   // Keep the former wet-to-dry brightness change over the painted hues.
-  this.dryBrightness=luma(new THREE.Color(0x160c09))/luma(new THREE.Color(0x380607));
+  this.dryBrightness=oilDryBrightness(THREE);
   this.reset();
  }
  reset(){this.mesh.count=0;this.lastTick=-1;this.firstId=-1;this.lastId=-1;this.slots=[];this.growing=false;}
@@ -36,7 +42,7 @@ export class OilMarks {
    if(old?.dry)return;
    const age=Math.max(0,(tick-p.tick)/60),fade=Math.min(1,age/18);
    const angle=old?.angle??(p.radius===undefined?0:oilPoolAngle(p));
-   const radius=p.radius===undefined?(SMALL_START+(SMALL_END-SMALL_START)*Math.min(1,age/3))/2:poolRadius(p.radius,age);
+   const radius=oilRadius(p,age);
    if(p.radius!==undefined&&age<3)this.growing=true;
    if(radius!==old?.radius){
     this.dummy.position.set(p.point[0],p.point[1]+.008,p.point[2]);this.dummy.rotation.z=angle;

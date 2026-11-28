@@ -68,6 +68,7 @@ export class PatientGait {
   private carriage:ArmCarriage;
   private expressive:ReadonlyMap<string,RigPose>|undefined;
   /** Resolve expressive targets once per fixed tick. IK still owns lengths and supports. */
+  setGuardStrike(seed:number,id:number,sequence:number):void{if(this.organic)this.carriage.setGuardStrike(seed,id,sequence);}
   advanceExpression(dt:number,hurt=false,intent:'stance'|'aggressive'|'stalk'|'freeze'='stance',guard=intent==='aggressive',bearing=0):void{
     if(!this.authored)return;
     if(this.organic)this.carriage.advanceAttention(dt,guard&&!hurt&&this.proneAmount===0&&this.hopSample.phase==='idle',bearing);

@@ -19,7 +19,7 @@ test('idle and guard lean forward, stagger feet and counter-pitch neck',()=>{
   assert.ok(Math.abs(angle(neck.a,neck.b))<2);
   assert.ok(Math.abs(f[0][2]-f[1][2])>.08);
   assert.ok(Math.abs(f[0][0]-f[1][0])>(guard?.58:.44));
-  for(const side of ['L','R']){const hand=get(side+'.hand'),upper=get(side+'.upperArm');assert.ok(hand.a[2]<upper.a[2]-.25);if(guard)assert.ok(hand.a[1]>upper.a[1]+.12);}
+  for(const side of ['L','R']){const hand=get(side+'.hand'),upper=get(side+'.upperArm');assert.ok(hand.a[2]<upper.a[2]-.25);if(guard)assert.ok(hand.a[1]<upper.a[1]-.4);}
  }
 });
 

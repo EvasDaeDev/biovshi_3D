@@ -12,6 +12,7 @@ const elbow=[0,-.36,0],hand=[0,-.68,0];
 const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
 const pitch=(v)=>Math.atan2(-v[2],-v[1])*180/Math.PI;
 const sub=(a,b)=>a.map((v,i)=>v-b[i]);
+const bend=(upper,lower)=>Math.acos(upper.reduce((sum,v,i)=>sum+v*lower[i],0)/(Math.hypot(...upper)*Math.hypot(...lower)))*180/Math.PI;
 test('walk both directions raises arms 30–40 degrees, toward the observed target',()=>{
  for(const speed of [-1.2,1.2])for(const side of [-1,1]){
   const a=new ArmCarriage(BASE_MOTION_PROFILE);
@@ -25,11 +26,12 @@ test('walk both directions raises arms 30–40 degrees, toward the observed targ
   assert.ok(Math.abs(dist(q.elbow,q.hand)-.32)<1e-9);
  }
 });
-test('combat guard raises the hands toward the head; sprint overrides guard smoothly and leans forward',()=>{
+test('combat guard keeps the hands low; sprint overrides guard smoothly and leans forward',()=>{
  const a=new ArmCarriage(BASE_MOTION_PROFILE);
  for(let i=0;i<180;i++){a.advanceMotion(dt,1.4,1.4,false,true);a.advanceAttention(dt,true,0);}
  const guard=a.offsets(-1,elbow,hand,0);
- assert.ok(guard.hand[1]>.14&&guard.hand[1]<.30);assert.ok(guard.hand[2]<-.35);
+ assert.ok(guard.hand[1]<-.4&&guard.hand[2]<-.30);
+ assert.ok(Math.abs(bend(guard.elbow,sub(guard.hand,guard.elbow))-20)<.01);
  let prev=guard;
  for(let i=0;i<180;i++){
   a.advanceMotion(dt,5,5,true,true);a.advanceAttention(dt,true,0);
@@ -54,12 +56,12 @@ test('live gait carries arms at steady walk, run and guard without changing bone
   const p=g.pose(2,root,0,3);
   for(const v of p)assert.ok(Math.abs(dist(v.a,v.b)-LAB_SEGMENTS.find(s=>s.id===v.id).nominalLength)<1e-7,v.id);
   const get=id=>p.find(v=>v.id===id),mid=v=>v.a.map((x,i)=>(x+v.b[i])*.5);
-  return {arms:['L','R'].map(side=>({upper:sub(get(side+'.upperArm').b,get(side+'.upperArm').a),hand:sub(get(side+'.hand').a,get(side+'.upperArm').a)})),lean:mid(get('chest'))[2]-mid(get('pelvis'))[2]};
+  return {arms:['L','R'].map(side=>({lower:sub(get(side+'.lowerArm').b,get(side+'.lowerArm').a),upper:sub(get(side+'.upperArm').b,get(side+'.upperArm').a),hand:sub(get(side+'.hand').a,get(side+'.upperArm').a)})),lean:mid(get('chest'))[2]-mid(get('pelvis'))[2]};
  };
  const walk=sample(1.4,false),back=sample(-1.4,false),run=sample(5.7,false),guard=sample(0,true);
  for(const p of [walk,back])for(const a of p.arms)assert.ok(pitch(a.upper)>=29&&pitch(a.upper)<=41);
  for(const a of run.arms)assert.ok(pitch(a.upper)>=24&&pitch(a.upper)<=46);
- for(const a of guard.arms)assert.ok(a.hand[1]>.12&&a.hand[1]<.32);
+ for(const a of guard.arms){assert.ok(a.hand[1]<-.4);assert.ok(bend(a.upper,a.lower)>=10&&bend(a.upper,a.lower)<=30);}
  assert.ok(run.lean<walk.lean-.06,JSON.stringify({walk,run}));
 });
 
@@ -79,4 +81,19 @@ test('guard and run transitions remain bounded in both directions across profile
    if(running)assert.ok(pitch(previous.elbow)>=24.99&&pitch(previous.elbow)<=45.01);
   }
  }
+});
+
+test('successive strikes choose distinct guard bends inside 10–30 degrees',()=>{
+ const a=new ArmCarriage(BASE_MOTION_PROFILE),angles=[];
+ for(let strike=1;strike<=8;strike++){
+  a.setGuardStrike(19,2,strike);
+  for(let i=0;i<180;i++)a.advanceAttention(dt,true,.35);
+  for(const side of [-1,1]){
+   const p=a.offsets(side,elbow,hand,0);
+   const degrees=bend(p.elbow,sub(p.hand,p.elbow));
+   assert.ok(degrees>=10&&degrees<=30,degrees);
+   angles.push(degrees.toFixed(3));
+  }
+ }
+ assert.ok(new Set(angles).size>=12);
 });

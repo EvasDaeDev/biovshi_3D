@@ -73,6 +73,7 @@ export class LabSimulationCore implements SimulationCore {
   private handoffPrevious:Map<number,readonly RigPose[]>|null=null;
   private handoffTick=-1;
   private rng = 0;
+  private roundSeed=0;
   private oilRng=0;private oilMarks:OilMark[]=[];private nextMark=0;
   private ready = false;
   private mounds=new TerrainMounds();
@@ -156,6 +157,7 @@ export class LabSimulationCore implements SimulationCore {
     this.dynamicBalance=config.labDynamicBalance===true;
     this.episodes.reset();this.events=[];this.flights=[];this.nextFlight=0;this.hitCount=0;this.detachedCount=0;
     this.collisionStats = {tests:0,contacts:0,wallContacts:0};
+    this.roundSeed=config.seed;
     this.ready = true;
     for(const a of this.actors)a.gait.advance(this.gaitPoint([a.x,a.y,a.z]),a.yaw,0,0,this.gaitGround(a),mobilityFor(a.segments),a.segments);
   }
@@ -1054,6 +1056,7 @@ export class LabSimulationCore implements SimulationCore {
       // expression used during sprint. Aim from an observed target only.
       const aim=a.lookTarget,guard=this.combat&&!this.fightEnded&&(!!a.strike.punch||!!aim&&!!a.gazeFocus&&Math.hypot(a.gazeFocus[0]-a.x,a.gazeFocus[2]-a.z)<1.9);
       const armBearing=aim?wrap(Math.atan2(aim.x-a.x,-(aim.z-a.z))-a.yaw):0;
+      if(a.strike.phase(this.tick)==='recover')a.gait.setGuardStrike(this.roundSeed,a.id,a.strike.attempts);
       a.gait.advanceExpression(dt,a.impact.active,intent,guard,armBearing);
     }
     this.tick++;

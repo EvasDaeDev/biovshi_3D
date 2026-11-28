@@ -22,6 +22,7 @@ import {manualInput,capturesTextInput} from './manual-control.js';
 import {Playback} from './playback.js';
 import {reviewInput,measureMotion} from './motion-review.js';
 import {OilMarks} from './oil.js';
+import {BakedOil,BAKED_OIL_SIZE,decodeBakedOil,encodeBakedOil} from './baked-oil.js';
 import {loadOilAtlases} from './oil-atlas.js';
 import {FLOOR_OIL_LIMIT} from '../core/dist/arena/floor-history.js';
 import {loadFloorHistory,saveFloorHistory,clearFloorHistory} from './floor-storage.js';
@@ -43,7 +44,8 @@ const debris=new DebrisWorld(RAPIER),debrisMeshes=new Map();
 const core=new LabSimulationCore(),clock=new FixedClock(),keys=new Set();
 const scene=new THREE.Scene();
 const staticRemains=new StaticRemains(THREE,scene),staticBodies=new Set(),staticDebris=new Set();
-let moundView=null,moundDebug=false;scene.background=new THREE.Color(0x09100e);const oilMarks=new OilMarks(THREE,scene,oilAtlases);
+let moundView=null,moundDebug=false;scene.background=new THREE.Color(0x09100e);const oilMarks=new OilMarks(THREE,scene,oilAtlases),bakedOil=new BakedOil(THREE,scene,oilAtlases);
+let bakedSurface=null,bakedBlob=null;
 const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.05,60);
 const cameraControl=new LabCamera(THREE,camera,document.getElementById('camera-mode'),document.getElementById('camera-patient'));
 window.labStartup.show('Инициализация WebGL…');
@@ -313,7 +315,7 @@ function arenaShape(points){
  shape.closePath();
  return shape;
 }
-function reset(savedFloor=null){try{if(frameRequest)cancelAnimationFrame(frameRequest);frameRequest=0;window.labStartup.show('Сброс сценария…');
+function reset(savedFloor=null,surface=null){try{if(frameRequest)cancelAnimationFrame(frameRequest);frameRequest=0;window.labStartup.show('Сброс сценария…');
  const selected=selectedLocation();
  if(selected)populatePatientCounts(patientCount,selected.capacity,scenario.value==='motion-review'?2:preferredPatients);
  const config=scenarioConfig();
@@ -342,6 +344,10 @@ function reset(savedFloor=null){try{if(frameRequest)cancelAnimationFrame(frameRe
  stats.dataset.cameraFixtureRadii=JSON.stringify(fixtureRadii);
  for(const model of [ringModel,crossModel])if(model){model.visible=model===visual;if(model.visible&&model.parent!==scene)scene.add(model);}
  const outline=location?.navMesh?.perimeter??location?.boundary;
+ bakedOil.configure(outline,config.gradedSurface??[]);
+ bakedSurface=surface;bakedBlob=savedFloor?.oilTexture??null;
+ bakedOil.show(bakedSurface);
+ stats.dataset.bakedOil=bakedSurface?String(BAKED_OIL_SIZE):'0';
  stats.dataset.arenaGeometry=visual?'glb':'native';
  stats.dataset.arenaVisualMeshes=visual?String(visual.children.length):'0';
  stats.dataset.arenaVisualTriangles=visual?String(visual.userData.triangles):'0';
@@ -489,11 +495,17 @@ pauseButton.onclick=()=>{
  async function restoreScenario(){
   const operation=++floorOperation,arena=floorArenaId();
   suspendRound('Восстановление состояния арены…');
-  let saved=null,warning='';
-  try{saved=await loadFloorHistory(floorSession,arena);}
-  catch(error){warning='Хранилище пола недоступно ('+error.message+'). Сцена работает без восстановления.';}
+  let saved=null,surface=null,warning='';
+  try{
+   saved=await loadFloorHistory(floorSession,arena);
+  }catch(error){warning='Хранилище пола недоступно ('+error.message+'). Сцена работает без восстановления.';}
+  try{surface=await decodeBakedOil(saved?.oilTexture);}
+  catch(error){
+   saved={...saved};delete saved.oilTexture;
+   warning='Не удалось загрузить текстуру пятен: '+error.message;
+  }
   if(operation!==floorOperation||arena!==floorArenaId())return;
-  reset(saved);
+  reset(saved,surface);
   if(warning)floorStatus.textContent=warning;
  }
  document.getElementById('reset').onclick=async()=>{
@@ -516,16 +528,32 @@ pauseButton.onclick=()=>{
   try{
    const state=core.getSnapshot();
    if(!state.fight.ended)throw new Error('Сначала необходимо завершить бой.');
-   const saved=debris.exportSettledFloor(arena,state.oilMarks,roundPortraits);
+   const saved=debris.exportSettledFloor(arena,[],roundPortraits);
+   const stains=[...(debris.archiveFloor?.oilMarks??[]),...state.oilMarks,...debris.bodyPoolSnapshot()];
    const operation=++floorOperation;
-   suspendRound('Сохранение пола перед следующим раундом…');
+   suspendRound('Запекание пятен и сохранение пола…');
+   let surface=bakedSurface,texture=bakedBlob;
+   try{
+    if(stains.length){
+     surface=bakedOil.compose(bakedSurface,stains);
+     texture=await encodeBakedOil(surface);
+    }
+   }catch(error){
+    if(operation===floorOperation&&arena===floorArenaId()){
+     window.labStartup.ready();scheduleFrame();
+     floorStatus.textContent=error.message;
+    }
+    return;
+   }
+   if(operation!==floorOperation||arena!==floorArenaId())return;
+   const archive={...saved,oilMarks:[],...(texture?{oilTexture:texture}:{})};
    let warning='';
-   try{await saveFloorHistory(floorSession,arena,saved);}
+   try{await saveFloorHistory(floorSession,arena,archive);}
    catch(error){warning='Следующий раунд запущен, но запись пола не удалась: '+error.message;}
    if(operation!==floorOperation||arena!==floorArenaId())return;
    setPaused(false);
    nextRound.blur();
-   reset(saved);
+   reset(archive,surface);
    if(warning)floorStatus.textContent=warning;
    else floorStatus.textContent+=' Сохранено в IndexedDB ('+floorSession+').';
   }catch(error){if(arena===floorArenaId())floorStatus.textContent=error.message;}

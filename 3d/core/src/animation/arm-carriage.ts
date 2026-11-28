@@ -5,6 +5,7 @@ const follow=(x:number,target:number,dt:number,tau:number)=>x+(target-x)*(1-Math
 const rad=(deg:number)=>deg*Math.PI/180;
 const sub=(a:Vec3,b:Vec3):Vec3=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
 const add=(a:Vec3,b:Vec3):Vec3=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
+const dot=(a:Vec3,b:Vec3)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const length=(v:Vec3,n:number):Vec3=>{const d=Math.hypot(...v);return d>1e-8?[v[0]*n/d,v[1]*n/d,v[2]*n/d]:[0,-n,0];};
 /** Interpolate angular coordinates rather than normalizing a linear
  * blend of nearly opposed arm directions. Signed sagittal pitch passes
@@ -30,6 +31,17 @@ export interface CarriageOffsets {readonly elbow:Vec3;readonly hand:Vec3}
  * IK still controls the attacking limb after this base pose is built. */
 export class ArmCarriage{
  private walking=0;private running=0;private guarding=0;private bearing=0;
+ private strikeSequence=-1;
+ private bend=[20,20];private targetBend=[20,20];
+ setGuardStrike(seed:number,id:number,sequence:number):void{
+  if(sequence===this.strikeSequence)return;
+  this.strikeSequence=sequence;
+  for(let i=0;i<2;i++){
+   const key=seed^Math.imul(id+1,0x9e3779b9)^Math.imul(sequence*2+i+1,0x85ebca6b);
+   const hash=Math.imul(key^(key>>>16),0x45d9f3b);
+   this.targetBend[i]=10+20*((hash^(hash>>>16))>>>0)/0xffffffff;
+  }
+ }
  constructor(private readonly profile:MotionProfile){}
  get runLean():number{return .15*this.running;}
  get guardAmount():number{return this.guarding*(1-this.running);}
@@ -42,7 +54,7 @@ export class ArmCarriage{
   this.running=follow(this.running,run,dt,.21*this.profile.lag);
  }
  advanceAttention(dt:number,guard:boolean,bearing:number):void{
-  // A high guard has a larger arc than the previous chest-level pose.
+  for(let i=0;i<2;i++)this.bend[i]=follow(this.bend[i]!,this.targetBend[i]!,dt,.10*this.profile.lag);
   this.guarding=follow(this.guarding,guard?1:0,dt,.28*this.profile.lag);
   this.bearing=follow(this.bearing,clamp(bearing,-rad(55),rad(55)),dt,.13*this.profile.lag);
  }
@@ -51,9 +63,12 @@ export class ArmCarriage{
   const accent=clamp(swing,-1,1);
   const walkingUpper=direction(clamp(35+3*asym+2*accent,30,40),this.bearing,side);
   const walkingLower=direction(63+4*asym+3*accent,this.bearing,side);
-  // Uneven high guard: elbows forward, forearms rising toward the face.
-  const guardUpper=direction(74+4*asym+2*accent,this.bearing-side*.14,side);
-  const guardLower=direction(155+4*asym+2*accent,this.bearing-side*.48,side);
+  const yaw=this.bearing-side*.14;
+  const guardUpper=length(direction(29+4*asym+2*accent,yaw,side),1);
+  const forward:Vec3=[Math.sin(yaw),0,-Math.cos(yaw)];
+  const bendAxis=length(sub(forward,length(guardUpper,dot(guardUpper,forward))),1);
+  const bend=rad(this.bend[side===-1?0:1]!);
+  const guardLower=add(length(guardUpper,Math.cos(bend)),length(bendAxis,Math.sin(bend)));
   const runUpper=direction(clamp(35+3*asym+7*accent,25,45),0,side);
   const runLower=direction(62+4*asym+7*accent,0,side);
   const select=(idle:Vec3,walk:Vec3,guard:Vec3,run:Vec3,n:number):Vec3=>

@@ -535,6 +535,30 @@ try{
  await page.waitForFunction(()=>{const d=document.getElementById('stats')?.dataset;
   return d?.state==='running'&&d.floorVisuals==='1'&&d.floorMounds==='1'&&d.oil==='1'&&d.visibleCones==='0'&&d.staticRemains==='1';},{},{timeout:45000});
  assert.match(await page.locator('#floor-status').innerText(),/Пол сохранён/);
+ const bakedLayer=await page.evaluate(async({release,session,archived})=>{
+  const root='/releases/'+release+'/3d/lab-next/';
+  const [T,storage,{BakedOil,encodeBakedOil,decodeBakedOil},{loadOilAtlases}]=await Promise.all(
+   ['vendor/three.module.js','floor-storage.js','baked-oil.js','oil-atlas.js'].map(path=>import(root+path))
+  );
+  const baker=new BakedOil(T,new T.Scene(),await loadOilAtlases(T));
+  baker.configure(null,[]);
+  const first=baker.compose(null,archived.oilMarks);
+  const next=baker.compose(first,[{fighterId:0,point:[-1,.01,-1],radius:.35}]);
+  await storage.saveFloorHistory(session,archived.arenaId,{...archived,oilMarks:[],oilTexture:await encodeBakedOil(next)});
+  const floor=await storage.loadFloorHistory(session,archived.arenaId);
+  const image=await decodeBakedOil(floor.oilTexture),ctx=image.getContext('2d');
+  const coverage=point=>{
+   const center=Math.floor((point+7)*image.width/14);
+   const data=ctx.getImageData(center-18,center-18,36,36).data;
+   return data.some((v,i)=>i%4===3&&v>16);
+  };
+  return {size:[image.width,image.height],old:coverage(1),fresh:coverage(-1),marks:floor.oilMarks.length,empty:ctx.getImageData(0,0,1,1).data[3]};
+ },{release,session:floorSession,archived});
+ assert.deepEqual(bakedLayer,{size:[2048,2048],old:true,fresh:true,marks:0,empty:0});
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>{const d=document.getElementById('stats')?.dataset;
+  return d?.state==='running'&&d.bakedOil==='2048'&&d.oil==='0';
+ },{},{timeout:45000});
  await page.locator('#scenario').selectOption('walk');
  await page.waitForFunction(()=>document.getElementById('stats')?.dataset.floorVisuals==='0');
  await page.locator('#scenario').selectOption('one-arm');
