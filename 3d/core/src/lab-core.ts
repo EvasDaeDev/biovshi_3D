@@ -482,7 +482,10 @@ export class LabSimulationCore implements SimulationCore {
       }
       const mobility=mobilityFor(a.segments),prone=this.expandedStrikes&&mobility.prone&&a.gait.posture==='prone';
       const allowed=!a.fixed&&!a.knockdown.blocked&&!this.fightEnded&&(a.strike.punch?.pounce||a.gait.hopPhase!=='flight'&&a.gait.hopPhase!=='prepare')&&((!mobility.prone&&a.gait.posture==='upright')||prone);
-      const compatible=!a.strike.punch||!!a.strike.punch.prone===prone&&(!a.strike.punch.crouch&&!a.strike.punch.pounce||mobility.mode==='biped');
+      const currentStrike=a.strike.punch;
+      const compatible=!currentStrike||!!currentStrike.prone===prone
+        &&(!currentStrike.crouch||!mobility.prone)
+        &&(!currentStrike.pounce||mobility.mode==='biped');
       a.strike.advance(this.tick,allowed&&compatible&&(!this.authored?.stalk||!a.strike.punch||this.actors.some(b=>b.id===a.strike.punch?.targetId&&!b.fixed)||a.strike.multiTarget&&this.actors.some(b=>b.id===a.strike.punch?.secondary?.targetId&&!b.fixed)),a.segments,!!this.authored?.stalk&&!a.fixed&&!a.knockdown.blocked&&a.gait.posture==='upright'&&a.gait.hopPhase==='idle');
       if(a.fixed){a.tactics.setMode('inactive');continue;}
       const input=commands.get(a.id),pivotTarget=a.pivotTarget;
@@ -726,6 +729,7 @@ export class LabSimulationCore implements SimulationCore {
       }
       if(defiant)a.tactics.setMode('pursuit');
       const lowVictim=this.expandedStrikes&&!prone&&target.gait.posture!=='upright';
+      const singleLow=mobility.mode==='single-support'&&lowVictim;
       const groundedPair=this.expandedStrikes&&(prone||target.gait.posture!=='upright');
       const pounceReady=mobileStrikes&&!prone&&!lowVictim&&mobility.mode==='biped'&&a.gait.hopPhase==='idle'&&!a.gait.running&&a.crouchAmount<.01&&!a.gait.footStates.some(f=>f.moving)&&Math.abs(a.speed)<.35&&distance>.82&&distance<1.8&&Math.abs(turn)<.25&&(!command||!!command.jump)&&this.navigation.clear(a,{x:a.x+Math.sin(a.yaw)*POUNCE.distance*this.patientScale,z:a.z-Math.cos(a.yaw)*POUNCE.distance*this.patientScale},.35);
       const previewRange=groundedPair?2.65:pounceReady?1.8:this.expandedStrikes?(mobileStrikes?1.40:1.05):.82;
@@ -772,7 +776,7 @@ export class LabSimulationCore implements SimulationCore {
           const score=horror&&!prone?(c:PunchChoice)=>attackScore(kind,c,opportunity)+(kind==='leg'?clamp((distance-.85)*2,0,.65):0)+a.variety.adjustment(kind,c)+(raiding?a.raid.strikePreference(kind):0)+(c.crouch?(lowVictim?.65:.12):0)+(c.pounce?.35:0):undefined;
           let best=prone&&kind!=='leg'?chooseProneStrike(pose,a.segments,victim,a.yaw,eligible,kind,ground,a.strike.attempts+a.id,horror,this.authored):kind==='arm'?choosePunch(pose,a.segments,victim,a.yaw,eligible,a.strike.attempts+a.id,this.authored,ground,score,false,horror):chooseExtra(pose,a.segments,victim,a.yaw,eligible,kind,ground,this.authored,lowVictim,score,horror||mobileStrikes&&kind==='head'&&!command?.sprint);
           if(a.crouchAmount>.01)best=null;
-          if(kind==='arm'&&mobileStrikes&&mobility.mode==='biped'&&distance<1.15&&a.gait.hopPhase==='idle'){
+          if(kind==='arm'&&mobileStrikes&&distance<1.15&&(mobility.mode==='biped'&&a.gait.hopPhase==='idle'||singleLow&&(a.gait.hopPhase==='idle'||a.gait.hopPhase==='pause'))){
             const crouched=choosePunch(pose,a.segments,victim,a.yaw,eligible,a.strike.attempts+a.id,this.authored,ground,score,true,horror);
             if(crouched&&(!best||score&&score(crouched)>score(best)))best=crouched;
           }
@@ -781,7 +785,7 @@ export class LabSimulationCore implements SimulationCore {
             const jumping=choosePounce(pose,a.segments,victim,a.yaw,eligible,kind,ground,this.authored,rank,horror);
             if(jumping&&(command?.jump||!best||rank(jumping)>rank(best)))best=jumping;
           }
-          const plantRequired=!best?.pounce&&needsPlant||!!best?.crouch&&(a.gait.running||a.gait.footStates.some(f=>f.moving)||Math.abs(a.speed)>.16);
+          const plantRequired=!best?.pounce&&needsPlant||!!best?.crouch&&(a.gait.running||a.gait.footStates.some(f=>f.moving)||Math.abs(a.speed)>.16||singleLow&&a.gait.hopPhase!=='idle');
           if(score){if(best){const value=score(best);if(!selected||value>selected.score)selected={kind,best,needsPlant:plantRequired,score:value};}continue;}
           if(best&&plantRequired&&manualMovingKick){
             if(input?.attack)a.manualKickUntil=this.tick+24;
@@ -980,8 +984,11 @@ export class LabSimulationCore implements SimulationCore {
       const beforeYaw=a.yaw,organic=!!this.authored?.stalk&&this.patientScale!==1;
       const attack=a.strike.punch;
       if(attack?.crouch)a.crouchUntil=this.tick+30;
-      const holdCrouch=organic&&mobility.mode==='biped'&&a.gait.posture==='upright'&&(c?.player?c.player.crouch&&a.gait.hopPhase!=='flight':!!attack?.crouch||!attack&&this.tick<a.crouchUntil&&!!a.gazeFocus&&Math.hypot(a.gazeFocus[0]-a.x,a.gazeFocus[2]-a.z)<1.3&&!a.impact.active&&(a.raid.snapshot().phase==='attack'||!!c?.attack));
-      a.crouchAmount=mobility.mode==='biped'?clamp(a.crouchAmount+(holdCrouch?1:-1)*dt/.28,0,1):0;
+      const singleSupport=mobility.mode==='single-support';
+      const canCrouch=mobility.mode==='biped'||singleSupport;
+      const groundedSupport=!singleSupport||a.gait.hopPhase==='idle'||a.gait.hopPhase==='pause';
+      const holdCrouch=organic&&canCrouch&&groundedSupport&&a.gait.posture==='upright'&&(c?.player?c.player.crouch&&a.gait.hopPhase!=='flight':!!attack?.crouch||!attack&&this.tick<a.crouchUntil&&!!a.gazeFocus&&Math.hypot(a.gazeFocus[0]-a.x,a.gazeFocus[2]-a.z)<1.3&&!a.impact.active&&(a.raid.snapshot().phase==='attack'||!!c?.attack));
+      a.crouchAmount=canCrouch?clamp(a.crouchAmount+(holdCrouch?1:-1)*dt/.28,0,1):0;
       const movement=organic?HORROR_MOVEMENT:MOVEMENT;
       if (c || a.id === 0) {
         const turn=c?.player||a.crouchAmount>.01?0:c?.turn??0,quick=!!this.authored?.stalk&&this.patientScale!==1&&mobility.mode==='biped'&&a.gait.posture==='upright'&&a.gait.hopPhase==='idle';
@@ -1013,13 +1020,15 @@ export class LabSimulationCore implements SimulationCore {
       }
       target*=mobility.speedScale*flinch*(organic&&mobility.mode==='biped'&&(c||a.id===0)?1:a.behavior.traits.movementMultiplier)*(organic&&mobility.prone?(mobility.mode==='arm-crawl'?HORROR_MOVEMENT.crawlMultiplier:HORROR_MOVEMENT.residualCrawlMultiplier):1);
       const crouch=a.crouchAmount>.01;
-      if(crouch&&c?.player)target*=.43;
+      const plantedCrouch=singleSupport&&(crouch||!!c?.player?.crouch);
+      if(plantedCrouch)target=0;
+      else if(crouch&&c?.player)target*=.43;
       const kick=a.strike.punch?.kind==='leg'&&!a.strike.punch?.pounce,kickSupport=organic&&kick?(a.strike.punch!.side==='L'?'R':'L'):undefined;
       const planted=pivots.has(a.id)||this.authoredArenaCombat&&this.fightEnded&&a.id===this.winnerId;
       const strikeBraking=organic&&!!attack&&!c?.forward&&!input.commands.some(request=>request.fighterId===a.id);
       const headBraking=organic&&attack?.kind==='head'&&!c?.sprint&&a.speed>HORROR_MOVEMENT.maxWalkSpeed
         &&input.commands.some(request=>request.fighterId===a.id&&request.sprint);
-      a.speed = planted||crouch&&!c?.player||mobility.mode==='unsupported'||kick&&!organic||a.strike.punch?.prone?0:damp(a.speed,target,strikeBraking?16:headBraking?9:organic&&c?.sprint&&mobility.mode==='biped'?5.5:3);
+      a.speed = planted||plantedCrouch||crouch&&!c?.player||mobility.mode==='unsupported'||kick&&!organic||a.strike.punch?.prone?0:damp(a.speed,target,strikeBraking?16:headBraking?9:organic&&c?.sprint&&mobility.mode==='biped'?5.5:3);
       const ground=(x:number,z:number)=>this.ground(a,x,z);
       const driveYaw=a.yaw+(c?.player?a.playerTravelOffset:0);
       const travelYaw=c?.player&&a.gait.hopPhase==='flight'?(a.playerFlightYaw??driveYaw):driveYaw;
@@ -1038,7 +1047,7 @@ export class LabSimulationCore implements SimulationCore {
       // Update local neck angle against the new body yaw/position, once per tick.
       if(this.authored?.stalk&&this.combat&&!this.fightEnded)a.perception.advanceLook(a.yaw,a,a.lookTarget,(a.yaw-beforeYaw)/dt,!!a.strike.punch||!!c?.sprint);
       const actualSpeed=mobility.mode==='biped'?((a.x-oldX)*travelX+(a.z-oldZ)*travelZ)/dt:a.speed;
-      a.gait.advance(this.gaitPoint([a.x,a.y,a.z]),a.yaw,actualSpeed/this.patientScale,dt,this.gaitGround(a),mobility,a.segments,undefined,crouch&&!c?.player||kick&&!(c?.player&&(c.jump||a.gait.hopPhase==='prepare'||a.gait.hopPhase==='flight'))||kickPreparations.has(a.id),(a.yaw-beforeYaw)/dt,a.speed/this.patientScale,travelYaw);
+      a.gait.advance(this.gaitPoint([a.x,a.y,a.z]),a.yaw,actualSpeed/this.patientScale,dt,this.gaitGround(a),mobility,a.segments,undefined,plantedCrouch||crouch&&!c?.player||kick&&!(c?.player&&(c.jump||a.gait.hopPhase==='prepare'||a.gait.hopPhase==='flight'))||kickPreparations.has(a.id),(a.yaw-beforeYaw)/dt,a.speed/this.patientScale,travelYaw);
       const mode=a.tactics.snapshot().mode;
       const intent=this.authoredArenaCombat&&!this.fightEnded?(a.strike.punch?'aggressive':mode==='search'||mode==='memory'?(Math.abs(a.speed)<.055?'freeze':'stalk'):mode==='pursuit'?(Math.abs(c?.forward??0)<.08?'freeze':c?.sprint?'aggressive':'stalk'):'stance'):'stance';
       // Guard is a combat-distance state, not the generic aggressive

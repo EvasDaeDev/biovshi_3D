@@ -71,6 +71,60 @@ test('crouch follows a held input, lowers the pelvis, and still allows mouse tur
  }finally{core.dispose();}
 });
 
+function oneLegAgainstCrawler(missing){
+ const core=new LabSimulationCore();
+ core.initialize({...base,fighters:[
+  {...base.fighters[0],origin:[0,0,1.5],yawRad:0,
+   segmentIds:base.fighters[0].segmentIds.filter(id=>!id.startsWith(missing+'.')||!/Leg$|foot$/.test(id))},
+  {...base.fighters[1],origin:[0,0,.5],yawRad:Math.PI,
+   segmentIds:base.fighters[1].segmentIds.filter(id=>!/Leg$|foot$/.test(id))}
+ ]});
+ return core;
+}
+
+test('AI can plant either surviving leg, crouch and damage a crawling opponent',()=>{
+ for(const missing of ['L','R']){
+  const core=oneLegAgainstCrawler(missing);
+  try{
+   let hit=false;
+   for(let i=0;i<150&&!hit;i++){
+    core.step(FIXED_DT,{commands:[command(1)]});
+    const events=core.drainEvents();
+    if(!events.some(e=>e.type==='strike-contact'&&e.attackerId===0&&e.fighterId===1&&e.strikeKind==='arm'&&e.crouchStrike))continue;
+    const state=core.getSnapshot();
+    assert.equal(state.mobilityModes[0],'single-support');
+    assert.equal(state.postures[1],'prone');
+    assert.equal(state.hopPhases[0],'idle');
+    assert.ok(events.some(e=>e.type==='fighter-damaged'&&e.attackerId===0&&e.fighterId===1));
+    hit=true;
+   }
+   assert.ok(hit,'low strike must land with the '+missing+' leg missing');
+  }finally{core.dispose();}
+ }
+});
+
+test('one-legged player can hold crouch and strike without starting a hop',()=>{
+ const core=oneLegAgainstCrawler('R');
+ const part=(s,id)=>s.rigSegments[0].find(p=>p.id===id).a;
+ try{
+  let state;
+  for(let i=0;i<45;i++)state=tick(core,{}, {pitch:-.85});
+  const plant=part(state,'L.foot');
+  const standing=part(state,'pelvis')[1];
+  let hit=false;
+  for(let i=0;i<90;i++){
+   state=tick(core,{forward:1,attack:i===27,attackKind:'arm'},{pitch:-.85,crouch:true});
+   assert.equal(state.hopPhases[0],'idle');
+   assert.ok(Math.hypot(...part(state,'L.foot').map((v,j)=>v-plant[j]))<.04);
+   if(core.drainEvents().some(e=>e.type==='fighter-damaged'&&e.attackerId===0&&e.fighterId===1))hit=true;
+  }
+  assert.ok(part(state,'pelvis')[1]<standing-.35);
+  assert.ok(hit);
+  for(let i=0;i<24;i++)state=tick(core);
+  assert.ok(part(state,'pelvis')[1]>standing-.10);
+ }finally{core.dispose();}
+});
+
 test('step distance matches 2D and audio follows landings and planted intact feet',()=>{
  assert.deepEqual([0,1,2.5,4,5.5,7,10,11].map(stepDistanceGain),[1,1,.6,.3,.15,.1,0,0]);
  const foot=(moving,x)=>({moving,point:[x,0,1]});
