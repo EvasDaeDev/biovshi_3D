@@ -17,12 +17,16 @@ export function prepareRingModel(root){
  if(Math.abs(size.x-9)>.08||Math.abs(size.z-9)>.08||Math.abs(center.x)>.04||Math.abs(center.z)>.04||Math.abs(floorBox.max.y)>.025||
     !Number.isFinite(wallBox.max.y)||wallBox.max.y<3.099)
   throw new Error('Ring must be centered at X/Z=0, diameter 9 m, floor Y=0, walls at least 3.1 m');
- // Bake authored transforms, including the deliberately taller wall.
- const batches=new Map(),result=new Group();
+ const result=batchArena(root,floor,null);
  result.name='Authored ring visual';
  result.userData.cameraRadii=ringCameraRadii(root);
+ return result;
+}
+function batchArena(root,floor,excluded){
+ // Bake transforms, preserve authored scale and batch only visible geometry.
+ const batches=new Map(),result=new Group();
  root.traverse(node=>{
-  if(!node.isMesh)return;
+  if(!node.isMesh||excluded&&(node===excluded||excluded.getObjectById(node.id)!==undefined))return;
   if(node.isSkinnedMesh||Array.isArray(node.material)||node.matrixWorld.determinant()<=0)
    throw new Error('Expected static single-material positive-scale meshes');
   const g=node.geometry.clone();
@@ -52,7 +56,7 @@ export function prepareRingModel(root){
    if(geometries.length>1)for(const geometry of geometries)geometry.dispose();
   }else for(const geometry of geometries)add(geometry);
  }
- if(!result.children.length)throw new Error('Empty ring model');
+ if(!result.children.length)throw new Error('Empty arena model');
  result.userData.triangles=triangles;
  return result;
 }
@@ -72,4 +76,26 @@ export async function loadRingModel(){
   console.warn('Ring model unavailable; using native primitive visuals.',error);
   return null;
  }
+}
+
+export function prepareCrossModel(root){
+ root.updateMatrixWorld(true);
+ const floor=root.getObjectByName('arena_floor'),nav=root.getObjectByName('nav_mesh');
+ if(!floor||!nav)throw Error('Cross requires arena_floor and nav_mesh');
+ const result=batchArena(root,floor,nav);
+ result.name='Authored cross visual';
+ return result;
+}
+export async function loadCrossModel(){
+ try{
+  const response=await fetch(new URL('catalog.json',directory));
+  if(!response.ok)return null;
+  const {cross}=await response.json();
+  if(!cross)return null;
+  if(cross!=='eccepry_crossed_loc.glb')throw Error('Unexpected cross model filename');
+  const gltf=await new GLTFLoader().loadAsync(new URL(cross,directory).href);
+  const model=prepareCrossModel(gltf.scene);
+  gltf.scene.traverse(n=>{if(n.isMesh)n.geometry.dispose();});
+  return model;
+ }catch(error){console.warn('Cross visual unavailable; using authored nav outline.',error);return null;}
 }

@@ -26,7 +26,7 @@ await writeFile(resolve(modelDir,'catalog.json'),JSON.stringify({active:modelFil
 const arenaDir=resolve(lab,'models/arenas');
 await mkdir(arenaDir,{recursive:true});
 const arenaFiles=await readdir(arenaDir,{withFileTypes:true});
-await writeFile(resolve(arenaDir,'catalog.json'),JSON.stringify({ring:arenaFiles.some(f=>f.isFile()&&f.name==='eccepry_ring_9m.glb')?'eccepry_ring_9m.glb':null}));
+await writeFile(resolve(arenaDir,'catalog.json'),JSON.stringify({ring:arenaFiles.some(f=>f.isFile()&&f.name==='eccepry_ring_9m.glb')?'eccepry_ring_9m.glb':null,cross:catalog.cross?'eccepry_crossed_loc.glb':null}));
 await mkdir(vendor,{recursive:true});
 for(const [folder,file] of [['loaders','GLTFLoader.js'],['utils','BufferGeometryUtils.js']]){
  await mkdir(resolve(vendor,folder),{recursive:true});

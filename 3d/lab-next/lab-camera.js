@@ -28,7 +28,7 @@ export class LabCamera {
  get mounted(){return this.mode==='gopro'||this.mode==='third-person';}
  setArena(arena,fixtureRadii=[]){
   this.navigation=arena?new PolygonNavigation(arena):null;
-  this.mounts=arena?cornerMounts(arena,this.navigation,fixtureRadii):null;
+  this.mounts=arena?(arena.navMesh?.cameraMounts??cornerMounts(arena,this.navigation,fixtureRadii)):null;
   this.select(this.mode);
  }
  allowFree(allowed){
@@ -188,7 +188,11 @@ export class LabCamera {
  update(s,prior,alpha,meshes,dt=0,controlled=null){
   if(this.mode==='free')return;
   if(!this.mounted){
-   this.track(s.rigSegments.filter((_,i)=>s.lifeStates[i]==='active'),dt);
+   // A fixed end camera cannot see through the other corridor's corner.
+   // Preserve the clear axial view when no active patient is visible.
+   const cross=this.navigation?.location.navMesh;
+   this.track(s.rigSegments.filter((_,i)=>s.lifeStates[i]==='active'&&(!cross||
+    this.navigation.clear(this.camera.position,{x:s.roots[i*4],z:s.roots[i*4+2]},.02))),dt);
    return;
   }
   const id=Number(this.patientInput.value),i=s.fighterIds.indexOf(id),j=prior.fighterIds.indexOf(id);

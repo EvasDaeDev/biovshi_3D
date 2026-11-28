@@ -20,6 +20,7 @@ const modelCatalog=JSON.parse(await readFile(resolve(site,'3d/lab-next/models/pa
 const expectedGeometry=modelCatalog.active?'glb':'ellipsoid';
 const arenaCatalog=JSON.parse(await readFile(resolve(site,'3d/lab-next/models/arenas/catalog.json'),'utf8'));
 const expectedRingGeometry=arenaCatalog.ring?'glb':'native';
+const expectedOptions=['location-ring','location-square',...(arenaCatalog.cross?['location-cross']:[])];
 let browser;
 try{
  browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
@@ -110,6 +111,24 @@ try{
    }finally{renderer.dispose();target.dispose();material.dispose();}
   },assetRelease);
   assert.deepEqual(pixels,[[1,0,0],[0,1,0],[0,0,1],[1,1,1]],'GLB portrait preserves top, bottom, left and right');
+ }
+ if(arenaCatalog.cross){
+  await page.locator('#scenario').selectOption('location-cross');
+  await page.waitForFunction(()=>{const d=document.getElementById('stats').dataset;return d.state==='running'&&d.location==='cross'&&Number(d.tick)>3;},{},{timeout:45000});
+  assert.equal(await page.locator('#stats').getAttribute('data-arena-geometry'),'glb');
+  assert.equal(await page.locator('#stats').getAttribute('data-nav-floor-triangles'),'10');
+  assert.equal(await page.locator('#stats').getAttribute('data-nav-wall-segments'),'12');
+  const mounts=[];
+  for(let i=1;i<=4;i++){
+   await page.locator('#camera-mode').selectOption('corner-'+i);
+   await page.waitForFunction(i=>document.getElementById('stats').dataset.camera==='corner-'+i,i);
+   mounts.push(await page.locator('#stats').evaluate(e=>[Number(e.dataset.cameraX),Number(e.dataset.cameraZ),Number(e.dataset.cameraHeight)]));
+  }
+  assert.equal(new Set(mounts.map(String)).size,4);
+  assert.ok(mounts.every(([x,z,y])=>y===3&&Math.max(Math.abs(x),Math.abs(z))>5.65));
+  await page.locator('#scenario').selectOption('location-ring');
+  await page.waitForFunction(()=>{const d=document.getElementById('stats').dataset;return d.state==='running'&&d.location==='ring'&&Number(d.tick)>3;},{},{timeout:45000});
+  await page.locator('#camera-mode').selectOption('corner-1');
  }
  if(process.argv.includes('--assets-only')){
   // The initial checks already require active GLBs (no fallback), a
@@ -212,7 +231,7 @@ try{
  await page.waitForFunction(()=>{const d=document.getElementById('stats')?.dataset;return d?.state==='running'&&Number(d.hits)>0;},{},{timeout:45000});
  await page.locator('#scenario').selectOption('duel-prone');
  await page.waitForFunction(()=>{const d=document.getElementById('stats')?.dataset;return d?.state==='running'&&d.location==='ring'&&d.posture==='prone'&&Number(d.hits)>0;},{},{timeout:45000});
- assert.deepEqual(await page.locator('#scenario option[value^="location-"]').evaluateAll(options=>options.map(o=>o.value)),['location-ring','location-square']);
+ assert.deepEqual(await page.locator('#scenario option[value^="location-"]').evaluateAll(options=>options.map(o=>o.value)),expectedOptions);
  await page.locator('#scenario').selectOption('location-ring');
  await page.locator('#vision-debug').check();
  await page.locator('#route-debug').check();
@@ -544,7 +563,7 @@ try{
  await page.goto(base+'/');
  await page.getByRole('link',{name:'Быстрый бой'}).click();
  await page.locator('#arena option[value="location-square"]').waitFor({state:'attached'});
- assert.deepEqual(await page.locator('#arena option').evaluateAll(options=>options.map(o=>o.value)),['location-ring','location-square']);
+ assert.deepEqual(await page.locator('#arena option').evaluateAll(options=>options.map(o=>o.value)),expectedOptions);
  await page.locator('#arena').selectOption('location-square');
  assert.equal(await page.locator('#participants option').count(),7);
  await page.locator('#participants').selectOption('2');

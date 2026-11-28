@@ -94,6 +94,7 @@ export class LabSimulationCore implements SimulationCore {
   }
   private ground(a:Actor,x:number,z:number):number{return a.baseY+gradeHeight(x,z,this.grade)+terrainHeight(x,z,this.mounds);}
   private navigation=new ArenaNavigation();
+  private meshArena=false;
   /** Copy plain terrain data from the external physics adapter. */
   setTerrainMounds(mounds:readonly Mound[]):void{
     this.requireReady();
@@ -139,6 +140,7 @@ export class LabSimulationCore implements SimulationCore {
     this.authored=authored;
     this.authoredArenaCombat=config.location!==undefined&&config.tacticalCombat===true;
     this.navigation=navigation;
+    this.meshArena=!!config.location?.navMesh;
     this.grade=graded;
     this.gradeContact=graded.length?createGradeContact(graded):null;
     this.actors = actors;
@@ -346,7 +348,7 @@ export class LabSimulationCore implements SimulationCore {
     const targets=this.fightEnded?[]:this.actors.filter(a=>!a.fixed).map(a=>({id:a.id,current:this.actorPose(a),previous:previous?.get(a.id)??this.actorPose(a)}));
     const keep:LimbFlight[]=[];
     for(const flight of this.flights){
-      const f=flight.advance(targets,(a,b,pad=0)=>[a,b].every(p=>Math.abs(p[0])+pad<=6.85&&Math.abs(p[2])+pad<=6.85)&&this.navigation.clear({x:a[0],z:a[2]},{x:b[0],z:b[2]},pad),(x,z)=>gradeHeight(x,z,this.grade)+terrainHeight(x,z,this.mounds));
+      const f=flight.advance(targets,(a,b,pad=0)=>(this.meshArena||[a,b].every(p=>Math.abs(p[0])+pad<=6.85&&Math.abs(p[2])+pad<=6.85))&&this.navigation.clear({x:a[0],z:a[2]},{x:b[0],z:b[2]},pad),(x,z)=>gradeHeight(x,z,this.grade)+terrainHeight(x,z,this.mounds));
       this.events.push({tick:this.tick,type:f.ended?'limb-flight-ended':'limb-flight',fighterId:flight.owner,flightId:flight.id,flightParts:f.parts,flightVelocity:f.velocity});
       if(f.hit&&!this.fightEnded){
         this.events.push({tick:this.tick,type:'limb-hit',fighterId:f.hit.fighterId,attackerId:flight.owner,segmentId:f.hit.segmentId,point:f.hit.point,flightId:flight.id});
@@ -1025,8 +1027,9 @@ export class LabSimulationCore implements SimulationCore {
         else a.playerFlightYaw=null;
       }
       const oldX=a.x,oldZ=a.z;
-      a.x = clamp(a.x+travelX*travel+recoil[0],-5.65,5.65);
-      a.z = clamp(a.z+travelZ*travel+recoil[2],-5.65,5.65);
+      const nx=a.x+travelX*travel+recoil[0],nz=a.z+travelZ*travel+recoil[2];
+      a.x=this.meshArena?nx:clamp(nx,-5.65,5.65);
+      a.z=this.meshArena?nz:clamp(nz,-5.65,5.65);
       if(this.navigation instanceof PolygonNavigation||this.navigation.walls.length){const p=this.navigation.move({x:oldX,z:oldZ},a);a.x=p.x;a.z=p.z;}
       a.y+=clamp(ground(a.x,a.z)-a.y,-.9*dt,.9*dt);
       // Update local neck angle against the new body yaw/position, once per tick.
@@ -1047,7 +1050,7 @@ export class LabSimulationCore implements SimulationCore {
     const hits:SegmentContact[] = [];
     const combatBalance=this.combat&&this.authoredArenaCombat&&!!this.authored?.stalk&&!this.fightEnded;
     const before=this.dynamicBalance||combatBalance?this.actors.map(a=>[a.x,a.z] as const):[];
-    this.collisionStats = resolveCollisions(this.actors.filter(a=>!a.terrainOnly),a=>this.actorPose(a).map(physicalCapsule),this.fracture?hits:undefined,this.combat,this.navigation instanceof PolygonNavigation||this.navigation.walls.length?(a,x,z)=>this.navigation.move(a,{x,z}):undefined);
+    this.collisionStats = resolveCollisions(this.actors.filter(a=>!a.terrainOnly),a=>this.actorPose(a).map(physicalCapsule),this.fracture?hits:undefined,this.combat,this.navigation instanceof PolygonNavigation||this.navigation.walls.length?(a,x,z)=>this.navigation.move(a,{x,z}):undefined,this.meshArena);
     if(this.dynamicBalance||combatBalance)for(let i=0;i<this.actors.length;i++){
       const a=this.actors[i]!,old=before[i]!,displacement=Math.hypot(a.x-old[0],a.z-old[1]),mobility=mobilityFor(a.segments);
       if(a.fixed||displacement<KNOCKDOWN.softDisplacement||a.knockdown.blocked||mobility.prone||(a.gait.hopHeight>.025||a.gait.runningAirborne))continue;

@@ -13,12 +13,12 @@ function prepare(p:RigPose){
 }
 /** Three bounded passes. Pose callback must be pure; never advances gait.
  * Rebuild after root corrections; planted feet stay in world coordinates. */
-export function resolveCollisions<T extends CollisionActor>(actors:readonly T[],pose:(a:T)=>readonly RigPose[],hits?:SegmentContact[],combatBodyCorrection=false,guard?:(a:T,x:number,z:number)=>{x:number;z:number}):CollisionStats{
+export function resolveCollisions<T extends CollisionActor>(actors:readonly T[],pose:(a:T)=>readonly RigPose[],hits?:SegmentContact[],combatBodyCorrection=false,guard?:(a:T,x:number,z:number)=>{x:number;z:number},meshArena=false):CollisionStats{
  const stats:CollisionStats={tests:0,contacts:0,wallContacts:0};
- const move=(a:T,x:number,z:number)=>{if(a.fixed)return;const nx=clamp(a.x+clamp(x,-.10,.10),-5.65,5.65),nz=clamp(a.z+clamp(z,-.10,.10),-5.65,5.65);const p=guard?guard(a,nx,nz):{x:nx,z:nz};a.x=p.x;a.z=p.z;};
+ const move=(a:T,x:number,z:number)=>{if(a.fixed)return;const gx=a.x+clamp(x,-.10,.10),gz=a.z+clamp(z,-.10,.10),nx=meshArena?gx:clamp(gx,-5.65,5.65),nz=meshArena?gz:clamp(gz,-5.65,5.65);const p=guard?guard(a,nx,nz):{x:nx,z:nz};a.x=p.x;a.z=p.z;};
  for(let iteration=0;iteration<3;iteration++){
   const shapes=actors.map(a=>{
-   const parts=pose(a);if(a.fixed)return parts.map(prepare);let x=0,z=0;
+   const parts=pose(a);if(a.fixed||meshArena)return parts.map(prepare);let x=0,z=0;
    for(const p of parts)for(const end of [p.a,p.b]){
     const inner=6.95-1.47*clamp(end[1],0,4.3)/4.3-p.radius-.08;
     if(end[0]>inner)x=Math.min(x,inner-end[0]);

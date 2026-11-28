@@ -1,6 +1,6 @@
 import {BattlefieldAudio} from './footstep-audio.js';
 import {loadArenaCatalog,populatePatientCounts} from './arena-options.js';
-import {loadRingModel} from './arena-model.js';
+import {loadRingModel,loadCrossModel} from './arena-model.js';
 import {MatchFlow} from './match-flow.js';
 import {DAMAGE} from '../core/dist/combat/damage.js';
 import {FrameMeter,RoundClock} from './round-telemetry.js';
@@ -33,7 +33,7 @@ import {LabCamera} from './lab-camera.js';
 window.labStartup.show('Инициализация Rapier / WASM…');
 await RAPIER.init();
 window.labStartup.show('Импорт авторских 3D арен…');
-const [authoredLocations,portraits,patientModel,ringModel]=await Promise.all([loadArenaCatalog(),loadPatientPortraits(),loadPatientModel(),loadRingModel()]);
+const [authoredLocations,portraits,patientModel,ringModel,crossModel]=await Promise.all([loadArenaCatalog(),loadPatientPortraits(),loadPatientModel(),loadRingModel(),loadCrossModel()]);
 let roundPortraits=new Map();
 window.labStartup.show('Создание физического мира…');
 const debris=new DebrisWorld(RAPIER),debrisMeshes=new Map();
@@ -308,19 +308,22 @@ function reset(savedFloor=null){try{if(frameRequest)cancelAnimationFrame(frameRe
   ?location.name+' · рост пациента 1,65 м'
   :'W/S — движение, A/D — стрейф.';
  floor.visible=grid.visible=!location;
- const useRingModel=!!ringModel&&location?.id==='ring'&&!(config.gradedSurface?.length);
- const fixtureRadii=useRingModel?ringModel.userData.cameraRadii:[];
+ const visual=config.gradedSurface?.length?null:location?.id==='ring'?ringModel:location?.id==='cross'?crossModel:null;
+ const fixtureRadii=visual===ringModel&&visual?ringModel.userData.cameraRadii:[];
  cameraControl.setArena(location,fixtureRadii);
  stats.dataset.cameraFixtureRadii=JSON.stringify(fixtureRadii);
- if(ringModel){ringModel.visible=useRingModel;if(useRingModel&&ringModel.parent!==scene)scene.add(ringModel);}
- stats.dataset.arenaGeometry=useRingModel?'glb':'native';
- stats.dataset.arenaVisualMeshes=useRingModel?String(ringModel.children.length):'0';
- stats.dataset.arenaVisualTriangles=useRingModel?String(ringModel.userData.triangles):'0';
- if(!useRingModel&&location&&location.shape!=='circle'){
-  const surface=new THREE.Mesh(new THREE.ShapeGeometry(arenaShape(location.boundary)),floor.material);
+ for(const model of [ringModel,crossModel])if(model){model.visible=model===visual;if(model.visible&&model.parent!==scene)scene.add(model);}
+ const outline=location?.navMesh?.perimeter??location?.boundary;
+ stats.dataset.arenaGeometry=visual?'glb':'native';
+ stats.dataset.arenaVisualMeshes=visual?String(visual.children.length):'0';
+ stats.dataset.arenaVisualTriangles=visual?String(visual.userData.triangles):'0';
+ stats.dataset.navFloorTriangles=String(location?.navMesh?.floorTriangles.length??0);
+ stats.dataset.navWallSegments=String(location?.navMesh?.perimeter.length??0);
+ if(!visual&&location&&location.shape!=='circle'){
+  const surface=new THREE.Mesh(new THREE.ShapeGeometry(arenaShape(outline)),floor.material);
   surface.rotation.x=-Math.PI/2;surface.receiveShadow=true;scene.add(surface);wallMeshes.push(surface);
  }
- if(!useRingModel&&location?.shape==='circle'){
+ if(!visual&&location?.shape==='circle'){
   const mat=floor.material;
   const surface=new THREE.Mesh(new THREE.CircleGeometry(location.width/2,location.boundary.length),mat);
   surface.rotation.x=-Math.PI/2;surface.receiveShadow=true;scene.add(surface);wallMeshes.push(surface);
@@ -333,13 +336,13 @@ function reset(savedFloor=null){try{if(frameRequest)cancelAnimationFrame(frameRe
   scene.add(scaleLine);wallMeshes.push(scaleLine);
  }
  if(location){
-  for(const object of location.objects){
+  if(!location.navMesh)for(const object of location.objects){
    const geometry=new THREE.ExtrudeGeometry(arenaShape(object.points),{depth:object.height,bevelEnabled:false,steps:1});
    geometry.rotateX(-Math.PI/2);
    const mesh=new THREE.Mesh(geometry,wallMaterial);mesh.castShadow=mesh.receiveShadow=true;scene.add(mesh);wallMeshes.push(mesh);
   }
-  if(!useRingModel)for(let i=0;i<location.boundary.length;i++){
-   const a=location.boundary[i],b=location.boundary[(i+1)%location.boundary.length];
+  if(!visual)for(let i=0;i<outline.length;i++){
+   const a=outline[i],b=outline[(i+1)%outline.length];
    const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
    const height=location.boundaryHeight??2.8,offset=location.shape==='circle'?.10:0;
    const mesh=new THREE.Mesh(new THREE.BoxGeometry(len,height,.20),wallMaterial);

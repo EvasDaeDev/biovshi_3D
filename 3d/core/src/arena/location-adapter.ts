@@ -31,6 +31,16 @@ export interface NativeLocation{
  readonly patientPoses?:PoseDocument;
  readonly floorRevision?:string;
  readonly boundaryHeight?:number;
+ /** Visual GLB supplies an orthogonal cross floor. Convex outer rectangle
+  * and excluded corner hulls are navigation proxies, not render meshes. */
+ readonly navMesh?:{
+  readonly perimeter:readonly NativePoint[];
+  readonly floorTriangles:readonly (readonly [Vec3,Vec3,Vec3])[];
+  readonly walkRects:readonly {readonly minX:number;readonly maxX:number;readonly minZ:number;readonly maxZ:number}[];
+  readonly cameraMounts:readonly NativePoint[];
+  readonly degenerateTriangles:number;
+  readonly wallTriangles:number;
+ };
  readonly boundary:readonly NativePoint[];
  readonly objects:readonly NativePolygon[];
  readonly walls:readonly ArenaWall[];
