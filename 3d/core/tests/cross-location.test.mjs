@@ -50,6 +50,7 @@ test('Rapier cross floor and twelve perimeter walls, no legacy box',async()=>{
  try{
   world.reset([],null,'cross',cross);
   assert.equal(world.world.colliders.len(),13);
+  world.world.step();
   const hit=world.world.castRay(new RAPIER.Ray({x:0,y:2,z:10},{x:0,y:-1,z:0}),5,true);
   assert.ok(hit&&Math.abs(hit.timeOfImpact-2)<.01);
   const outside=world.world.castRay(new RAPIER.Ray({x:6,y:2,z:10},{x:0,y:-1,z:0}),5,true);

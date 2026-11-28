@@ -95,6 +95,7 @@ export class LabSimulationCore implements SimulationCore {
   private ground(a:Actor,x:number,z:number):number{return a.baseY+gradeHeight(x,z,this.grade)+terrainHeight(x,z,this.mounds);}
   private navigation=new ArenaNavigation();
   private meshArena=false;
+  private escapeBound=5.65;
   /** Copy plain terrain data from the external physics adapter. */
   setTerrainMounds(mounds:readonly Mound[]):void{
     this.requireReady();
@@ -141,6 +142,7 @@ export class LabSimulationCore implements SimulationCore {
     this.authoredArenaCombat=config.location!==undefined&&config.tacticalCombat===true;
     this.navigation=navigation;
     this.meshArena=!!config.location?.navMesh;
+    this.escapeBound=this.meshArena?Math.max(...config.location!.boundary.flatMap(p=>[Math.abs(p.x),Math.abs(p.z)])):5.65;
     this.grade=graded;
     this.gradeContact=graded.length?createGradeContact(graded):null;
     this.actors = actors;
@@ -541,7 +543,7 @@ export class LabSimulationCore implements SimulationCore {
               !this.navigation.reachable(a,goal)||
               occupied.some(o=>Math.hypot(goal.x-o.x,goal.z-o.z)<DISARMED.occupiedRadius)))){
             a.disarmedGoal=fleeAllAttackers(a,threats,occupied,
-              p=>this.navigation.reachable(a,p),p=>this.navigation.clear(a,p,.15));
+              p=>this.navigation.reachable(a,p),p=>this.navigation.clear(a,p,.15),this.escapeBound);
             a.disarmedUntil=this.tick+DISARMED.commitTicks;
             a.disarmedThreatIds=ids;
           }
@@ -679,7 +681,7 @@ export class LabSimulationCore implements SimulationCore {
           visible:sensing?visibleIds.includes(b.id):a.segments.includes('head')&&distanceTo(b)<=7.03125&&Math.abs(wrap(Math.atan2(b.x-a.x,-(b.z-a.z))-a.yaw))<=100*Math.PI/360});
         const plan=a.escape.choose(this.tick,a,sense(target),visible.map(sense),this.actors.filter(b=>b!==a&&!b.terrainOnly).map(b=>({x:b.x,z:b.z})),
           mobility.mode==='biped'&&!a.strike.punch&&!a.knockdown.blocked&&!retreat,
-          goal=>this.navigation.reachable(a,goal));
+          goal=>this.navigation.reachable(a,goal),this.escapeBound);
         if(plan){
           const heading=this.routeHeading(a,plan.goal);
           a.tactics.setMode(plan.mode);

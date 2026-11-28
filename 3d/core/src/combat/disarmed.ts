@@ -14,7 +14,7 @@ const metres=(cm:number)=>cm*MOVEMENT.walkSpeed/(32*1.2);
 const wall=5.65;
 const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
 const distance=(a:PointXZ,b:PointXZ)=>Math.hypot(a.x-b.x,a.z-b.z);
-const clearance=(p:PointXZ)=>wall-Math.max(Math.abs(p.x),Math.abs(p.z));
+const clearance=(p:PointXZ,bound=wall)=>bound-Math.max(Math.abs(p.x),Math.abs(p.z));
 export const DISARMED=Object.freeze({commitTicks:108,arrival:metres(22),occupiedRadius:metres(35)});
 
 /** Port src/systems/ai.js:fleeAllAttackers.
@@ -27,6 +27,7 @@ export function fleeAllAttackers(
  occupied:readonly PointXZ[],
  goalClear:EscapeGoalClear,
  directClear:(goal:PointXZ)=>boolean,
+ bound=wall,
 ):PointXZ|null{
  if(!threats.length)return null;
  const nearest=threats.reduce((best,foe)=>distance(a,foe)<distance(a,best)?foe:best,threats[0]!);
@@ -35,12 +36,12 @@ export function fleeAllAttackers(
  for(let i=0;i<24;i++){
   const theta=i*Math.PI/12+(a.id%3)*.07;
   for(const cm of [75,125,170]){
-   const p={x:clamp(a.x+Math.cos(theta)*metres(cm),-wall,wall),z:clamp(a.z+Math.sin(theta)*metres(cm),-wall,wall)};
+   const p={x:clamp(a.x+Math.cos(theta)*metres(cm),-bound,bound),z:clamp(a.z+Math.sin(theta)*metres(cm),-bound,bound)};
    if(distance(a,p)<metres(24)||!goalClear(p)||occupied.some(o=>distance(o,p)<DISARMED.occupiedRadius))continue;
    const d=Math.min(...threats.map(t=>distance(t,p)));
-   const score=d-starting+Math.min(d,metres(200))*.2-(directClear(p)?0:metres(60))-Math.max(0,metres(45)-clearance(p))*.4;
+   const score=d-starting+Math.min(d,metres(200))*.2-(directClear(p)?0:metres(60))-Math.max(0,metres(45)-clearance(p,bound))*.4;
    if(score>bestScore){best=p;bestScore=score;}
   }
  }
- return best??tacticalEscape(a,nearest,a.id%2?-1:1,occupied,goalClear);
+ return best??tacticalEscape(a,nearest,a.id%2?-1:1,occupied,goalClear,bound);
 }
