@@ -131,9 +131,38 @@ test('playing the same swing at different crosshair heights changes physical con
    return hits;
   }finally{core.dispose();}
  };
- assert.deepEqual(strikeAt(-.55),['chest']);
+ assert.deepEqual(strikeAt(-.55),['abdomen']);
  assert.deepEqual(strikeAt(-.18),['head']);
  assert.deepEqual(strikeAt(.5),[]);
+});
+
+test('manual kicks follow the gaze at reachable heights and miss when aimed too high',()=>{
+ const run=pitch=>{
+  const core=setup([0,0,.95]);
+  try{
+   const hits=[];
+   let aimError=Infinity;
+   for(let i=0;i<48;i++){
+    const s=tick(core,{attack:i===1,attackKind:'leg'},{pitch});
+    for(const event of core.drainEvents()){
+     if(event.type==='strike-contact'&&event.attackerId===0){
+      assert.match(event.sourceSegment,/^[LR]\.foot$/);
+      hits.push(event.segmentId);
+     }
+    }
+    if(s.strikes[0].phase!=='thrust')continue;
+    const foot=s.rigSegments[0].find(p=>p.id===s.strikes[0].source).a;
+    const eye=headAimPoint(s.headFrames[0],0);
+    aimError=Math.abs(foot[1]-eye[1]-(eye[2]-foot[2])*Math.tan(pitch));
+   }
+   return {hits,aimError};
+  }finally{core.dispose();}
+ };
+ assert.deepEqual(run(-1.2).hits,['pelvis']);
+ assert.deepEqual(run(-.8).hits,['abdomen']);
+ const tooHigh=run(.4);
+ assert.deepEqual(tooHigh.hits,[]);
+ assert.ok(tooHigh.aimError<.06,tooHigh.aimError);
 });
 
 test('footsteps have contrasting front and rear timbre at the same stereo bearing',()=>{

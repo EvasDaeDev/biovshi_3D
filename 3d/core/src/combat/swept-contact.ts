@@ -2,6 +2,7 @@ import {physicalCapsule} from '../rig/shared-anatomy.js';
 import { strikeSource,type StrikeKind } from './strike.js';
 import type { PhysicsSegmentPose,Vec3 } from '../types.js';
 import { capsuleContact } from '../collision/capsule-contact.js';
+const point=([x,y,z]:Vec3)=>({x,y,z});
 const delta=(a:Vec3,b:Vec3)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
 const lerp=(a:Vec3,b:Vec3,t:number)=>({x:a[0]+(b[0]-a[0])*t,y:a[1]+(b[1]-a[1])*t,z:a[2]+(b[2]-a[2])*t});
 /** Bounded adaptive sampling of both moving capsule axes across a tick.
@@ -18,7 +19,7 @@ export function sweptContact(a0:PhysicsSegmentPose,a1:PhysicsSegmentPose,b0:Phys
  return null;
 }
 export interface StrikeContactDetail {readonly id:string;readonly source:string;readonly time:number;readonly point:Vec3}
-export function firstStrikeContactDetail(previous:readonly PhysicsSegmentPose[],current:readonly PhysicsSegmentPose[],victimPrevious:readonly PhysicsSegmentPose[],victimCurrent:readonly PhysicsSegmentPose[],side:'L'|'R',kind:StrikeKind='arm'):StrikeContactDetail|null{
+export function firstStrikeContactDetail(previous:readonly PhysicsSegmentPose[],current:readonly PhysicsSegmentPose[],victimPrevious:readonly PhysicsSegmentPose[],victimCurrent:readonly PhysicsSegmentPose[],side:'L'|'R',kind:StrikeKind='arm',aim?:{readonly from:Vec3;readonly to:Vec3}):StrikeContactDetail|null{
  const distal=strikeSource(kind,side,current.map(p=>p.id));
  const currentPart=current.find(p=>p.id===distal);
  if(!currentPart)return null;
@@ -30,6 +31,7 @@ export function firstStrikeContactDetail(previous:readonly PhysicsSegmentPose[],
  const tip0=physicalCapsule(previousPart),tip1=physicalCapsule(currentPart);
  const a0=stump?{...tip0,a:tip0.b,radius:tip0.radius*.72}:tip0;
  const a=stump?{...tip1,a:tip1.b,radius:tip1.radius*.72}:tip1;
+ const aimCapsule=aim?{a:point(aim.from),b:point(aim.to),r:.025}:null;
  const vp=new Map(victimPrevious.map(p=>[p.id,p]));
  let best:StrikeContactDetail|null=null,time=Infinity;
  for(const part of victimCurrent){
@@ -37,8 +39,12 @@ export function firstStrikeContactDetail(previous:readonly PhysicsSegmentPose[],
   const b=physicalCapsule(part),b0=physicalCapsule(prev);
   const t=sweptContact(a0,a,b0,b);
   if(t!==null&&t<time){
+   const start=lerp(b0.a,b.a,t),end=lerp(b0.b,b.b,t);
+   // A manual kick can pass another body part during the wind-through.
+   // Damage still requires the swept foot/stump to meet a capsule on the aim line.
+   if(aimCapsule&&!capsuleContact(aimCapsule,{a:start,b:end,r:b.radius}))continue;
    time=t;
-   const tip=lerp(a0.b,a.b,t),start=lerp(b0.a,b.a,t),end=lerp(b0.b,b.b,t);
+   const tip=lerp(a0.b,a.b,t);
    const dx=end.x-start.x,dy=end.y-start.y,dz=end.z-start.z,n=dx*dx+dy*dy+dz*dz;
    const q=n>1e-10?Math.max(0,Math.min(1,((tip.x-start.x)*dx+(tip.y-start.y)*dy+(tip.z-start.z)*dz)/n)):0;
    const x=start.x+dx*q,y=start.y+dy*q,z=start.z+dz*q;
