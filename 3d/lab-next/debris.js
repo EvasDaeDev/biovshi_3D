@@ -2,7 +2,7 @@ import {physicalCapsule} from '../core/dist/rig/shared-anatomy.js';
 import {createCompound,compoundPose,capsuleOrientation} from './compound.js';
 import {bodyTerrain} from '../core/dist/collision/body-terrain.js';
 import {IncapacitatedBodies} from './incapacitated.js';
-import {moundDimensions,terrainHeight,capsuleVerticalHalfExtent} from '../core/dist/collision/terrain.js';
+import {moundDimensions,TerrainMounds,capsuleVerticalHalfExtent} from '../core/dist/collision/terrain.js';
 import {boneFrame} from '../core/dist/rig/bone-frame.js';
 import {createFloorHistory,readFloorHistory} from '../core/dist/arena/floor-history.js';
 import {gradeHeight,validateGradeSurface} from '../core/dist/arena/graded-surface.js';
@@ -25,7 +25,7 @@ export class DebrisWorld {
   const perimeter=location?.boundary??[{x:-6.85,z:-6.85},{x:6.85,z:-6.85},{x:6.85,z:6.85},{x:-6.85,z:6.85}];
   this.throwPlanes=perimeter.map((a,i)=>{const b=perimeter[(i+1)%perimeter.length],dx=b.x-a.x,dz=b.z-a.z,n=Math.hypot(dx,dz);return {x:-dz/n,z:dx/n,c:(-dz*a.x+dx*a.z)/n};});
   this.incapacitated=new IncapacitatedBodies(R,this.world,this.baseHeight);
-  this.archiveFloor=archive;
+  this.archiveFloor=archive;this.terrainCache=null;
   if(location?.navMesh){
    // Static floor from the cleaned authored triangles. No legacy 14m slab
    // or +/-7m safety box inside the long corridors.
@@ -168,11 +168,11 @@ export class DebrisWorld {
  step(dt){
   if(dt!==1/60)throw new RangeError('Debris requires fixed 60 Hz');
   this.world.step();
-  this.incapacitated.settle(this.moundSnapshot());
+  this.incapacitated.settle(this.terrainState().field);
   for(const b of this.branches){
    if(b.settled)continue;
    const raw=compoundPose(b),parts=b.thrown?this.containThrow(b,raw):raw,v=b.rb.linvel(),w=b.rb.angvel();
-   const near=parts.map(physicalCapsule).some(p=>[p.a,p.b].some(q=>q[1]-p.radius<=this.baseHeight(q[0],q[2])+terrainHeight(q[0],q[2],this.moundSnapshot())+.06));
+   const near=parts.map(physicalCapsule).some(p=>[p.a,p.b].some(q=>q[1]-p.radius<=this.baseHeight(q[0],q[2])+this.terrainState().field.height(q[0],q[2])+.06));
    const speed=Math.hypot(v.x,v.y,v.z)+Math.hypot(w.x,w.y,w.z)*.4;
    b.age++;b.still=near&&(b.rb.isSleeping()||speed<.16)?b.still+1:0;
    if(b.still<60&&!(b.age>720&&near))continue;
@@ -187,7 +187,7 @@ export class DebrisWorld {
    const d=this.items[i],t=d.rb.translation(),q=d.rb.rotation(),v=d.rb.linvel(),w=d.rb.angvel();
    const speed=Math.hypot(v.x,v.y,v.z)+Math.hypot(w.x,w.y,w.z)*.12;
    const bottom=t.y-(capsuleVerticalHalfExtent(d.colliderLength,d.colliderRadius,q));
-   const nearGround=bottom<=this.baseHeight(t.x,t.z)+terrainHeight(t.x,t.z,this.moundSnapshot())+.045;
+   const nearGround=bottom<=this.baseHeight(t.x,t.z)+this.terrainState().field.height(t.x,t.z)+.045;
    d.age++;d.still=(speed<.20&&(nearGround||d.rb.isSleeping()))?d.still+1:0;
    if(d.still>=60||(d.age>720&&nearGround)){
     const m=moundDimensions(t.x,t.z,d.colliderLength,d.colliderRadius,t.y-this.baseHeight(t.x,t.z),q),R=this.R;
@@ -201,7 +201,25 @@ export class DebrisWorld {
   }
  }
  bodySnapshot(){return this.incapacitated.snapshot();}
- moundSnapshot(){return [...(this.archiveFloor?.mounds.map(m=>({...m}))??[]),...this.mounds.map(m=>({...m})),...this.incapacitated.moundSnapshot()];}
+ bodyCounts(){return this.incapacitated.counts();}
+ settledSingleCount(){return this.settledSingles.length;}
+ branchCounts(){
+  let segments=0;
+  for(const b of this.branches)segments+=b.settled?.length??b.parts.length;
+  for(const b of this.flights.values())segments+=b.parts.length;
+  return {count:this.branches.length+this.flights.size,segments};
+ }
+ terrainState(){
+  const bodies=this.incapacitated.terrainMounds;
+  const count=this.mounds.length+bodies.length;
+  if(this.terrainCache?.count!==count){
+   const mounds=[...(this.archiveFloor?.mounds??[]),...this.mounds,...bodies];
+   this.terrainCache={count,mounds,field:new TerrainMounds(mounds)};
+  }
+  return this.terrainCache;
+ }
+ moundSnapshot(){return this.terrainState().mounds.map(m=>({...m}));}
+ syncBodies(core){this.incapacitated.sync(core);}
  bodyPoolSnapshot(){return this.incapacitated.poolSnapshot();}
  archivedOilSnapshot(){return this.archiveFloor?.oilMarks.map(o=>({...o,point:[...o.point]}))??[];}
  /** Never flatten a falling ragdoll into saved scenery. Fully settled visual
@@ -225,11 +243,24 @@ export class DebrisWorld {
    [...this.archivedOilSnapshot(),...oilMarks,...this.bodyPoolSnapshot()]);
  }
  branchSnapshot(){return [...this.branches.map(b=>({id:b.id,fighterId:b.fighterId,settled:!!b.settled,parts:(b.settled??compoundPose(b)).map(p=>({...p,a:[...p.a],b:[...p.b]}))})),...[...this.flights.values()].map(b=>({...b,parts:b.parts.map(p=>({...p,a:[...p.a],b:[...p.b]}))}))];}
- snapshot(){
+ roundSnapshot(retired){
   const singles=this.items.map(d=>({id:d.id,length:d.length,radius:d.radius,segmentId:d.segmentId,fighterId:d.fighterId,settled:false,position:{...d.rb.translation()},rotation:{...d.rb.rotation()}}));
-  const branches=this.branchSnapshot().flatMap(b=>b.parts.map(p=>{const f=boneFrame(p.a,p.b);return {id:'branch:'+b.id+':'+p.id,branchId:b.id,segmentId:p.id,settled:b.settled,length:f.length,radius:p.radius,fighterId:b.fighterId,position:{x:f.center[0],y:f.center[1],z:f.center[2]},rotation:capsuleOrientation(f.y)};}));
-  const fresh=singles.concat(this.settledSingles.map(d=>({...d,position:{...d.position},rotation:{...d.rotation}})),branches);
-  return (this.archiveFloor?.visuals.map(d=>({...d,position:{...d.position},rotation:{...d.rotation}}))??[]).concat(fresh);
+  for(const d of this.settledSingles)if(!retired?.has(d.id))singles.push({...d,position:{...d.position},rotation:{...d.rotation}});
+  const visualParts=(id,fighterId,settled,parts)=>{
+   for(const p of parts){
+    const key='branch:'+id+':'+p.id;
+    if(retired?.has(key))continue;
+    const f=boneFrame(p.a,p.b);
+    singles.push({id:key,branchId:id,segmentId:p.id,settled,length:f.length,radius:p.radius,fighterId,position:{x:f.center[0],y:f.center[1],z:f.center[2]},rotation:capsuleOrientation(f.y)});
+   }
+  };
+  for(const b of this.branches)visualParts(b.id,b.fighterId,!!b.settled,b.settled??compoundPose(b));
+  for(const b of this.flights.values())visualParts(b.id,b.fighterId,false,b.parts);
+  return singles;
+ }
+ snapshot(){
+  const archived=this.archiveFloor?.visuals.map(d=>({...d,position:{...d.position},rotation:{...d.rotation}}))??[];
+  return archived.concat(this.roundSnapshot());
  }
  dispose(){this.world?.free();this.world=null;this.items=[];this.settledSingles=[];this.branches=[];this.flights.clear();this.mounds=[];this.incapacitated=null;this.archiveFloor=null;this.grades=[];this.baseHeight=()=>0;}
 }

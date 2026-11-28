@@ -8,6 +8,37 @@ export function terrainHeight(x:number,z:number,mounds:readonly Mound[]):number{
  }
  return height;
 }
+/** Immutable metre-grid index. Sampling uses the same exact cone equation. */
+export class TerrainMounds {
+ private readonly cells=new Map<number,Map<number,Mound[]>>();
+ private readonly broad:Mound[]=[];
+ constructor(mounds:readonly Mound[]=[]){
+  for(const mound of mounds){
+   const {x,z,radius,height}=mound;
+   if(![x,z,radius,height].every(Number.isFinite)||radius<=0||height<0||height>.300001)
+    throw new RangeError('Invalid mound');
+   const copy={x,z,radius,height};
+   const x0=Math.floor(x-radius),x1=Math.floor(x+radius),z0=Math.floor(z-radius),z1=Math.floor(z+radius);
+   if(radius>8||![x0,x1,z0,z1].every(Number.isSafeInteger)){
+    this.broad.push(copy);continue;
+   }
+   for(let cx=x0;cx<=x1;cx++){
+    let row=this.cells.get(cx);
+    if(!row)this.cells.set(cx,row=new Map());
+    for(let cz=z0;cz<=z1;cz++){
+     let bucket=row.get(cz);
+     if(!bucket)row.set(cz,bucket=[]);
+     bucket.push(copy);
+    }
+   }
+  }
+ }
+ height(x:number,z:number):number{
+  const local=this.cells.get(Math.floor(x))?.get(Math.floor(z));
+  const nearby=local?terrainHeight(x,z,local):0;
+  return this.broad.length?Math.max(nearby,terrainHeight(x,z,this.broad)):nearby;
+ }
+}
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 export interface BodyRotation { readonly x:number; readonly y:number; readonly z:number; readonly w:number }
 /** Vertical half-extent of a Rapier capsule (or sphere when length is zero).

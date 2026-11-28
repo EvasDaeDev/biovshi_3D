@@ -33,3 +33,19 @@ test('real Rapier: differently sized settled spheres produce different mound hei
   assert.ok(mounds[1].height>mounds[0].height+.10);
  }finally{world.dispose();}
 });
+
+test('indexed mound height exactly matches overlapping cones across grid cells',async()=>{
+ const {TerrainMounds,terrainHeight}=await import('../dist/collision/terrain.js');
+ const mounds=[
+  {x:-.9,z:.9,radius:.44,height:.30},
+  {x:-1.2,z:1.11,radius:.65,height:.22},
+  {x:1.1,z:-1.78,radius:.7,height:.17},
+  {x:3,z:-3,radius:9,height:.1}
+ ];
+ const field=new TerrainMounds(mounds);
+ for(let x=-3;x<=3;x+=.125)for(let z=-3;z<=3;z+=.125)
+  assert.equal(field.height(x,z),terrainHeight(x,z,mounds));
+ const origin=field.height(-.9,.9);
+ mounds[0].height=0;
+ assert.equal(field.height(-.9,.9),origin);
+});

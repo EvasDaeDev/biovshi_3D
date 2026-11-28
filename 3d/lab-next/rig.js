@@ -14,6 +14,7 @@ import {VISION} from '../core/dist/combat/perception.js';
 import {PATIENT_SCALE} from '../core/dist/rig/patient-scale.js';
 import {advanceCombatStep} from './combat-step.js';
 import {SegmentTints,chestCountdownTint} from './segment-tints.js';
+import {StaticRemains} from './static-remains.js';
 import {RemainsCooling,COOLED_SATURATION} from './remains-cooling.js';
 import {HitParticles} from './hit-particles.js';
 import {PatientHud} from './patient-hud.js';
@@ -21,6 +22,7 @@ import {manualInput,capturesTextInput} from './manual-control.js';
 import {Playback} from './playback.js';
 import {reviewInput,measureMotion} from './motion-review.js';
 import {OilMarks} from './oil.js';
+import {FLOOR_OIL_LIMIT} from '../core/dist/arena/floor-history.js';
 import {loadFloorHistory,saveFloorHistory,clearFloorHistory} from './floor-storage.js';
 import RAPIER from '@rapier';
 import {DebrisWorld} from './debris.js';
@@ -38,7 +40,9 @@ let roundPortraits=new Map();
 window.labStartup.show('Создание физического мира…');
 const debris=new DebrisWorld(RAPIER),debrisMeshes=new Map();
 const core=new LabSimulationCore(),clock=new FixedClock(),keys=new Set();
-const scene=new THREE.Scene();scene.background=new THREE.Color(0x09100e);const oilMarks=new OilMarks(THREE,scene);
+const scene=new THREE.Scene();
+const staticRemains=new StaticRemains(THREE,scene),staticBodies=new Set(),staticDebris=new Set();
+let moundView=null,moundDebug=false;scene.background=new THREE.Color(0x09100e);const oilMarks=new OilMarks(THREE,scene);
 const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.05,60);
 const cameraControl=new LabCamera(THREE,camera,document.getElementById('camera-mode'),document.getElementById('camera-patient'));
 window.labStartup.show('Инициализация WebGL…');
@@ -131,6 +135,29 @@ function makePatientVisual(id,radius,length,fighterId,portrait){
  const palette=materials[fighterId===0?0:1];
  return patientModel?patientModel.create(id,radius,length,palette,portrait):createSegmentVisual(id,radius,length,palette.clone(),portrait);
 }
+const noTint={strength:0,critical:false};
+function debrisVisual(d,face){
+ const portrait=d.segmentId==='head'?portraits.get(face):undefined;
+ return segmentShadow(makePatientVisual(d.segmentId,d.radius,d.length,d.fighterId,portrait));
+}
+function setDebrisTransform(mesh,d){
+ mesh.position.set(d.position.x,d.position.y,d.position.z);
+ mesh.quaternion.set(d.rotation.x,d.rotation.y,d.rotation.z,d.rotation.w);
+}
+function archiveVisuals(){
+ staticRemains.reset();staticBodies.clear();staticDebris.clear();
+ for(const d of debris.archiveFloor?.visuals??[]){
+  const mesh=debrisVisual(d,d.portrait);
+  setDebrisTransform(mesh,d);
+  paintSegment(mesh,d.fighterId,noTint,0,COOLED_SATURATION);
+  staticRemains.add(mesh);
+  disposePatientVisual(mesh);
+ }
+ staticRemains.flush();
+}
+function retireRemains(map,key,mesh){
+ staticRemains.add(mesh);scene.remove(mesh);map.delete(key);disposePatientVisual(mesh);
+}
 function paintSegment(m,fighterId,tint,pulse=0,saturation=1){
  if(paintModel(m,tint,pulse,saturation,red))return;
  const index=fighterId===0?0:1,material=m.children[0].material;
@@ -157,17 +184,17 @@ function drawSupport(state){supportGroup.visible=supportDebug.checked;if(!suppor
  const n=Math.min(256,state.hull.length);for(let i=0;i<n;i++){hullPositions[i*3]=state.hull[i][0];hullPositions[i*3+1]=.025;hullPositions[i*3+2]=state.hull[i][1];}hullGeometry.attributes.position.needsUpdate=true;hullGeometry.setDrawRange(0,n);hullLine.visible=n>1;hullMaterial.color.setHex(state.margin!==null&&state.margin<0?0xee8e65:0x72df9c);
 }
 const terrainDebug=document.getElementById('terrain-debug'),bodyConeMaterial=new THREE.MeshBasicMaterial({color:0xffca62,wireframe:true});
-const moundMeshes=new Map(),cone=new THREE.ConeGeometry(1,1,14),moundMaterial=new THREE.MeshStandardMaterial({color:0x4d574c,roughness:1,flatShading:true});
+const moundMeshes=new Map(),cone=new THREE.ConeGeometry(1,1,14);
 let paused=false,last=null,frameRequest=0,checkSnapshot=true,floorOperation=0;
 const playback=new Playback(clock),stepButton=document.getElementById('frame-step'),rateInput=document.getElementById('playback-rate');
 let motionPeak=null,motionLast=null;
-let previousFrame=null,currentFrame=null;
+let previousFrame=null,currentFrame=null,oilState=null,floorOil=[];
 const battlefieldAudio=new BattlefieldAudio();
 const audioForward=new THREE.Vector3(),audioUp=new THREE.Vector3();
 function unlockBattlefieldAudio(){if(!document.hidden)void battlefieldAudio.unlock();}
 addEventListener('pointerdown',unlockBattlefieldAudio,{capture:true});
 addEventListener('keydown',unlockBattlefieldAudio,{capture:true});
-const captureFrame=()=>({state:core.getSnapshot(),debris:debris.snapshot()});
+const captureFrame=()=>({state:core.getSnapshot(),debris:debris.roundSnapshot(staticDebris)});
 function resetFrameHistory(){battlefieldAudio.clear();previousFrame=currentFrame=captureFrame();}
 function tickFrame(t){
  previousFrame=currentFrame;
@@ -295,7 +322,7 @@ function reset(savedFloor=null){try{if(frameRequest)cancelAnimationFrame(frameRe
  }
  const defaults=config.location?.patientPoses??authoredLocations.ring.patientPoses;
  const patientPoses=query.get('poses')==='stock'?defaults:roundPatientPoses(defaults,{getItem:key=>window.localStorage.getItem(key)});
- debris.reset(config.walls??[],savedFloor,floorArenaId(),config.location??null,config.gradedSurface??[]);oilMarks.reset();for(const m of wallMeshes){scene.remove(m);m.geometry.dispose();}wallMeshes.length=0;
+ debris.reset(config.walls??[],savedFloor,floorArenaId(),config.location??null,config.gradedSurface??[]);oilMarks.reset();archiveVisuals();for(const m of wallMeshes){scene.remove(m);m.geometry.dispose();}wallMeshes.length=0;
  for(const tri of config.gradedSurface??[]){
   const geo=new THREE.BufferGeometry(),p=new Float32Array(tri.flatMap(v=>v));
   geo.setAttribute('position',new THREE.BufferAttribute(p,3));geo.computeVertexNormals();
@@ -352,7 +379,7 @@ function reset(savedFloor=null){try{if(frameRequest)cancelAnimationFrame(frameRe
    mesh.rotation.y=-Math.atan2(dz,dx);
    scene.add(mesh);wallMeshes.push(mesh);
   }
- }else for(const w of config.walls??[]){const m=new THREE.Mesh(new THREE.BoxGeometry(w.maxX-w.minX,w.height,w.maxZ-w.minZ),wallMaterial);m.castShadow=m.receiveShadow=true;m.position.set((w.minX+w.maxX)/2,w.height/2,(w.minZ+w.maxZ)/2);scene.add(m);wallMeshes.push(m);}for(const m of debrisMeshes.values()){scene.remove(m);disposePatientVisual(m);}debrisMeshes.clear();segmentTints.reset();cooling.reset();hitParticles.reset();roundClock.reset();match?.reset();for(const m of moundMeshes.values())scene.remove(m);moundMeshes.clear();core.initialize({...config,patientPoses,patientScale:PATIENT_SCALE});pendingDamage=null;damageControls.hidden=scenario.value!=='damage';damageSegment.replaceChildren();if(!damageControls.hidden){for(const part of core.getSnapshot().health[0].segments){const o=document.createElement('option');o.value=part.id;o.textContent=part.id;damageSegment.append(o);}damageSegment.value='R.upperArm';}if(scenario.value==='corpse'){core.incapacitate(1);for(const e of core.drainEvents())debris.accept(e);}playback.reset();motionPeak=motionLast=null;clearPlayerInput(true);last=null;checkSnapshot=true;resetFrameHistory();assertSnapshot(currentFrame.state);cameraControl.reset(currentFrame.state);resetControl(currentFrame.state);
+ }else for(const w of config.walls??[]){const m=new THREE.Mesh(new THREE.BoxGeometry(w.maxX-w.minX,w.height,w.maxZ-w.minZ),wallMaterial);m.castShadow=m.receiveShadow=true;m.position.set((w.minX+w.maxX)/2,w.height/2,(w.minZ+w.maxZ)/2);scene.add(m);wallMeshes.push(m);}for(const m of debrisMeshes.values()){scene.remove(m);disposePatientVisual(m);}debrisMeshes.clear();segmentTints.reset();cooling.reset();hitParticles.reset();roundClock.reset();match?.reset();for(const m of moundMeshes.values())scene.remove(m);moundMeshes.clear();moundView=null;core.initialize({...config,patientPoses,patientScale:PATIENT_SCALE});pendingDamage=null;damageControls.hidden=scenario.value!=='damage';damageSegment.replaceChildren();if(!damageControls.hidden){for(const part of core.getSnapshot().health[0].segments){const o=document.createElement('option');o.value=part.id;o.textContent=part.id;damageSegment.append(o);}damageSegment.value='R.upperArm';}if(scenario.value==='corpse'){core.incapacitate(1);for(const e of core.drainEvents())debris.accept(e);}playback.reset();motionPeak=motionLast=null;clearPlayerInput(true);last=null;checkSnapshot=true;resetFrameHistory();assertSnapshot(currentFrame.state);cameraControl.reset(currentFrame.state);resetControl(currentFrame.state);
   stats.dataset.graded=String(config.gradedSurface?.length??0);
   stats.dataset.patients=String(config.fighters.length);
   stats.dataset.location=location?.id??'';
@@ -510,8 +537,11 @@ function frame(now){frameRequest=0;const cpuStart=performance.now();try{const dt
  for(const mesh of meshes.values())mesh.visible=false;
  const tinted=[],renderTick=prior.tick+(s.tick-prior.tick)*alpha;
  s.rigSegments.forEach((parts,i)=>{
-  const fighterId=s.fighterIds[i],j=prior.fighterIds.indexOf(fighterId),oldParts=j>=0?prior.rigSegments[j]:null;
+  const fighterId=s.fighterIds[i];
+  if(staticBodies.has(fighterId))return;
+  const j=prior.fighterIds.indexOf(fighterId),oldParts=j>=0?prior.rigSegments[j]:null;
   const saturation=s.bodyTerrainStates[i]?cooling.body(fighterId,renderTick):1;
+  const freeze=s.bodyTerrainStates[i]&&saturation===COOLED_SATURATION;
   // Never resurrect severed anatomy or interpolate across an ownership handoff.
   const compatible=oldParts&&oldParts.length===parts.length&&prior.lifeStates[j]===s.lifeStates[i]&&parts.every(p=>oldParts.some(q=>q.id===p.id));
   for(const p of parts){
@@ -532,7 +562,9 @@ function frame(now){frameRequest=0;const cpuStart=performance.now();try{const dt
     m.position.copy(v(o.center)).lerp(v(f.center),alpha);
     frameRotation(o,priorRotation);m.quaternion.slerp(priorRotation,1-alpha);
    }
+   if(freeze)retireRemains(meshes,key,m);
   }
+  if(freeze)staticBodies.add(fighterId);
  });
  cameraControl.move(has('KeyW')-has('KeyS'),has('KeyD')-has('KeyA'),dt);
  const playerActive=manualActive();
@@ -561,27 +593,41 @@ function frame(now){frameRequest=0;const cpuStart=performance.now();try{const dt
  const falling=currentFrame.debris,oldDebris=new Map(previousFrame.debris.map(d=>[d.id,d])),active=new Set(falling.map(d=>d.id));
  for(const [id,m] of debrisMeshes)if(!active.has(id)){scene.remove(m);disposePatientVisual(m);debrisMeshes.delete(id);}
  for(const d of falling){
+  if(staticDebris.has(d.id))continue;
   let m=debrisMeshes.get(d.id);
-  if(!m){
-   const face=d.id.toString().startsWith('floor:')?d.portrait:roundPortraits.get(d.fighterId);
-   const portrait=d.segmentId==='head'?portraits.get(face):undefined;
-   m=segmentShadow(makePatientVisual(d.segmentId,d.radius,d.length,d.fighterId,portrait));
-   debrisMeshes.set(d.id,m);scene.add(m);
-  }
-  const tint=segmentTints.sample(d.id,d.segmentId,s.tick,true);paintSegment(m,d.fighterId,tint,0,d.settled?cooling.part(d.id,renderTick):1);if(tint.strength)tinted.push('debris:'+d.id);
-  m.position.set(d.position.x,d.position.y,d.position.z);m.quaternion.set(d.rotation.x,d.rotation.y,d.rotation.z,d.rotation.w);
+  if(!m){m=debrisVisual(d,roundPortraits.get(d.fighterId));debrisMeshes.set(d.id,m);scene.add(m);}
+  const tint=segmentTints.sample(d.id,d.segmentId,s.tick,true);
+  const saturation=d.settled?cooling.part(d.id,renderTick):1;
+  paintSegment(m,d.fighterId,tint,0,saturation);if(tint.strength)tinted.push('debris:'+d.id);
+  setDebrisTransform(m,d);
   const old=oldDebris.get(d.id);
   if(old&&old.settled===d.settled&&alpha<1){
-   m.position.set(old.position.x,old.position.y,old.position.z).lerp(new THREE.Vector3(d.position.x,d.position.y,d.position.z),alpha);
+   m.position.lerp(v([old.position.x,old.position.y,old.position.z]),1-alpha);
    priorRotation.set(old.rotation.x,old.rotation.y,old.rotation.z,old.rotation.w);m.quaternion.slerp(priorRotation,1-alpha);
   }
+  if(d.settled&&saturation===COOLED_SATURATION){retireRemains(debrisMeshes,d.id,m);staticDebris.add(d.id);}
  }
- for(const d of debris.moundSnapshot()){
-  let m=moundMeshes.get(d.id);if(!m){m=new THREE.Mesh(cone,d.source==='body'||d.source==='branch'||d.source==='segment'?bodyConeMaterial:moundMaterial);m.position.set(d.x,d.height/2,d.z);m.scale.set(d.radius,d.height,d.radius);scene.add(m);moundMeshes.set(d.id,m);}m.visible=(d.source!=='body'&&d.source!=='branch'&&d.source!=='segment')||terrainDebug.checked;
+ staticRemains.flush();
+ const terrain=debris.terrainState();
+ if(moundView!==terrain||moundDebug!==terrainDebug.checked){
+  moundView=terrain;moundDebug=terrainDebug.checked;
+  if(moundDebug)for(const d of terrain.mounds){
+   if(moundMeshes.has(d.id))continue;
+   const mesh=new THREE.Mesh(cone,bodyConeMaterial);
+   mesh.position.set(d.x,debris.baseHeight(d.x,d.z)+d.height/2,d.z);
+   mesh.scale.set(d.radius,d.height,d.radius);scene.add(mesh);moundMeshes.set(d.id,mesh);
+  }
+  for(const mesh of moundMeshes.values())mesh.visible=moundDebug;
+  stats.dataset.visibleCones=String(moundDebug?moundMeshes.size:0);
+  stats.dataset.bodyCones=String(terrain.mounds.filter(m=>m.source==='body').length);
  }
+ stats.dataset.staticRemains=String(staticRemains.count);
  stats.dataset.hitParticles=String(hitParticles.draw(s.tick));stats.dataset.hitTint=tinted.join(',');stats.dataset.segmentGeometry=patientModel?'glb':'ellipsoid';
- const pools=debris.bodyPoolSnapshot();stats.dataset.bodyPools=String(pools.length);
- const floorOil=[...debris.archivedOilSnapshot(),...s.oilMarks,...pools].slice(-2000);
+ if(oilState!==s){
+  oilState=s;
+  const pools=debris.bodyPoolSnapshot();stats.dataset.bodyPools=String(pools.length);
+  floorOil=[...(debris.archiveFloor?.oilMarks??[]),...s.oilMarks,...pools].slice(-FLOOR_OIL_LIMIT);
+ }
   oilMarks.draw(floorOil,s.tick);stats.dataset.oil=String(floorOil.length);
   stats.dataset.floorVisuals=String(debris.archiveFloor?.visuals.length??0);
   stats.dataset.floorMounds=String(debris.archiveFloor?.mounds.length??0);stats.dataset.wounds=String(s.oil[0].wounds.length);stats.dataset.impact=String(s.impacts[0].active);const health=s.health[0],selected=health.segments.find(p=>p.id===damageSegment.value);damageHP.textContent=selected?selected.hp+'/'+selected.maxHp+(selected.attached?'':' — отделён'):'';stats.dataset.health=String(selected?.hp??0);stats.dataset.trauma=String(health.trauma);stats.dataset.endurance=String(health.endurance);stats.dataset.maxEndurance=String(health.maxEndurance);stats.dataset.cause=health.cause??'';
@@ -630,9 +676,11 @@ function frame(now){frameRequest=0;const cpuStart=performance.now();try{const dt
   }
   if(!motionStatus.hidden)motionStatus.textContent='Фаза: '+stats.dataset.reviewPhase+' | Δ/тик: '+((motionLast?.max??0)*100).toFixed(2)+' см | пик: '+((motionPeak?.max??0)*100).toFixed(2)+' см'+(motionPeak?.segment?' (№'+motionPeak.fighterId+' '+motionPeak.segment+', тик '+motionPeak.tick+')':'');
   stats.dataset.traits=s.patientTraits.map(t=>t.temperament+':'+Math.round(t.criticalChance*100)+'%').join('/');stats.dataset.strike=s.strikes.map(v=>v.phase==='idle'?'idle':(v.prone?'prone:':'')+v.kind+':'+v.phase).join('/');stats.dataset.hits=String(s.damageStats.hits);stats.dataset.fight=s.fight.ended?'ended':'running';stats.dataset.winner=s.fight.winnerId===null?'':String(s.fight.winnerId);
- stats.dataset.settledSingles=String(falling.filter(d=>d.branchId===undefined&&d.settled).length);stats.dataset.visibleCones=String([...moundMeshes.values()].filter(m=>m.visible).length);stats.dataset.ragdollBodies=String(debris.bodySnapshot().reduce((n,b)=>n+b.dynamicBodies,0));stats.dataset.ragdollJoints=String(debris.bodySnapshot().reduce((n,b)=>n+b.joints,0));
- stats.dataset.detachedBranches=String(debris.branchSnapshot().length);stats.dataset.branchSegments=String(debris.branchSnapshot().reduce((n,b)=>n+b.parts.length,0));
- stats.dataset.bodyCones=String(debris.moundSnapshot().filter(m=>m.source==='body').length);stats.dataset.settled=String(s.bodyTerrainStates.filter(Boolean).length);stats.dataset.incapacitated=String(s.lifeStates.filter(v=>v==='incapacitated').length);stats.dataset.fallReasons=s.health.map(h=>h.cause??'-').join('/');stats.dataset.lyingBodies=String(debris.bodySnapshot().filter(b=>{const p=b.parts.find(p=>p.id==='pelvis'),c=b.parts.find(p=>p.id==='chest');if(!p||!c)return b.settled;const v=c.a.map((x,i)=>(x+c.b[i]-p.a[i]-p.b[i])*.5);return Math.abs(v[1])<Math.hypot(...v)*.45;}).length);stats.dataset.bodySegments=String(debris.bodySnapshot().reduce((n,b)=>n+b.parts.length,0));stats.dataset.balance=s.balanceStates[0];stats.dataset.steps=String(s.stepCounts[0]);const support=s.supports[0],anchors=s.crawlAnchors[0],traction=s.residualTraction[0];stats.dataset.traction=String(traction?.scale??0);stats.dataset.tractionContacts=String(traction?.contacts.length??0);stats.dataset.planted=String(anchors.filter(a=>a.valid).length);drawSupport(support);stats.dataset.supportCount=String(support.contacts.length);
+ const bodies=debris.bodyCounts(),branches=debris.branchCounts();
+ stats.dataset.settledSingles=String((debris.archiveFloor?.visuals.length??0)+debris.settledSingleCount());
+ stats.dataset.ragdollBodies=String(bodies.dynamicBodies);stats.dataset.ragdollJoints=String(bodies.joints);
+ stats.dataset.detachedBranches=String(branches.count);stats.dataset.branchSegments=String(branches.segments);
+ stats.dataset.settled=String(s.bodyTerrainStates.filter(Boolean).length);stats.dataset.incapacitated=String(s.lifeStates.filter(v=>v==='incapacitated').length);stats.dataset.fallReasons=s.health.map(h=>h.cause??'-').join('/');stats.dataset.lyingBodies=String(bodies.lying);stats.dataset.bodySegments=String(bodies.segments);stats.dataset.balance=s.balanceStates[0];stats.dataset.steps=String(s.stepCounts[0]);const support=s.supports[0],anchors=s.crawlAnchors[0],traction=s.residualTraction[0];stats.dataset.traction=String(traction?.scale??0);stats.dataset.tractionContacts=String(traction?.contacts.length??0);stats.dataset.planted=String(anchors.filter(a=>a.valid).length);drawSupport(support);stats.dataset.supportCount=String(support.contacts.length);
  document.getElementById('stats').textContent=`Build ${stats.dataset.build} | Tick ${s.tick} | ${s.rigSegments.flat().length} segments | ${paused?'PAUSED':'RUNNING'} | contacts ${s.collisionStats.contacts} | tests ${s.collisionStats.tests} | hits ${s.damageStats.hits} | ${scenario.value==='duel-traits'?'traits '+stats.dataset.traits+' | ':''}strike ${stats.dataset.strike} | ${(scenario.value.startsWith('arena')||scenario.value.startsWith('duel'))?(s.fight.ended?'winner '+(s.fight.winnerId??'draw'):'duel')+' | ':''} ${scenario.value.startsWith('arena')?'active '+stats.dataset.active+' | targets '+stats.dataset.targets+' | tactics '+stats.dataset.tactics+(scenario.value==='arena-vision'?' | seen '+stats.dataset.visible:'')+' | ':''}trauma ${health.trauma}/${health.traumaThreshold} | wounds ${stats.dataset.wounds} | oil ${stats.dataset.oil} | impact ${stats.dataset.impact} | detached ${s.damageStats.detached} | branches ${stats.dataset.detachedBranches} | incapacitated ${stats.dataset.incapacitated} (${stats.dataset.fallReasons}) | lying ${stats.dataset.lyingBodies} | ragdoll ${stats.dataset.ragdollBodies}/${stats.dataset.ragdollJoints} | body cones ${stats.dataset.bodyCones} | debris ${debrisMeshes.size} | mounds ${moundMeshes.size} | player ${s.mobilityModes[0]} / ${s.postures[0]} | balance ${stats.dataset.balance} | steps ${stats.dataset.steps} | hop ${s.hopPhases[0]} | support ${support.contacts.length} | planted ${stats.dataset.planted} | drive ${traction?traction.mode+'/'+traction.phase+' '+traction.scale.toFixed(2):'-'} | margin ${support.margin===null?'air':support.margin.toFixed(3)+' m'}`;const gpuQuery=frameMeter.begin();try{
  if(effectsProfile)(cameraEffects??=new CameraEffects(THREE,renderer)).draw(scene,camera,effects[effectsProfile],now,effectsProfile);
  else renderer.render(scene,camera);

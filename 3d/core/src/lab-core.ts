@@ -39,7 +39,7 @@ import { analyzeSupport } from './rig/support.js';
 import { MOVEMENT,HORROR_MOVEMENT,patientDriveSpeed } from './rig/movement-timing.js';
 import { mobilityFor } from './rig/mobility.js';
 import { expandLegacyTorso,severingChain } from './rig/anatomy.js';
-import { terrainHeight, type Mound } from './collision/terrain.js';
+import { TerrainMounds, type Mound } from './collision/terrain.js';
 import { createGradeContact } from './collision/grade-contact.js';
 import { gradeHeight,validateGradeSurface,type GradeSurface } from './arena/graded-surface.js';
 import { ContactEpisodes, type SegmentContact } from './collision/contact-episodes.js';
@@ -75,7 +75,7 @@ export class LabSimulationCore implements SimulationCore {
   private rng = 0;
   private oilRng=0;private oilMarks:OilMark[]=[];private nextMark=0;
   private ready = false;
-  private mounds:readonly Mound[]=[];
+  private mounds=new TerrainMounds();
   private grade:GradeSurface=[];
   private gradeContact:ReturnType<typeof createGradeContact>|null=null;
   private patientScale=1;
@@ -92,16 +92,17 @@ export class LabSimulationCore implements SimulationCore {
       ...(p.collider.radius!==undefined?{radius:p.collider.radius*scale}:{})
     }}:{})}));
   }
-  private ground(a:Actor,x:number,z:number):number{return a.baseY+gradeHeight(x,z,this.grade)+terrainHeight(x,z,this.mounds);}
+  private ground(a:Actor,x:number,z:number):number{return a.baseY+gradeHeight(x,z,this.grade)+this.mounds.height(x,z);}
   private navigation=new ArenaNavigation();
   private meshArena=false;
   private escapeBound=5.65;
   /** Copy plain terrain data from the external physics adapter. */
   setTerrainMounds(mounds:readonly Mound[]):void{
     this.requireReady();
-    if(mounds.some(m=>![m.x,m.z,m.radius,m.height].every(Number.isFinite)||m.radius<=0||m.height<0||m.height>.30))throw new RangeError('Invalid mound');
-    this.mounds=mounds.map(m=>({...m}));
+    if(mounds.some(m=>m.height>.30))throw new RangeError('Invalid mound');
+    this.mounds=new TerrainMounds(mounds);
   }
+  setTerrainField(field:TerrainMounds):void{this.requireReady();this.mounds=field;}
   private episodes = new ContactEpisodes();
   private events: SimulationEvent[] = [];
   private fracture = false;
@@ -146,7 +147,7 @@ export class LabSimulationCore implements SimulationCore {
     this.grade=graded;
     this.gradeContact=graded.length?createGradeContact(graded):null;
     this.actors = actors;
-    this.mounds=[];
+    this.mounds=new TerrainMounds();
     this.tick = 0;this.handoffPrevious=null;this.handoffTick=-1;
     this.rng = config.seed;
     this.oilRng=(config.seed^0x9e3779b9)>>>0;this.oilMarks=[];this.nextMark=0;
@@ -350,7 +351,7 @@ export class LabSimulationCore implements SimulationCore {
     const targets=this.fightEnded?[]:this.actors.filter(a=>!a.fixed).map(a=>({id:a.id,current:this.actorPose(a),previous:previous?.get(a.id)??this.actorPose(a)}));
     const keep:LimbFlight[]=[];
     for(const flight of this.flights){
-      const f=flight.advance(targets,(a,b,pad=0)=>(this.meshArena||[a,b].every(p=>Math.abs(p[0])+pad<=6.85&&Math.abs(p[2])+pad<=6.85))&&this.navigation.clear({x:a[0],z:a[2]},{x:b[0],z:b[2]},pad),(x,z)=>gradeHeight(x,z,this.grade)+terrainHeight(x,z,this.mounds));
+      const f=flight.advance(targets,(a,b,pad=0)=>(this.meshArena||[a,b].every(p=>Math.abs(p[0])+pad<=6.85&&Math.abs(p[2])+pad<=6.85))&&this.navigation.clear({x:a[0],z:a[2]},{x:b[0],z:b[2]},pad),(x,z)=>gradeHeight(x,z,this.grade)+this.mounds.height(x,z));
       this.events.push({tick:this.tick,type:f.ended?'limb-flight-ended':'limb-flight',fighterId:flight.owner,flightId:flight.id,flightParts:f.parts,flightVelocity:f.velocity});
       if(f.hit&&!this.fightEnded){
         this.events.push({tick:this.tick,type:'limb-hit',fighterId:f.hit.fighterId,attackerId:flight.owner,segmentId:f.hit.segmentId,point:f.hit.point,flightId:flight.id});
@@ -1147,6 +1148,6 @@ export class LabSimulationCore implements SimulationCore {
       damageStats:{hits:this.hitCount,detached:this.detachedCount}, collisionStats:{...this.collisionStats}, rigVersion:2, rigSegments,supports,crawlAnchors:rigSegments.map((parts,i)=>this.actors[i]!.fixed?[]:this.actors[i]!.gait.crawlAnchors(this.worldPose(parts,1/this.patientScale)).map(c=>({...c,point:this.scalePoint(c.point,this.patientScale)}))),residualTraction:rigSegments.map((parts,i)=>this.actors[i]!.fixed?null:this.actors[i]!.gait.residualSupport(this.worldPose(parts,1/this.patientScale)))};
   }
   drainEvents(): readonly SimulationEvent[] { this.requireReady(); const events=this.events;this.events=[];return events; }
-  dispose(): void { this.ready=false; this.mounds=[]; this.actors=[];this.flights=[]; this.tick=0;this.handoffPrevious=null;this.handoffTick=-1; this.rng=0;this.oilMarks=[];this.events=[];this.episodes.reset(); }
+  dispose(): void { this.ready=false; this.mounds=new TerrainMounds(); this.actors=[];this.flights=[]; this.tick=0;this.handoffPrevious=null;this.handoffTick=-1; this.rng=0;this.oilMarks=[];this.events=[];this.episodes.reset(); }
   private requireReady(): void { if (!this.ready) throw new Error('Simulation core is not initialized'); }
 }

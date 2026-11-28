@@ -10,7 +10,8 @@ export const BODY_MAP=Object.freeze([
  ['R.upperLeg','Правое бедро',42,84,13,21],['R.lowerLeg','Правая голень',43,107,12,21],['R.foot','Правая стопа',43,130,14,7]
 ]);
 const clamp=v=>Math.max(0,Math.min(1,v));
-const number=n=>Number(n.toFixed(1)).toLocaleString('ru-RU',{maximumFractionDigits:1});
+const formatter=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1});
+const number=n=>formatter.format(Number(n.toFixed(1)));
 export function segmentPresentation(part){
  const ratio=part?.attached&&part.maxHp>0?clamp(part.hp/part.maxHp):0;
  if(!ratio)return {ratio,state:'destroyed',fill:'#69736f',detail:part?.attached?'разрушен (на месте)':'отсутствует'};
@@ -56,7 +57,10 @@ export class PatientHud{
    const p=patientPresentation(health,oil,life,snapshot.fight,id,snapshot.distress?.[i]);
    const parts=new Map((health?.segments??[]).map(v=>[v.id,v]));
    for(const [key,node] of c.segments){
-    const part=parts.get(key),v=segmentPresentation(part);
+    const part=parts.get(key);
+    if(node.previous&&node.previous.hp===part?.hp&&node.previous.maxHp===part?.maxHp&&node.previous.attached===part?.attached)continue;
+    node.previous={hp:part?.hp,maxHp:part?.maxHp,attached:part?.attached};
+    const v=segmentPresentation(part);
     attr(node.rect,'fill',v.fill);attr(node.rect,'data-state',v.state);attr(node.rect,'data-hp',part?.hp??0);
     txt(node.title,node.label+': '+v.detail);
    }

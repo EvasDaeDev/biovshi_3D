@@ -316,6 +316,7 @@ try{
  await page.waitForFunction(()=>{const d=document.getElementById('stats')?.dataset;return d?.ragdollBodies==='15'&&d.ragdollJoints==='14';},{},{timeout:30000});
  await page.waitForFunction(()=>{const d=document.getElementById('stats')?.dataset;return d?.state==='running'&&d.incapacitated==='1'&&d.bodySegments==='17'&&Number(d.tick)>60;},{},{timeout:30000});
  await page.waitForFunction(()=>{const d=document.getElementById('stats')?.dataset;return d?.settled==='1'&&Number(d.bodyCones)>0&&Number(d.bodyCones)<=4&&d.ragdollBodies==='0'&&d.ragdollJoints==='0'&&d.visibleCones==='0';},{},{timeout:45000});
+ await page.waitForFunction(()=>document.getElementById('stats')?.dataset.staticRemains==='17',{}, {timeout:30000});
  await page.locator('#terrain-debug').check();
  await page.locator('#terrain-debug').uncheck();
  await page.locator('#scenario').selectOption('fall');
@@ -532,7 +533,7 @@ try{
  },{release,session:floorSession,archived});
  await page.reload({waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>{const d=document.getElementById('stats')?.dataset;
-  return d?.state==='running'&&d.floorVisuals==='1'&&d.floorMounds==='1'&&d.oil==='1'&&d.visibleCones==='0';},{},{timeout:45000});
+  return d?.state==='running'&&d.floorVisuals==='1'&&d.floorMounds==='1'&&d.oil==='1'&&d.visibleCones==='0'&&d.staticRemains==='1';},{},{timeout:45000});
  assert.match(await page.locator('#floor-status').innerText(),/Пол сохранён/);
  await page.locator('#scenario').selectOption('walk');
  await page.waitForFunction(()=>document.getElementById('stats')?.dataset.floorVisuals==='0');

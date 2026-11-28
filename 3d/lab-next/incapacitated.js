@@ -1,12 +1,11 @@
 import {physicalCapsule} from '../core/dist/rig/shared-anatomy.js';
 import {bodyPool} from './body-pool.js';
 import {bodyTerrain} from '../core/dist/collision/body-terrain.js';
-import {terrainHeight} from '../core/dist/collision/terrain.js';
 import {createRagdoll,ragdollPose,ragdollMotion,removeRagdoll,relaxRagdoll,nudgeCollapse,RAGDOLL_SLOTS} from './ragdoll.js';
 /** Physics-driven articulated fall, followed by static visible anatomy
  * and a small number of invisible walkable cone colliders. */
 export class IncapacitatedBodies{
- constructor(R,world,baseHeight=()=>0){this.R=R;this.world=world;this.baseHeight=baseHeight;this.bodies=new Map();this.tick=0;}
+ constructor(R,world,baseHeight=()=>0){this.R=R;this.world=world;this.baseHeight=baseHeight;this.bodies=new Map();this.terrainMounds=[];this.tick=0;}
  accept(event){
   if(event.type!=='fighter-incapacitated'||!event.bodyPose?.length||this.bodies.has(event.fighterId))return;
   const direction=event.fallDirection??[Math.sin(event.fighterId*2.399963),0,Math.cos(event.fighterId*2.399963)];
@@ -22,11 +21,12 @@ export class IncapacitatedBodies{
    if(b.settled)continue;
    const parts=this.worldPose(b),rag=b.rag,{sleeping,speed}=ragdollMotion(rag);
    const capsules=parts.map(physicalCapsule);
-   const near=capsules.some(p=>[p.a,p.a.map((v,i)=>(v+p.b[i])*.5),p.b].some(q=>q[1]-p.radius<=this.baseHeight(q[0],q[2])+terrainHeight(q[0],q[2],terrain)+.08));
+   const near=capsules.some(p=>[p.a,p.a.map((v,i)=>(v+p.b[i])*.5),p.b].some(q=>q[1]-p.radius<=this.baseHeight(q[0],q[2])+terrain.height(q[0],q[2])+.08));
    const bottom=Math.min(...capsules.map(p=>Math.min(p.a[1],p.b[1])-p.radius));
    const top=Math.max(...capsules.map(p=>Math.max(p.a[1],p.b[1])+p.radius));
    const pelvis=parts.find(p=>p.id==='pelvis'),chest=parts.find(p=>p.id==='chest');
    const axis=pelvis&&chest?chest.a.map((v,i)=>(v+chest.b[i]-pelvis.a[i]-pelvis.b[i])*.5):null;
+   b.hasTorso=!!axis;
    const lying=axis?Math.abs(axis[1])<Math.hypot(...axis)*.45:top-bottom<.90;
    b.age++;
    // First relax own contacts, then let the body roll off its support.
@@ -56,6 +56,7 @@ export class IncapacitatedBodies{
    b.motion={age:b.age,near,lying,speed,sleeping,still:b.still,quiet:b.quiet,bottom,top,attempts:b.attempts};
    if(b.still<60&&!(b.age>=360&&b.quiet>=60))continue;
    b.settled=parts;b.pool=bodyPool(parts,fighterId,this.tick,this.baseHeight);b.mounds=bodyTerrain(parts,this.baseHeight).map((m,i)=>({...m,id:'body:'+fighterId+':'+i,source:'body'}));
+   this.terrainMounds.push(...b.mounds);
    removeRagdoll(this.world,rag);b.rag=null;
    for(const m of b.mounds){
     const R=this.R,rb=this.world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(m.x,this.baseHeight(m.x,m.z)+m.height/2,m.z));
@@ -64,7 +65,22 @@ export class IncapacitatedBodies{
   }
  }
  poolSnapshot(){return [...this.bodies.values()].flatMap(b=>b.pool?[{...b.pool,point:[...b.pool.point]}]:[]);}
- moundSnapshot(){return [...this.bodies.values()].flatMap(b=>b.mounds.map(m=>({...m})));}
+ sync(core){
+  for(const [id,b] of this.bodies){
+   if(b.synced)continue;
+   core.setIncapacitatedPose(id,this.worldPose(b),!!b.settled);
+   b.synced=!!b.settled;
+  }
+ }
+ counts(){
+  let dynamicBodies=0,joints=0,segments=0,lying=0;
+  for(const b of this.bodies.values()){
+   dynamicBodies+=b.rag?.nodes.length??0;joints+=b.rag?.joints.length??0;
+   segments+=b.settled?.length??b.rag.nodes.length;
+   lying+=Number(b.hasTorso?!!b.motion?.lying:!!b.settled);
+  }
+  return {dynamicBodies,joints,segments,lying};
+ }
  snapshot(){
   return [...this.bodies].map(([fighterId,b])=>({fighterId,parts:this.worldPose(b).map(p=>({...p,a:[...p.a],b:[...p.b]})),settled:!!b.settled,sleeping:b.settled?true:ragdollMotion(b.rag).sleeping,dynamicBodies:b.rag?.nodes.length??0,joints:b.rag?.joints.length??0,motion:b.motion?{...b.motion}:null}));
  }
