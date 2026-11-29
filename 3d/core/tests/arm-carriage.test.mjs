@@ -26,11 +26,12 @@ test('walk both directions raises arms 30–40 degrees, toward the observed targ
   assert.ok(Math.abs(dist(q.elbow,q.hand)-.32)<1e-9);
  }
 });
-test('combat guard keeps the hands low; sprint overrides guard smoothly and leans forward',()=>{
+test('combat guard preserves upper-arm elevation and opens the elbow; sprint overrides guard smoothly and leans forward',()=>{
  const a=new ArmCarriage(BASE_MOTION_PROFILE);
  for(let i=0;i<180;i++){a.advanceMotion(dt,1.4,1.4,false,true);a.advanceAttention(dt,true,0);}
  const guard=a.offsets(-1,elbow,hand,0);
- assert.ok(guard.hand[1]<-.4&&guard.hand[2]<-.30);
+ assert.ok(pitch(guard.elbow)>68&&pitch(guard.elbow)<78);
+ assert.ok(guard.hand[1]<.01&&guard.hand[2]<-.55);
  assert.ok(Math.abs(bend(guard.elbow,sub(guard.hand,guard.elbow))-20)<.01);
  let prev=guard;
  for(let i=0;i<180;i++){
@@ -61,7 +62,7 @@ test('live gait carries arms at steady walk, run and guard without changing bone
  const walk=sample(1.4,false),back=sample(-1.4,false),run=sample(5.7,false),guard=sample(0,true);
  for(const p of [walk,back])for(const a of p.arms)assert.ok(pitch(a.upper)>=29&&pitch(a.upper)<=41);
  for(const a of run.arms)assert.ok(pitch(a.upper)>=24&&pitch(a.upper)<=46);
- for(const a of guard.arms){assert.ok(a.hand[1]<-.4);assert.ok(bend(a.upper,a.lower)>=10&&bend(a.upper,a.lower)<=30);}
+ for(const a of guard.arms){assert.ok(pitch(a.upper)>68&&pitch(a.upper)<80);assert.ok(bend(a.upper,a.lower)>=10&&bend(a.upper,a.lower)<=30);}
  assert.ok(run.lean<walk.lean-.06,JSON.stringify({walk,run}));
 });
 

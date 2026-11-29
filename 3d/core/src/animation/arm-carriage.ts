@@ -64,7 +64,7 @@ export class ArmCarriage{
   const walkingUpper=direction(clamp(35+3*asym+2*accent,30,40),this.bearing,side);
   const walkingLower=direction(63+4*asym+3*accent,this.bearing,side);
   const yaw=this.bearing-side*.14;
-  const guardUpper=length(direction(29+4*asym+2*accent,yaw,side),1);
+  const guardUpper=length(direction(74+4*asym+2*accent,yaw,side),1);
   const forward:Vec3=[Math.sin(yaw),0,-Math.cos(yaw)];
   const bendAxis=length(sub(forward,length(guardUpper,dot(guardUpper,forward))),1);
   const bend=rad(this.bend[side===-1?0:1]!);

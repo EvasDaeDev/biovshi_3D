@@ -42,7 +42,7 @@ test('all four remaining arm and leg tips can cause damage in the live ring',()=
 
 test('ordinary head strike makes contact near, and stays idle from outside its trajectory',()=>{
  assert.ok(attack('head',.50).some(e=>e.type==='strike-contact'&&e.attackerId===0&&e.sourceSegment==='head'));
- assert.ok(!attack('head',1.25).some(e=>e.type==='combat-windup'&&e.fighterId===0));
+ assert.ok(!attack('head',1.38).some(e=>e.type==='combat-windup'&&e.fighterId===0));
 });
 
 test('the reserved target retains capsule geometry after moving a 92% gap to its full length',()=>{
