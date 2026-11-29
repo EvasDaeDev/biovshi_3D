@@ -1,11 +1,12 @@
 import * as T from 'three';
-import {compileUnitAnatomy,groundedUnitPose} from '../core/dist/session/unit-anatomy.js';
+import {compileUnitAnatomy} from '../core/dist/session/unit-anatomy.js';
+import {UnitRigState} from '../core/dist/session/unit-rig-state.js';
 const $=id=>document.getElementById(id);
 const root=new URL('./units/',import.meta.url);
 const state=$('rig-state'),select=$('unit'),joint=$('joint'),viewport=$('viewport'),angles=new Map(),cache=new Map();
 const labels={'boss-brute':'Громила','boss-long':'Длинный','boss-legs':'Многоногий','boss-arms':'Многорукий','boss-long_legs':'Длинный многоногий','boss-long_arms':'Длинный многорукий'};
 const json=async path=>{const response=await fetch(new URL(path,root));if(!response.ok)throw Error('HTTP '+response.status);return response.json();};
-let unit=null,renderer,scene,camera,group,height=2.5;
+let unit=null,simulation=null,renderer,scene,camera,group,height=2.5;
 function report(error){state.dataset.state='error';state.textContent=String(error.message??error);}
 function cameraView(){
  if(!renderer||!unit)return;
@@ -19,9 +20,10 @@ function cameraView(){
 }
 function redraw(){
  if(!unit)return;
- const pose=groundedUnitPose(unit,angles);
+ simulation.setAngles(angles);
+ const pose=simulation.snapshot();
  for(const child of [...group.children]){group.remove(child);child.geometry.dispose();child.material.dispose();}
- height=Math.max(...pose.segments.map(p=>Math.max(p.a[1],p.b[1])+p.radius));
+ height=Math.max(1,...pose.segments.map(p=>Math.max(p.a[1],p.b[1])+p.radius));
  const extra=new Set(unit.limbs.limbs.filter(l=>l.id.endsWith('.2')).flatMap(l=>l.chain));
  for(const p of pose.segments){
   const a=new T.Vector3(...p.a),b=new T.Vector3(...p.b),axis=b.clone().sub(a),length=axis.length();
@@ -31,9 +33,22 @@ function redraw(){
   if(length>1e-8)mesh.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis.normalize());
   group.add(mesh);
  }
+ const support=pose.support;
+ if($('show-support').checked){
+  const line=points=>{const geometry=new T.BufferGeometry().setFromPoints(points.map(p=>new T.Vector3(...p)));group.add(new T.Line(geometry,new T.LineBasicMaterial({color:0x79c6dc})));};
+  if(support.hull.length){const hull=support.hull.map(([x,z])=>[x,.012,z]);line([...hull,hull[0]]);}
+  if(support.centerOfMass){const [x,y,z]=support.centerOfMass;line([[x,.015,z],[x,y,z]]);const marker=new T.Mesh(new T.SphereGeometry(.045,12,8),new T.MeshBasicMaterial({color:0x79c6dc}));marker.position.set(x,y,z);group.add(marker);}
+ }
+ const health=pose.health,part=health.segments.find(p=>p.id===joint.value);
  state.dataset.state='ready';state.dataset.unit=unit.document.id;state.dataset.segments=String(pose.segments.length);
- const arms=unit.limbs.limbs.filter(l=>l.role==='arm').length,legs=unit.limbs.limbs.filter(l=>l.role==='leg').length;
- $('rig-summary').textContent=pose.segments.length+' сегм. · '+arms+' рук · '+legs+' ног · '+height.toFixed(2)+' м';
+ state.dataset.planted=String(pose.planted.length);state.dataset.tick=String(pose.tick);state.dataset.lost=String(health.lostSegments);
+ $('support-summary').textContent='Опоры: '+pose.planted.length+' · запас: '+(support.margin===null?'нет контакта':(support.margin*100).toFixed(1)+' см');
+ $('unit-health').textContent='Выносливость '+Math.ceil(health.endurance)+' / '+Math.ceil(health.maxEndurance)+' · '+(health.cause?'выбыл ('+health.cause+')':'активен')+' · '+(pose.tick/60).toFixed(1)+' с · утечки '+pose.oil.wounds.length+' / капли '+pose.emitted;
+ $('segment-health').textContent=part?part.id+' · '+part.hp+' / '+part.maxHp+' HP'+(part.attached?'':' · отделён'):'';
+ for(const id of ['hit-one','hit-five'])$(id).disabled=!part?.attached||part.hp===0||health.cause!==null;
+ $('advance-time').disabled=false;$('restore-unit').disabled=false;
+ const arms=pose.limbs.filter(l=>l.role==='arm'&&l.attack).length,legs=pose.limbs.filter(l=>l.role==='leg'&&l.support).length;
+ $('rig-summary').textContent=pose.segments.length+' сегм. · '+arms+' атакующих рук · '+legs+' опорных ног · '+height.toFixed(2)+' м';
  cameraView();
 }
 function controls(){
@@ -51,7 +66,7 @@ async function load(id,entry){
  select.disabled=true;state.dataset.state='loading';
  try{
   if(!cache.has(id)){const value=compileUnitAnatomy(await json(entry.anatomy));if(value.document.id!==id||value.document.model!==entry.model)throw Error('Несоответствие каталога');cache.set(id,value);}
-  unit=cache.get(id);angles.clear();joint.replaceChildren(...unit.anatomy.segments.map(p=>new Option(p.id,p.id)));joint.value=unit.anatomy.rootId;controls();redraw();$('reset-pose').disabled=false;
+  unit=cache.get(id);simulation=new UnitRigState(unit);angles.clear();$('damage-feedback').textContent='';joint.replaceChildren(...unit.anatomy.segments.map(p=>new Option(p.id,p.id)));joint.value=unit.anatomy.rootId;controls();redraw();$('reset-pose').disabled=false;
  }catch(error){report(error);}finally{select.disabled=false;}
 }
 try{
@@ -64,6 +79,11 @@ try{
  select.onchange=()=>{void load(select.value,catalog.units[select.value]);};
  joint.onchange=()=>{controls();redraw();};$('view').oninput=cameraView;
  $('reset-pose').onclick=()=>{angles.clear();controls();redraw();};
+ $('show-support').onchange=redraw;
+ const hit=amount=>{if(!simulation)return;const result=simulation.hit(joint.value,amount);$('damage-feedback').textContent=result?'Урон '+result.damage.amount+' · отделено '+result.detached.length:'Удар отклонён (HP, состояние или интервал)';redraw();};
+ $('hit-one').onclick=()=>hit(1);$('hit-five').onclick=()=>hit(5);
+ $('advance-time').onclick=()=>{simulation.advance(60);$('damage-feedback').textContent='';redraw();};
+ $('restore-unit').onclick=()=>{simulation=new UnitRigState(unit);angles.clear();$('damage-feedback').textContent='';controls();redraw();};
  addEventListener('resize',cameraView);
  await load(select.value,catalog.units[select.value]);
 }catch(error){report(error);}

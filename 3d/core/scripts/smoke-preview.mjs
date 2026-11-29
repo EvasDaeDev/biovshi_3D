@@ -44,6 +44,20 @@ try{
  assert.equal(await page.locator('#angles input').count(),3);
  assert.equal(await page.locator('#angles input:enabled').count(),1);
  await page.locator('#reset-pose').click();
+ await page.locator('#unit').selectOption('boss-legs');
+ await page.waitForFunction(()=>document.getElementById('rig-state')?.dataset.unit==='boss-legs'&&document.getElementById('rig-state')?.dataset.state==='ready');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-planted'),'4');
+ await page.locator('#joint').selectOption('L.leg.2.upper');
+ await page.locator('#hit-five').click();
+ assert.equal(await page.locator('#rig-state').getAttribute('data-segments'),'23');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-planted'),'3');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-lost'),'3');
+ assert.match(await page.locator('#segment-health').textContent(),/0 \/ 5 HP.*отделён/);
+ await page.locator('#advance-time').click();
+ assert.equal(await page.locator('#rig-state').getAttribute('data-tick'),'60');
+ await page.locator('#restore-unit').click();
+ assert.equal(await page.locator('#rig-state').getAttribute('data-segments'),'26');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-planted'),'4');
  await page.goto(base+'/3d/lab-next/rig.html',{waitUntil:'domcontentloaded'});
  try{
   await page.waitForFunction(()=>document.getElementById('stats')?.dataset.state==='running'&&Number(document.getElementById('stats')?.dataset.tick)>2,{},{timeout:45000});
