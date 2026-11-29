@@ -20,3 +20,9 @@ body.quick-setup{max-width:640px;margin:min(8vh,80px) auto;padding:24px;color:#d
 .quick-setup button{font-family:var(--game-font-label);background:#8b4936;color:#fff0d3;border-color:#ad674a;cursor:pointer}
 .quick-setup button:disabled{opacity:.55;cursor:default}
 @media(max-width:560px){.native-shell #launch-overlay .lab-links{grid-area:auto / 1}}
+
+.native-shell #launch-overlay .tower-menu-block #launch-tower{display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:38px;border:1px solid #786c50;background:#42483a;color:#f1e3c4;font-family:var(--game-font-label)}
+.quick-setup .tower-offer{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid #817153;margin:8px 0}
+.quick-setup .tower-offer input{width:auto;accent-color:#a88753}
+.quick-setup fieldset{min-width:0;border:1px solid #817153}
+.quick-setup button[hidden]{display:none}

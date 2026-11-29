@@ -628,7 +628,26 @@ try{
   assert.equal(await page.locator('#stats').getAttribute('data-arena-geometry'),id==='ring'?expectedRingGeometry:'native');
  }
  await page.goto(base+'/');
- assert.equal(await page.locator('#launch-tower').isEnabled(),false);
+ assert.equal(await page.locator('#launch-tower').isEnabled(),true);
+ await page.locator('#launch-tower').click();
+ await page.locator('#tower-start').waitFor({state:'visible'});
+ await page.waitForFunction(()=>document.getElementById('tower-start')?.disabled===false);
+ assert.equal(await page.locator('#tower-floor').textContent(),'Этаж 1');
+ assert.equal(await page.locator('#tower-offers input').count(),2);
+ const offered=await page.locator('#tower-offers').textContent();
+ await page.reload();
+ await page.waitForFunction(()=>document.getElementById('tower-start')?.disabled===false);
+ assert.equal(await page.locator('#tower-offers').textContent(),offered);
+ await page.locator('#tower-start').click();
+ await page.waitForFunction(()=>document.getElementById('stats')?.dataset.state==='running');
+ assert.equal(await page.locator('#control-patient').inputValue(),'0');
+ assert.equal(await page.locator('#control-patient option').count(),1);
+ assert.match(await page.locator('#scene-hint').textContent(),/Башня/);
+ await page.locator('#match-exit').click();
+ await page.locator('#tower-abandon').waitFor({state:'visible'});
+ await page.locator('#tower-abandon').click();
+ assert.equal(await page.locator('#tower-floor').textContent(),'Этаж 1');
+ await page.goto(base+'/');
  assert.equal(await page.locator('#launch-totalizator').isEnabled(),false);
  assert.equal(await page.locator('canvas').count(),0);
  await page.locator('#audio-settings-open').click();
