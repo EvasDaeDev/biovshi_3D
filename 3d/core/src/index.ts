@@ -7,7 +7,11 @@ export type {
   WorldConfig, WorldSnapshot, SimulationEvent, SimulationCore, DamageRequest, PhysicsSegmentPose
 } from './types.js';
 
-export { DAMAGE, DamageState } from './combat/damage.js';
+export { DAMAGE, DamageState, STANDARD_DAMAGE_RULES } from './combat/damage.js';
+export { DamageRules } from './combat/damage-rules.js';
+export type { DamagePolicy,SegmentDamageRule } from './combat/damage-rules.js';
+export { AnatomyGraph } from './rig/anatomy-graph.js';
+export type { AnatomySegment } from './rig/anatomy-graph.js';
 export type { HealthSnapshot,SegmentHealth,IncapacitationCause,DamageResult } from './combat/damage.js';
 
 export { OIL,OilState,hasWorkingLimb } from './combat/oil.js';
