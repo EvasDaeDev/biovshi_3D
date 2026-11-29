@@ -21,8 +21,12 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 300px;min-height:75vh}#vie
 <button id="hit-one" disabled>Повреждение 1 HP</button>
 <button id="hit-five" disabled>Повреждение 5 HP</button>
 <button id="advance-time" disabled>+1 с симуляции</button>
+<h2>Диагностика ходьбы</h2>
+<button id="walk-step" disabled>+0,1 с ходьбы</button>
+<button id="walk-second" disabled>+1 с ходьбы</button>
+<p id="walk-status"></p>
 <button id="restore-unit" disabled>Восстановить существо</button>
 <p id="damage-feedback" role="status"></p>
-<p class="hint">Фиксированная высота корпуса. Углы меняют контакты, но падение, шаги и столкновения пока не рассчитываются. Время утечки и задержку между ударами продвигайте кнопкой +1 с.</p>
+<p class="hint">Ручная поза: фиксированная высота корпуса. Ходьба: медленный перенос опор по ровному полу, без расчёта падений и столкновений. Изменение угла или сброс позы возвращает к ручной позе в начале координат, сохраняя повреждения. Время утечки можно продвигать отдельно.</p>
 <p class="hint">Золотистый — основная анатомия, зелёный — дополнительные конечности, красный — выбранный сегмент. Голубая линия — проекция центра массы и граница опорной области. Пределы углов загружены из JSON.</p>
 </aside></main><script type="module" src="./unit-rig.js"></script></body></html>

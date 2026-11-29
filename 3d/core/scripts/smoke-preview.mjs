@@ -58,6 +58,13 @@ try{
  await page.locator('#restore-unit').click();
  assert.equal(await page.locator('#rig-state').getAttribute('data-segments'),'26');
  assert.equal(await page.locator('#rig-state').getAttribute('data-planted'),'4');
+ await page.locator('#walk-second').click();
+ assert.ok(Number(await page.locator('#rig-state').getAttribute('data-walk-distance'))>.1);
+ assert.equal(await page.locator('#rig-state').getAttribute('data-walk-steps'),'2');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-segments'),'26');
+ await page.locator('#reset-pose').click();
+ assert.equal(await page.locator('#rig-state').getAttribute('data-walk-distance'),'0');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-planted'),'4');
  await page.goto(base+'/3d/lab-next/rig.html',{waitUntil:'domcontentloaded'});
  try{
   await page.waitForFunction(()=>document.getElementById('stats')?.dataset.state==='running'&&Number(document.getElementById('stats')?.dataset.tick)>2,{},{timeout:45000});

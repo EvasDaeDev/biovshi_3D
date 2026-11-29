@@ -14,13 +14,13 @@ function cameraView(){
  renderer.setSize(w,h,false);
  const span=Math.max(height*1.25,2.2/Math.min(1,aspect)),angle=Number($('view').value)*Math.PI/180;
  camera.left=-span*aspect/2;camera.right=span*aspect/2;camera.top=span/2;camera.bottom=-span/2;
- camera.position.set(Math.sin(angle)*7,height*.63,Math.cos(angle)*7);camera.lookAt(0,height*.50,0);camera.updateProjectionMatrix();
+ const z=-(simulation?.snapshot().walk?.distance??0);
+ camera.position.set(Math.sin(angle)*7,height*.63,z+Math.cos(angle)*7);camera.lookAt(0,height*.50,z);camera.updateProjectionMatrix();
  $('view-value').textContent=$('view').value+'°';
  renderer.render(scene,camera);
 }
 function redraw(){
  if(!unit)return;
- simulation.setAngles(angles);
  const pose=simulation.snapshot();
  for(const child of [...group.children]){group.remove(child);child.geometry.dispose();child.material.dispose();}
  height=Math.max(1,...pose.segments.map(p=>Math.max(p.a[1],p.b[1])+p.radius));
@@ -47,6 +47,11 @@ function redraw(){
  $('segment-health').textContent=part?part.id+' · '+part.hp+' / '+part.maxHp+' HP'+(part.attached?'':' · отделён'):'';
  for(const id of ['hit-one','hit-five'])$(id).disabled=!part?.attached||part.hp===0||health.cause!==null;
  $('advance-time').disabled=false;$('restore-unit').disabled=false;
+ const walk=pose.walk;
+ state.dataset.walkDistance=String(walk?.distance??0);state.dataset.walkSteps=String(walk?.steps??0);
+ state.dataset.walkSwing=walk?.swing??'';state.dataset.walkStopped=String(walk?.stopped??false);
+ $('walk-status').textContent=walk?'Путь '+walk.distance.toFixed(2)+' м · шаги '+walk.steps+' · '+(walk.stopped?'недостаточно опор':walk.swing?'перенос '+walk.swing:'все стопы опущены'):'Ручная поза';
+ for(const id of ['walk-step','walk-second'])$(id).disabled=health.cause!==null;
  const arms=pose.limbs.filter(l=>l.role==='arm'&&l.attack).length,legs=pose.limbs.filter(l=>l.role==='leg'&&l.support).length;
  $('rig-summary').textContent=pose.segments.length+' сегм. · '+arms+' атакующих рук · '+legs+' опорных ног · '+height.toFixed(2)+' м';
  cameraView();
@@ -59,7 +64,7 @@ function controls(){
   label.textContent=name+' ';input.type='range';input.min=String(def.min[i]*180/Math.PI);input.max=String(def.max[i]*180/Math.PI);input.step='any';
   input.value=String(value[i]*180/Math.PI);input.disabled=def.min[i]===def.max[i];input.setAttribute('aria-label','Угол '+name);
   out.textContent=Number(input.value).toFixed(1)+'°';label.append(out,input);box.append(label);
-  input.oninput=()=>{const next=[...(angles.get(joint.value)??[0,0,0])];next[i]=Number(input.value)*Math.PI/180;angles.set(joint.value,next);out.textContent=Number(input.value).toFixed(1)+'°';redraw();};
+  input.oninput=()=>{const next=[...(angles.get(joint.value)??[0,0,0])];next[i]=Number(input.value)*Math.PI/180;angles.set(joint.value,next);simulation.setAngles(angles);out.textContent=Number(input.value).toFixed(1)+'°';redraw();};
  }
 }
 async function load(id,entry){
@@ -78,7 +83,9 @@ try{
  select.replaceChildren(...Object.keys(catalog.units).map(id=>new Option(labels[id]??id,id)));
  select.onchange=()=>{void load(select.value,catalog.units[select.value]);};
  joint.onchange=()=>{controls();redraw();};$('view').oninput=cameraView;
- $('reset-pose').onclick=()=>{angles.clear();controls();redraw();};
+ $('reset-pose').onclick=()=>{angles.clear();simulation.setAngles(angles);controls();redraw();};
+ const walk=ticks=>{try{simulation.walk(ticks);redraw();}catch(error){report(error);}};
+ $('walk-step').onclick=()=>walk(6);$('walk-second').onclick=()=>walk(60);
  $('show-support').onchange=redraw;
  const hit=amount=>{if(!simulation)return;const result=simulation.hit(joint.value,amount);$('damage-feedback').textContent=result?'Урон '+result.damage.amount+' · отделено '+result.detached.length:'Удар отклонён (HP, состояние или интервал)';redraw();};
  $('hit-one').onclick=()=>hit(1);$('hit-five').onclick=()=>hit(5);
