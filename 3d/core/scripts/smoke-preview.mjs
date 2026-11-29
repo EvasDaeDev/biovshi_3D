@@ -22,6 +22,7 @@ assert.equal(Object.keys(modelCatalog.units).length,11);
 for(const file of Object.values(modelCatalog.units))assert.ok((await readFile(resolve(site,'3d/lab-next/models/patients',file))).length>0,file);
 const arenaCatalog=JSON.parse(await readFile(resolve(site,'3d/lab-next/models/arenas/catalog.json'),'utf8'));
 const expectedRingGeometry=arenaCatalog.ring?'glb':'native';
+const locationCatalog=JSON.parse(await readFile(resolve(site,'3d/lab-next/location-catalog.json'),'utf8'));
 const expectedOptions=['location-ring','location-square',...(arenaCatalog.cross?['location-cross']:[]),...(arenaCatalog.biolab?['location-biolab']:[])];
 let browser;
 try{
@@ -645,7 +646,8 @@ try{
  const towerHint=await page.locator('#scene-hint').textContent();
  assert.match(towerHint,/^Башня · этаж 1 · /);
  const currentArena=await page.locator('#stats').getAttribute('data-location');
- assert.ok(towerHint.includes(arenaCatalog[currentArena].name),'Tower HUD retains the actual arena name');
+ assert.ok(locationCatalog[currentArena]?.name,'Tower arena must exist in the gameplay location catalog: '+currentArena);
+ assert.equal(towerHint,'Башня · этаж 1 · '+locationCatalog[currentArena].name+' · рост пациента 1,65 м','Tower HUD retains the actual arena name');
  await page.locator('#match-exit').click();
  await page.locator('#tower-abandon').waitFor({state:'visible'});
  await page.locator('#tower-abandon').click();
