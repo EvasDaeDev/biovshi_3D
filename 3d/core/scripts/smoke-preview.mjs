@@ -689,6 +689,8 @@ try{
  await page.locator('#reset-effects').click();
  assert.equal(await grain.inputValue(),defaultGrain);
  await page.locator('#tab-anatomy').click();
+ await page.locator('#pose').selectOption('combatGuard');
+ assert.equal(await editorViewport.getAttribute('data-segments'),'17');
  await page.locator('#pose').selectOption('tPose');
  await page.waitForFunction(()=>document.getElementById('viewport')?.dataset.segments==='17');
  await page.locator('[data-view="front"]').click();

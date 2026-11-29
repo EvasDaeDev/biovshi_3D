@@ -5,6 +5,8 @@ import {PATIENT_HEIGHT} from './patient-scale.js';
 import {LAB_SEGMENTS} from './anatomy.js';
 import {PatientGait,type RigPose} from './gait.js';
 import {constrainRig} from './rig-constraints.js';
+import type {AuthoredMotion} from './authored-motion.js';
+import {FIXED_DT} from '../fixed-clock.js';
 import type {Vec3} from '../types.js';
 
 const standingPose=new PatientGait([0,0,0]).pose(0,[0,0,0],0,0);
@@ -14,7 +16,7 @@ const height=Math.max(...editorEnvelope.map(p=>Math.max(p.a[1],p.b[1])+p.radius)
 const editorScale=PATIENT_HEIGHT/height;
 
 export const POSE_SLOTS={
- stance:'Расслабленная стойка',aggressive:'Напряжённая готовность',stalk:'Скрытное сближение',freeze:'Замирание',balance:'Баланс на одной ноге',kick:'Пинок',punch:'Удар рукой',
+ stance:'Расслабленная стойка',combatGuard:'Боевая стойка (средняя)',aggressive:'Напряжённая готовность',stalk:'Скрытное сближение',freeze:'Замирание',balance:'Баланс на одной ноге',kick:'Пинок',punch:'Удар рукой',
  headbutt:'Удар головой',hurt:'Получение урона',jump:'Прыжок',tPose:'Т-поза',
 } as const;
 export type PoseSlot=keyof typeof POSE_SLOTS;
@@ -34,7 +36,7 @@ export interface PoseDocument{
 }
 
 // Joint rotations in radians relative to the procedural standing skeleton.
-const rotations:Record<PoseSlot,Record<string,Vec3>>={
+const rotations:Record<Exclude<PoseSlot,'combatGuard'>,Record<string,Vec3>>={
  ...HORROR_POSES,
  tPose:{},
  balance:{'R.upperLeg':[.85,0,.18],'R.lowerLeg':[-1.25,0,0],'L.upperArm':[.15,0,-1.15],'R.upperArm':[.3,0,1.05]},
@@ -44,8 +46,22 @@ const rotations:Record<PoseSlot,Record<string,Vec3>>={
  hurt:{abdomen:[.45,-.22,.28],neck:[.32,.18,-.24],'L.upperArm':[.35,0,-.8],'R.lowerArm':[1.28,0,0]},
  jump:{'L.upperLeg':[.96,0,-.18],'R.upperLeg':[.52,0,.19],'L.lowerLeg':[-1.25,0,0],'R.lowerLeg':[-.97,0,0],'L.upperArm':[1.6,0,-.61],'R.upperArm':[1.13,0,.58]},
 };
-export function referencePose(slot:PoseSlot='stance'):PoseSegment[]{
+export function referencePose(slot:PoseSlot='stance',motion?:AuthoredMotion):PoseSegment[]{
  if(slot==='tPose')return tPose();
+ if(slot==='combatGuard'){
+  const root:Vec3=[0,0,0];
+  const gait=new PatientGait(root,0,true,motion?.stalk?motion:{...motion,stalk:new Map()});
+  const ticks=240;
+  for(let i=0;i<ticks;i++){
+   gait.advance(root,0,0,FIXED_DT);
+   gait.advanceExpression(FIXED_DT,false,'aggressive',true,0);
+  }
+  // With no strikes or target bearing, ArmCarriage stays at its 20° mean.
+  return gait.pose(0,root,0,ticks*FIXED_DT).map(part=>({
+   ...part,a:scalePoint(part.a),b:scalePoint(part.b),radius:part.radius*editorScale,
+   length:LAB_SEGMENTS.find(segment=>segment.id===part.id)!.nominalLength*editorScale,enabled:true
+  }));
+ }
  return rebaseJointOffsets(standingPose.map(p=>{
   const segment=LAB_SEGMENTS.find(s=>s.id===p.id)!;
   return {...p,a:scalePoint(p.a),b:scalePoint(p.b),radius:p.radius*editorScale,length:segment.nominalLength*editorScale,enabled:true,rotation:rotations[slot][p.id]??[0,0,0],offset:slot==='jump'&&p.id==='pelvis'?[0,.32*editorScale,0]:[0,0,0]};

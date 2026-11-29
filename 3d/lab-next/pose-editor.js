@@ -14,6 +14,7 @@ import {solveTwoBone} from '../core/dist/rig/two-bone.js';
 import {TransformControls} from './vendor/TransformControls.js';
 import * as THREE from 'three';
 import {LAB_SEGMENTS} from '../core/dist/rig/anatomy.js';
+import {compileAuthoredMotion} from '../core/dist/rig/authored-motion.js';
 import {buildEditedPose,POSE_SLOTS,readPoseDocument,referencePose} from '../core/dist/rig/pose-editor.js';
 
 const element=id=>document.getElementById(id);
@@ -38,10 +39,11 @@ try{
 async function loadDefaults(){
  const response=await fetch(new URL('./patient-poses.json',import.meta.url));
  if(!response.ok)throw new Error('Не удалось загрузить исходные позы.');
- const slots=readPoseDocument(await response.json()).slots;
- if(Object.keys(POSE_SLOTS).some(slot=>slot!=='tPose'&&!slots[slot]))
+ const document=readPoseDocument(await response.json()),{slots}=document;
+ if(Object.keys(POSE_SLOTS).some(slot=>slot!=='tPose'&&slot!=='combatGuard'&&!slots[slot]))
   throw new Error('Неполный набор исходных поз.');
- return {...slots,tPose:slots.tPose??referencePose('tPose')};
+ return {...slots,tPose:slots.tPose??referencePose('tPose'),
+  combatGuard:slots.combatGuard??referencePose('combatGuard',compileAuthoredMotion(document))};
 }
 const [defaults,portraits,patientModel]=await Promise.all([loadDefaults().catch(error=>{
  status.textContent=error.message;
@@ -464,7 +466,9 @@ element('reset-effects').onclick=()=>{
  applyEffects();
 };
 showEffectValues();
-if(new URLSearchParams(location.search).get('pose')==='tPose'){poseSelect.value='tPose';views.find(view=>view.dataset.view==='front').click();}
+const initialPose=new URLSearchParams(location.search).get('pose');
+if(initialPose&&Object.hasOwn(POSE_SLOTS,initialPose))poseSelect.value=initialPose;
+if(initialPose==='tPose')views.find(view=>view.dataset.view==='front').click();
 new ResizeObserver(()=>{
  renderer.setSize(workspace.clientWidth,workspace.clientHeight,false);draw();
 }).observe(workspace);

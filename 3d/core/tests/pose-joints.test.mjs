@@ -52,3 +52,21 @@ test('custom collider size round-trips independently of the edited bone length',
  assert.deepEqual(extended.slots.tPose.find(p=>p.id===id).collider,{radius:.075,length:.2});
  assert.throws(()=>parse(parts.map(p=>p.id==='head'?{...p,collider:{length:.1}}:p)),/коллайдера/);
 });
+
+
+test('averaged combat guard imports and previews both elbows at 20 degrees',()=>{
+ const document=readPoseDocument({schemaVersion:1,pivotVersion:2,stature:1.65,slots:{combatGuard:referencePose('combatGuard')}});
+ const rig=buildEditedPose(document.slots.combatGuard);
+ assert.equal(rig.length,17);
+ assert.equal(compileAuthoredMotion(document).combatGuard,undefined);
+ const direction=id=>{
+  const part=rig.find(p=>p.id===id);
+  return part.b.map((value,i)=>value-part.a[i]);
+ };
+ for(const side of ['L','R']){
+  const upper=direction(side+'.upperArm'),lower=direction(side+'.lowerArm');
+  const cosine=upper.reduce((sum,value,i)=>sum+value*lower[i],0)/(Math.hypot(...upper)*Math.hypot(...lower));
+  assert.ok(Math.abs(Math.acos(cosine)*180/Math.PI-20)<.02);
+  assert.ok(upper[2]<-.25);
+ }
+});
