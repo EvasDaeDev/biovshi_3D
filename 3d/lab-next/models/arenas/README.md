@@ -11,3 +11,6 @@ Surveillance camera fixtures should use `camera_XX_*` names (housing, hood, lens
 `eccepry_crossed_loc.glb`: separate cross arena; `nav_mesh` must have upward flat floor and inward vertical walls on a single orthogonal 12-edge cross perimeter. Four `camera_XX_*` fixtures define end mounts. Do not mark as visual-only CI asset: the mesh defines physics/navigation.
 
 For Cross Blender preview materials, procedural Color Ramp nodes are not exported by standard glTF. Use constant Principled Base Color for GLB export (generator MATERIAL_MODE='EXPORT', or its --export-glb path). Stage recovers missing known Cross_*_Gradient palette colors only, preserving explicit colors/textures and all binary geometry. This is a fallback to the generator defaults, not recovery of later custom Blender edits.
+
+
+`biolab_square_9m_v3.glb`: Biolab, separate square arena. Active scene must contain arena_floor (9×9 m centered at Y=0), arena_wall, central_column (centered Ø0.5 m, full height ~3.8 m), perimeter_rail and four camera_0X_housing/lens pairs. Embedded raster Base Color with UV; JPEG recommended for RGB. Optional nav_mesh is excluded from visuals; native square physics contract is authoritative, with full-height column and 3.1 m perimeter. Do not export cameras/lights. Do not classify as visual-only without a full CI baseline.

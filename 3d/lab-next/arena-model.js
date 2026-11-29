@@ -22,7 +22,7 @@ export function prepareRingModel(root){
  result.userData.cameraRadii=ringCameraRadii(root);
  return result;
 }
-function batchArena(root,floor,excluded){
+function batchArena(root,floor,excluded,preserveTransparent=false){
  // Bake transforms, preserve authored scale and batch only visible geometry.
  const batches=new Map(),result=new Group();
  root.traverse(node=>{
@@ -36,7 +36,7 @@ function batchArena(root,floor,excluded){
   const layout=Object.keys(g.attributes).sort().map(k=>{
    const a=g.attributes[k];return [k,a.itemSize,a.normalized,a.array.constructor.name].join(':');
   }).join('|');
-  const key=[node.material.uuid,isFloor,!!g.index,layout].join('/');
+  const key=[node.material.uuid,isFloor,!!g.index,layout,preserveTransparent&&node.material.transparent?node.id:''].join('/');
   let batch=batches.get(key);
   if(!batch){batch={material:node.material,isFloor,geometries:[]};batches.set(key,batch);}
   batch.geometries.push(g);
@@ -98,4 +98,28 @@ export async function loadCrossModel(){
   gltf.scene.traverse(n=>{if(n.isMesh)n.geometry.dispose();});
   return model;
  }catch(error){console.warn('Cross visual unavailable; using authored nav outline.',error);return null;}
+}
+
+export function prepareBiolabModel(root){
+ root.updateMatrixWorld(true);
+ const floor=root.getObjectByName('arena_floor'),column=root.getObjectByName('central_column');
+ if(!floor||!column||!root.getObjectByName('arena_wall')||!root.getObjectByName('perimeter_rail'))throw Error('Biolab missing required architecture');
+ const result=batchArena(root,floor,root.getObjectByName('nav_mesh'),true);
+ result.name='Authored biolab visual';
+ result.userData.cameraRadii=ringCameraRadii(root);
+ if(!result.children.some(mesh=>mesh.material.map))throw Error('Biolab base color images missing');
+ return result;
+}
+export async function loadBiolabModel(){
+ try{
+  const response=await fetch(new URL('catalog.json',directory));
+  if(!response.ok)return null;
+  const {biolab}=await response.json();
+  if(!biolab)return null;
+  if(biolab!=='biolab_square_9m_v3.glb')throw Error('Unexpected biolab model filename');
+  const gltf=await new GLTFLoader().loadAsync(new URL(biolab,directory).href);
+  const model=prepareBiolabModel(gltf.scene);
+  gltf.scene.traverse(n=>{if(n.isMesh)n.geometry.dispose();});
+  return model;
+ }catch(error){console.warn('Biolab visual unavailable; using native square geometry.',error);return null;}
 }

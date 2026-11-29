@@ -20,7 +20,7 @@ const modelCatalog=JSON.parse(await readFile(resolve(site,'3d/lab-next/models/pa
 const expectedGeometry=modelCatalog.active?'glb':'ellipsoid';
 const arenaCatalog=JSON.parse(await readFile(resolve(site,'3d/lab-next/models/arenas/catalog.json'),'utf8'));
 const expectedRingGeometry=arenaCatalog.ring?'glb':'native';
-const expectedOptions=['location-ring','location-square',...(arenaCatalog.cross?['location-cross']:[])];
+const expectedOptions=['location-ring','location-square',...(arenaCatalog.cross?['location-cross']:[]),...(arenaCatalog.biolab?['location-biolab']:[])];
 let browser;
 try{
  browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
@@ -127,6 +127,23 @@ try{
   }
   assert.equal(new Set(mounts.map(String)).size,4);
   assert.ok(mounts.every(([x,z,y])=>y===3&&Math.max(Math.abs(x),Math.abs(z))>5.65));
+  await page.locator('#scenario').selectOption('location-ring');
+  await page.waitForFunction(()=>{const d=document.getElementById('stats').dataset;return d.state==='running'&&d.location==='ring'&&Number(d.tick)>3;},{},{timeout:45000});
+  await page.locator('#camera-mode').selectOption('corner-1');
+ }
+ if(arenaCatalog.biolab){
+  await page.locator('#scenario').selectOption('location-biolab');
+  await page.waitForFunction(()=>{const d=document.getElementById('stats').dataset;return d.state==='running'&&d.location==='biolab'&&Number(d.tick)>3;},{},{timeout:45000});
+  const data=await page.locator('#stats').evaluate(e=>({...e.dataset}));
+  assert.equal(data.arenaGeometry,'glb');
+  assert.ok(Number(data.arenaVisualTextures)>0,'Biolab must load embedded base color textures');
+  assert.ok(Number(data.arenaVisualTriangles)>0);
+  assert.equal(data.authoredObjects,'1');
+  for(let i=1;i<=4;i++){
+   await page.locator('#camera-mode').selectOption('corner-'+i);
+   await page.waitForFunction(i=>document.getElementById('stats').dataset.camera==='corner-'+i,i);
+   assert.equal(await page.locator('#stats').getAttribute('data-camera-height'),'3');
+  }
   await page.locator('#scenario').selectOption('location-ring');
   await page.waitForFunction(()=>{const d=document.getElementById('stats').dataset;return d.state==='running'&&d.location==='ring'&&Number(d.tick)>3;},{},{timeout:45000});
   await page.locator('#camera-mode').selectOption('corner-1');

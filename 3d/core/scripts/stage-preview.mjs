@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {ASSETS} from '../../../src/assets/manifest.js';
 import {buildLocationCatalog} from './catalog-locations.mjs';
 import {recoverCrossColors} from './cross-materials.mjs';
+import {BIOLAB_FILE,inspectBiolab} from './biolab-location.mjs';
 const core=resolve(dirname(fileURLToPath(import.meta.url)),'..'),repo=resolve(core,'../..');
 const site=resolve(repo,'_site'),lab=resolve(site,'3d/lab-next'),vendor=resolve(lab,'vendor');
 await rm(site,{recursive:true,force:true});
@@ -27,7 +28,8 @@ await writeFile(resolve(modelDir,'catalog.json'),JSON.stringify({active:modelFil
 const arenaDir=resolve(lab,'models/arenas');
 await mkdir(arenaDir,{recursive:true});
 const arenaFiles=await readdir(arenaDir,{withFileTypes:true});
-await writeFile(resolve(arenaDir,'catalog.json'),JSON.stringify({ring:arenaFiles.some(f=>f.isFile()&&f.name==='eccepry_ring_9m.glb')?'eccepry_ring_9m.glb':null,cross:catalog.cross?'eccepry_crossed_loc.glb':null}));
+await writeFile(resolve(arenaDir,'catalog.json'),JSON.stringify({ring:arenaFiles.some(f=>f.isFile()&&f.name==='eccepry_ring_9m.glb')?'eccepry_ring_9m.glb':null,cross:catalog.cross?'eccepry_crossed_loc.glb':null,biolab:catalog.biolab?BIOLAB_FILE:null}));
+if(catalog.biolab)console.log('BIOLAB_GLTF',JSON.stringify(inspectBiolab(await readFile(resolve(arenaDir,BIOLAB_FILE)))));
 // Restore missing procedural preview base colors in the staged copy only.
 if(catalog.cross){
  const path=resolve(arenaDir,'eccepry_crossed_loc.glb'),source=await readFile(path);

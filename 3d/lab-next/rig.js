@@ -1,6 +1,6 @@
 import {BattlefieldAudio} from './footstep-audio.js';
 import {loadArenaCatalog,populatePatientCounts} from './arena-options.js';
-import {loadRingModel,loadCrossModel} from './arena-model.js';
+import {loadRingModel,loadCrossModel,loadBiolabModel} from './arena-model.js';
 import {MatchFlow} from './match-flow.js';
 import {DAMAGE} from '../core/dist/combat/damage.js';
 import {FrameMeter,RoundClock} from './round-telemetry.js';
@@ -37,7 +37,7 @@ import {LabCamera} from './lab-camera.js';
 window.labStartup.show('Инициализация Rapier / WASM…');
 await RAPIER.init();
 window.labStartup.show('Импорт авторских 3D арен…');
-const [authoredLocations,portraits,patientModel,ringModel,crossModel,oilAtlases]=await Promise.all([loadArenaCatalog(),loadPatientPortraits(),loadPatientModel(),loadRingModel(),loadCrossModel(),loadOilAtlases(THREE)]);
+const [authoredLocations,portraits,patientModel,ringModel,crossModel,biolabModel,oilAtlases]=await Promise.all([loadArenaCatalog(),loadPatientPortraits(),loadPatientModel(),loadRingModel(),loadCrossModel(),loadBiolabModel(),loadOilAtlases(THREE)]);
 let roundPortraits=new Map();
 window.labStartup.show('Создание физического мира…');
 const debris=new DebrisWorld(RAPIER),debrisMeshes=new Map();
@@ -338,11 +338,11 @@ function reset(savedFloor=null,surface=null){try{if(frameRequest)cancelAnimation
   ?location.name+' · рост пациента 1,65 м'
   :'W/S — движение, A/D — стрейф.';
  floor.visible=grid.visible=!location;
- const visual=config.gradedSurface?.length?null:location?.id==='ring'?ringModel:location?.id==='cross'?crossModel:null;
- const fixtureRadii=visual===ringModel&&visual?ringModel.userData.cameraRadii:[];
+ const visual=config.gradedSurface?.length?null:location?.id==='ring'?ringModel:location?.id==='cross'?crossModel:location?.id==='biolab'?biolabModel:null;
+ const fixtureRadii=visual?.userData.cameraRadii??[];
  cameraControl.setArena(location,fixtureRadii);
  stats.dataset.cameraFixtureRadii=JSON.stringify(fixtureRadii);
- for(const model of [ringModel,crossModel])if(model){model.visible=model===visual;if(model.visible&&model.parent!==scene)scene.add(model);}
+ for(const model of [ringModel,crossModel,biolabModel])if(model){model.visible=model===visual;if(model.visible&&model.parent!==scene)scene.add(model);}
  const outline=location?.navMesh?.perimeter??location?.boundary;
  bakedOil.configure(outline,config.gradedSurface??[]);
  bakedSurface=surface;bakedBlob=savedFloor?.oilTexture??null;
@@ -352,6 +352,7 @@ function reset(savedFloor=null,surface=null){try{if(frameRequest)cancelAnimation
  stats.dataset.arenaVisualMeshes=visual?String(visual.children.length):'0';
  stats.dataset.arenaVisualTriangles=visual?String(visual.userData.triangles):'0';
  stats.dataset.arenaVisualColors=String(new Set((visual?.children??[]).map(mesh=>mesh.material.color?.getHex()).filter(color=>color!==undefined)).size);
+ stats.dataset.arenaVisualTextures=String(new Set((visual?.children??[]).map(mesh=>mesh.material.map).filter(Boolean)).size);
  stats.dataset.navFloorTriangles=String(location?.navMesh?.floorTriangles.length??0);
  stats.dataset.navWallSegments=String(location?.navMesh?.perimeter.length??0);
  if(!visual&&location&&location.shape!=='circle'){
@@ -371,7 +372,7 @@ function reset(savedFloor=null,surface=null){try{if(frameRequest)cancelAnimation
   scene.add(scaleLine);wallMeshes.push(scaleLine);
  }
  if(location){
-  if(!location.navMesh)for(const object of location.objects){
+  if(!location.navMesh&&!visual)for(const object of location.objects){
    const geometry=new THREE.ExtrudeGeometry(arenaShape(object.points),{depth:object.height,bevelEnabled:false,steps:1});
    geometry.rotateX(-Math.PI/2);
    const mesh=new THREE.Mesh(geometry,wallMaterial);mesh.castShadow=mesh.receiveShadow=true;scene.add(mesh);wallMeshes.push(mesh);

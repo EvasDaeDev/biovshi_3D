@@ -8,7 +8,7 @@ import {buildEditedPose,readPoseDocument,referencePose} from '../dist/rig/pose-e
 
 test('the active catalog retains ring and square and the 9 m ring protects its perimeter',async()=>{
  const catalog=await buildLocationCatalog();
- assert.deepEqual(Object.keys(catalog),['ring','square',...(catalog.cross?['cross']:[])]);
+ assert.deepEqual(Object.keys(catalog),['ring','square',...(catalog.cross?['cross']:[]),...(catalog.biolab?['biolab']:[])]);
  const {ring}=catalog;
  assert.equal(ring.shape,'circle');
  assert.equal(ring.capacity,8);
