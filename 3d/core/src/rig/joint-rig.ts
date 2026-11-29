@@ -54,7 +54,9 @@ export class JointRig {
  constructor(anatomy:AnatomyGraph,graph:TransformGraph,definitions:readonly JointDefinition[]){
   if(!Array.isArray(definitions)||definitions.length!==anatomy.segments.length||graph.links.length!==anatomy.segments.length)
    throw Error('Incomplete joint rig');
-  for(const raw of definitions){
+  // Array.isArray narrows readonly arrays to any[]; restore the declared
+  // element type while retaining the runtime check above.
+  for(const raw of definitions as readonly JointDefinition[]){
    const part=raw&&anatomy.get(raw.id),link=raw&&graph.get(raw.id);
    if(!part||!link||this.joints.has(raw.id))throw Error('Unknown or duplicate joint ID');
    if(!vec(raw.bind)||!vec(raw.min)||!vec(raw.max)||raw.bind.some(v=>Math.abs(v)>Math.PI*2)||
