@@ -14,7 +14,12 @@ export { AnatomyGraph } from './rig/anatomy-graph.js';
 export type { AnatomySegment } from './rig/anatomy-graph.js';
 export type { HealthSnapshot,SegmentHealth,IncapacitationCause,DamageResult } from './combat/damage.js';
 
-export { OIL,OilState,hasWorkingLimb } from './combat/oil.js';
+export { OIL,OilState,hasWorkingLimb,STANDARD_OIL_RULES } from './combat/oil.js';
+export { OilRules,leakPoint } from './combat/oil-rules.js';
+export type { LeakSocket,LeakOverrides } from './combat/oil-rules.js';
+export { LimbRoles } from './rig/limb-roles.js';
+export type { LimbRole,LimbDefinition,LimbAvailability } from './rig/limb-roles.js';
+export { STANDARD_LIMB_ROLES } from './rig/standard-limbs.js';
 export { IMPACT,ImpactState } from './combat/impact.js';
 export type { OilSnapshot,OilMark } from './combat/oil.js';
 
