@@ -5,7 +5,7 @@ import {resolve,extname,dirname,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 const site=resolve(dirname(fileURLToPath(import.meta.url)),'../../../_site');
-const types={'.html':'text/html','.js':'text/javascript','.wasm':'application/wasm','.css':'text/css','.webp':'image/webp','.woff2':'font/woff2'};
+const types={'.html':'text/html','.js':'text/javascript','.wasm':'application/wasm','.css':'text/css','.webp':'image/webp','.woff2':'font/woff2','.mp3':'audio/mpeg','.ogg':'audio/ogg'};
 const server=createServer(async(req,res)=>{
  try{
   const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
@@ -76,7 +76,10 @@ try{
  assert.equal(portraits.loaded,portraits.expected,'every catalog portrait must decode');
  const audio=JSON.parse(await readFile(resolve(site,'3d/lab-next/audio/catalog.json'),'utf8'));
  assert.ok(audio.step&&audio.crit&&audio.womanPain7&&audio.detach2&&audio.victory);
- assert.ok(!audio.music&&!audio.menuMusic);
+ assert.ok(!audio.music&&!audio.menuMusic,'music must not be decoded into spatial effect buffers');
+ const musicTracks=await readFile(resolve(site,'3d/lab-next/music-tracks.js'),'utf8');
+ assert.ok(musicTracks.includes('music_01.mp3')&&musicTracks.includes('Long20Three.mp3'));
+ for(const file of ['music_01.mp3','Long20Three.mp3'])assert.ok((await readFile(resolve(site,'3d/lab-next/audio',file))).length>0,file);
  for(const file of new Set(Object.values(audio)))assert.ok((await readFile(resolve(site,'3d/lab-next/audio',file))).length>0,file);
 
  if(modelCatalog.active){
@@ -607,6 +610,12 @@ try{
  assert.equal(await page.locator('#launch-tower').isEnabled(),false);
  assert.equal(await page.locator('#launch-totalizator').isEnabled(),false);
  assert.equal(await page.locator('canvas').count(),0);
+ await page.locator('#audio-settings-open').click();
+ assert.equal(await page.locator('#music-volume').inputValue(),'50');
+ await page.locator('#music-volume').evaluate(input=>{input.value='0';input.dispatchEvent(new Event('input',{bubbles:true}));});
+ await page.locator('#sound-volume').evaluate(input=>{input.value='35';input.dispatchEvent(new Event('input',{bubbles:true}));});
+ assert.equal(await page.locator('body').getAttribute('data-music-state'),'muted');
+ await page.locator('#audio-settings-close').click();
  await page.getByRole('link',{name:'Быстрый бой'}).click();
  await page.locator('#arena option[value="location-square"]').waitFor({state:'attached'});
  assert.deepEqual(await page.locator('#arena option').evaluateAll(options=>options.map(o=>o.value)),expectedOptions);
@@ -622,12 +631,20 @@ try{
  assert.equal(await page.locator('#stats').getAttribute('data-tick'),'0');
  assert.equal(await page.locator('#stats').getAttribute('data-location'),'square');
  assert.equal(await page.locator('#stats').getAttribute('data-patients'),'2');
+ await page.locator('#audio-settings-open').click();
+ assert.equal(await page.locator('#music-volume').inputValue(),'0');
+ assert.equal(await page.locator('#sound-volume').inputValue(),'35');
+ const pausedTick=await page.locator('#stats').getAttribute('data-tick');
+ await page.waitForTimeout(600);
+ assert.equal(await page.locator('#stats').getAttribute('data-tick'),pausedTick,'settings freezes preparation and simulation');
+ await page.locator('#audio-settings-close').click();
  assert.equal(await page.locator('#scenario').isVisible(),false);
  assert.equal(await page.locator('#stats').getAttribute('data-camera-height'),'3');
  await page.waitForTimeout(500);
  assert.equal(await page.locator('#stats').getAttribute('data-tick'),'0','preparation does not step combat');
  await page.locator('#match-preparation').waitFor({state:'hidden',timeout:15000});
  await page.waitForFunction(()=>Number(document.getElementById('stats').dataset.tick)>3);
+ assert.equal(await page.locator('body').getAttribute('data-music-track'),'music');
  // Check the reusable result flow with the fixed ring duel.
  await page.locator('#match-exit').click();
  await page.waitForFunction(()=>document.getElementById('start-match')?.disabled===false);

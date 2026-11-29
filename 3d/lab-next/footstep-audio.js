@@ -69,11 +69,17 @@ const levelFor=key=>soundLevels[key]??(key.includes('Pain')?.72:.76);
 
 export class BattlefieldAudio{
  constructor(){
+  this.volume=50;
   this.pending=[];
   this.voices=new Set();
   this.samples=new Map();
   this.loops=[];
   this.dragActivity=new Map();
+ }
+ setVolume(value){
+  this.volume=value;
+  if(this.master)this.master.gain.value=value/100;
+  if(!value)this.clear();
  }
  async unlock(){
   if(this.context){
@@ -86,7 +92,9 @@ export class BattlefieldAudio{
    const context=this.context=new Context();
    this.bus=context.createDynamicsCompressor();
    this.bus.threshold.value=-10;
-   this.bus.connect(context.destination);
+   this.master=context.createGain();
+   this.master.gain.value=this.volume/100;
+   this.bus.connect(this.master).connect(context.destination);
    await context.resume();
    const directory=new URL('./audio/',import.meta.url);
    const response=await fetch(new URL('catalog.json',directory));
@@ -105,7 +113,7 @@ export class BattlefieldAudio{
   }
  }
  record(before,after,events){
-  if(this.context?.state!=='running')return;
+  if(!this.volume||this.context?.state!=='running')return;
   const steps=footContacts(before,after).map(step=>({...step,key:'step',priority:0}));
   this.pending.push(...steps,...combatSoundCues(before,after,events));
   const loops=combatSoundLoops(before,after);
@@ -177,7 +185,7 @@ export class BattlefieldAudio{
  }
  update(eye,forward,up,controlled,clear,paused){
   const pending=this.pending.splice(0),ctx=this.context;
-  if(!ctx||ctx.state!=='running')return;
+  if(!this.volume||!ctx||ctx.state!=='running')return;
   const listener=ctx.listener;
   for(const [i,axis] of ['X','Y','Z'].entries()){
    listener['position'+axis].value=eye[i];

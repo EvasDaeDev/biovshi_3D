@@ -1,4 +1,5 @@
 import {BattlefieldAudio} from './footstep-audio.js';
+import {mountAudioSettings} from './audio-settings.js';
 import {loadArenaCatalog,populatePatientCounts} from './arena-options.js';
 import {loadRingModel,loadCrossModel,loadBiolabModel} from './arena-model.js';
 import {MatchFlow} from './match-flow.js';
@@ -196,9 +197,15 @@ let motionPeak=null,motionLast=null;
 let previousFrame=null,currentFrame=null,oilState=null,floorOil=[];
 const battlefieldAudio=new BattlefieldAudio();
 const audioForward=new THREE.Vector3(),audioUp=new THREE.Vector3();
-function unlockBattlefieldAudio(){if(!document.hidden)void battlefieldAudio.unlock();}
-addEventListener('pointerdown',unlockBattlefieldAudio,{capture:true});
-addEventListener('keydown',unlockBattlefieldAudio,{capture:true});
+let settingsWasPaused=false,settingsPausedRound=false;
+const audioSettings=mountAudioSettings({effects:battlefieldAudio,onOpen:()=>{
+ settingsWasPaused=paused;
+ // The completed round must keep its physical settling and archive alive.
+ settingsPausedRound=!currentFrame?.state.fight.ended;
+ if(settingsPausedRound){setPaused(true);battlefieldAudio.clear();last=null;clearPlayerInput(true);}
+},onClose:()=>{
+ if(settingsPausedRound){setPaused(settingsWasPaused);last=null;clearPlayerInput(true);}
+}});
 const captureFrame=()=>({state:core.getSnapshot(),debris:debris.roundSnapshot(staticDebris)});
 function resetFrameHistory(){battlefieldAudio.clear();previousFrame=currentFrame=captureFrame();}
 function tickFrame(t){
@@ -622,7 +629,7 @@ pauseButton.onclick=()=>{
 addEventListener('resize',()=>{cameraControl.resize(innerWidth/innerHeight);renderer.setSize(innerWidth,innerHeight);});
 const v=a=>new THREE.Vector3(...a),basis=new THREE.Matrix4(),priorRotation=new THREE.Quaternion();
 function frameRotation(f,out){return out.setFromRotationMatrix(basis.makeBasis(v(f.x),v(f.y),v(f.z)));}
-function frame(now){frameRequest=0;const cpuStart=performance.now();try{const dt=last===null?0:(now-last)/1000;last=now;playback.advance(match?match.advance(dt,document.hidden):dt,tickFrame,document.hidden);const s=currentFrame.state,prior=previousFrame.state,alpha=playback.alpha;patientHud.draw(s);const time=roundClock.sample(s);match?.showResult(s,time);if(time!==clockOutput.textContent)clockOutput.textContent=time;if(checkSnapshot){assertSnapshot(s);checkSnapshot=false;}
+function frame(now){frameRequest=0;const cpuStart=performance.now();try{const dt=last===null?0:(now-last)/1000;last=now;playback.advance(match?match.advance(dt,document.hidden||paused):dt,tickFrame,document.hidden);const s=currentFrame.state,prior=previousFrame.state,alpha=playback.alpha;patientHud.draw(s);const time=roundClock.sample(s);match?.showResult(s,time);audioSettings.selectMusic(match&&!s.fight.ended&&match.remaining<=0?'music':'menuMusic');if(time!==clockOutput.textContent)clockOutput.textContent=time;if(checkSnapshot){assertSnapshot(s);checkSnapshot=false;}
  for(const mesh of meshes.values())mesh.visible=false;
  const tinted=[],renderTick=prior.tick+(s.tick-prior.tick)*alpha;
  s.rigSegments.forEach((parts,i)=>{

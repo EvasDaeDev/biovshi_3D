@@ -6,12 +6,15 @@
 <title>Быстрый бой · ЭКЦЕПРИ 3D</title>
 <link rel="stylesheet" href="./menu-typography.css">
 <link rel="stylesheet" href="./menu.css">
+<link rel="stylesheet" href="./audio-settings.css">
 <script type="module" src="./play.js"></script>
+<script type="module" src="./menu-audio.js"></script>
 </head>
 <body id="robot-tag-hops-v22" class="quick-setup">
 <main>
 <p><a id="back-main-menu" href="../">← Главное меню</a></p>
 <h1>Быстрый бой</h1>
+<p><button type="button" id="audio-settings-open" disabled>Настройки</button> <button type="button" id="audio-unlock" hidden>Включить звук</button></p>
 <form action="./rig.html" method="get">
 <input type="hidden" name="play" value="1">
 <label>Арена<select id="arena" name="scenario" required disabled></select></label>

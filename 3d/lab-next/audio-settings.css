@@ -1,0 +1,11 @@
+#audio-settings{box-sizing:border-box;width:min(440px,calc(100% - 32px));max-height:calc(100% - 32px);padding:24px;border:1px solid #817153;background:#22271f;color:#ddd5bf;font:16px/1.5 system-ui;box-shadow:0 16px 44px #0009}
+#audio-settings::backdrop{background:#10140fc9}
+#audio-settings h2{margin:0 0 16px;color:#f0e2c2}
+#audio-settings label{display:flex;justify-content:space-between;gap:12px}
+#audio-settings input{display:block;width:100%;margin:8px 0 20px;accent-color:#a88753}
+#audio-settings output{font-variant-numeric:tabular-nums}
+#audio-settings button,#audio-settings-open,#audio-unlock{border:1px solid #786c50;background:#42483a;color:#f1e3c4;padding:8px 12px;cursor:pointer}
+#audio-settings button:focus-visible,#audio-settings input:focus-visible,#audio-settings-open:focus-visible,#audio-unlock:focus-visible{outline:2px solid #72f19b;outline-offset:2px}
+#audio-settings #audio-status{font-size:13px;color:#d2c3a6}
+#audio-unlock[hidden]{display:none}
+.native-shell #audio-settings-open,.native-shell #audio-unlock{font-size:12px}
