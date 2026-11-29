@@ -1,5 +1,6 @@
 import type {PhysicsSegmentPose,Vec3} from '../types.js';
-import {LAB_SEGMENTS} from './anatomy.js';
+import {STANDARD_TRANSFORMS} from './standard-transforms.js';
+import {attachmentPoint} from './transform-graph.js';
 import type {PoseSegment} from './pose-editor.js';
 
 export interface SegmentDimensions {
@@ -15,13 +16,8 @@ const mul=(a:Vec3,n:number):Vec3=>[a[0]*n,a[1]*n,a[2]*n];
 const mid=(p:PhysicsSegmentPose)=>mul(add(p.a,p.b),.5);
 const cross=(a:Vec3,b:Vec3):Vec3=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const unit=(a:Vec3,fallback:Vec3)=>{const length=Math.hypot(...a);return length>1e-8?mul(a,1/length):fallback;};
-const girdle=(id:string)=>id==='pelvis'||id==='chest';
-const definitions=new Map(LAB_SEGMENTS.map(part=>[part.id,part]));
-const socket=(id:string,parent:PhysicsSegmentPose):Vec3=>{
- if(id==='abdomen'||id==='neck')return mid(parent);
- if(id.endsWith('.upperLeg')||id.endsWith('.upperArm'))return id.startsWith('L.')?parent.a:parent.b;
- return parent.b;
-};
+// P4 shared-dimension fitting uses explicit transform sockets, not
+// severing parents. Existing pose-specific offsets are retained below.
 
 export function useSharedAnatomy(parts:readonly PoseSegment[],reference:readonly PoseSegment[]|undefined):readonly PoseSegment[]{
  if(!reference||parts===reference)return parts;
@@ -54,9 +50,9 @@ export function fitSharedAnatomy(pose:readonly PhysicsSegmentPose[],anatomy:Shar
  const across=thorax[0]*lateral[0]+thorax[1]*lateral[1]+thorax[2]*lateral[2];
  const bodyUp=unit(sub(thorax,mul(lateral,across)),[0,1,0]);
  for(const part of pose){
-  const spec=anatomy.get(part.id),parent=definitions.get(part.id)?.parent;
+  const spec=anatomy.get(part.id),link=STANDARD_TRANSFORMS.get(part.id),parent=link?.parent;
   const from=parent?old.get(parent):undefined,to=parent?next.get(parent):undefined;
-  let offset=from&&to&&from!==to?sub(socket(part.id,to),socket(part.id,from)):null;
+  let offset=link&&from&&to&&from!==to?sub(attachmentPoint(to,link),attachmentPoint(from,link)):null;
   if(spec?.offset){
    const up=part.id==='head'&&from?unit(sub(from.b,from.a),bodyUp):bodyUp;
    const forward=unit(cross(lateral,up),[0,0,1]);
@@ -69,7 +65,7 @@ export function fitSharedAnatomy(pose:readonly PhysicsSegmentPose[],anatomy:Shar
    const axis=sub(b,a),length=Math.hypot(...axis);
    if(length>1e-9&&Math.abs(length-spec.length)>1e-7){
     const resized=mul(axis,spec.length/length);
-    if(girdle(part.id)){a=add(a,mul(sub(axis,resized),.5));}
+    if(link?.childT===.5){a=add(a,mul(sub(axis,resized),.5));}
     b=add(a,resized);
    }
   }

@@ -2,6 +2,7 @@ import {useSharedAnatomy,type SharedAnatomy,type SegmentDimensions} from './shar
 import {poseJointAnchor,poseRotation} from './pose-joints.js';
 import type {Vec3} from '../types.js';
 import {LAB_SEGMENTS} from './anatomy.js';
+import {STANDARD_TRANSFORMS} from './standard-transforms.js';
 import {buildEditedPose,referencePose,type PoseDocument,type PoseSegment,type PoseSlot} from './pose-editor.js';
 import {PATIENT_SCALE} from './patient-scale.js';
 import type {RigPose} from './gait.js';
@@ -33,7 +34,7 @@ function compileSlot(parts:readonly PoseSegment[]):CompiledSlot{
  const rig=buildEditedPose(parts),byId=new Map(rig.map(part=>[part.id,part]));
  for(const part of rig){
   const params=settings.get(part.id)!;
-  const parentId=LAB_SEGMENTS.find(def=>def.id===part.id)!.parent;
+  const parentId=STANDARD_TRANSFORMS.get(part.id)!.parent;
   const parent=parentId?joints.get(parentId):null;
   const origin=poseJointAnchor(part,byId);
   const local=plus(minus(origin,parent?.origin??[0,0,0]),params.offset??[0,0,0]);
