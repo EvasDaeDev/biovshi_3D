@@ -97,6 +97,11 @@ export class PatientGait {
     const idle=this.authored?.standing?.stance?.feet[index],ready=this.authored?.standing?.aggressive?.feet[index];
     const dx=(idle?.[0]??0)*(1-guard)+(ready?.[0]??0)*guard;
     const dz=(idle?.[2]??0)*(1-guard)+(ready?.[2]??0)*guard;
+    const authored=this.authored?.combatGuard?.get(side<0?'L.foot':'R.foot');
+    if(authored){
+      const x=side*.25+.012*lead*side+(idle?.[0]??0),z=-.075*lead+(idle?.[2]??0);
+      return [x+(authored.a[0]-x)*guard,z+(authored.a[2]-z)*guard];
+    }
     return [side*(.25+.09*guard)+.012*lead*side+dx,-.075*lead+dz];
   }
   private supportDrop=0;
@@ -428,6 +433,8 @@ export class PatientGait {
       spineEdit+=(edit.spine-(torsoEdits?.stance?.spine??0))*weight;
       thoraxEdit+=(edit.thorax-(torsoEdits?.stance?.thorax??0))*weight;
     }
+    const guardPose=this.organic&&this.mobility.mode==='biped'?this.authored?.combatGuard:undefined;
+    const guardWeight=guardPose?guard:0;
     const neckEdit=(edits?.stance?.neck??0)*(1-ready)+(edits?.aggressive?.neck??0)*ready;
     const spinePitch=(10+5*ready)*Math.PI/180;
     const thoraxPitch=Math.PI/18;
@@ -444,6 +451,10 @@ export class PatientGait {
     const expressive=this.expressive??base;
     const center=(part:RigPose):Vec3=>mix(part.a,part.b,.5);
     const baseHip=base?.get('pelvis'),baseChest=expressive?.get('chest'),poseHip=expressive?.get('pelvis');
+    const guardHip=guardPose?.get('pelvis'),guardChest=guardPose?.get('chest'),guardAbdomen=guardPose?.get('abdomen'),guardHead=guardPose?.get('head');
+    const guardCenter=guardChest?center(guardChest):undefined;
+    const between=(a:Vec3,b:Vec3):Vec3=>[b[0]-a[0],b[1]-a[1],b[2]-a[2]];
+    const normalized=(v:Vec3):Vec3=>{const n=Math.hypot(...v);return n>1e-8?[v[0]/n,v[1]/n,v[2]/n]:[0,1,0];};
     const spineX=baseChest&&poseHip?Math.max(-.12,Math.min(.12,center(baseChest)[0]-center(poseHip)[0]))*.55:0;
     const spineZ=baseChest&&poseHip?Math.max(-.24,Math.min(.24,center(baseChest)[2]-center(poseHip)[2]))*.55:0;
     const weightShift=secondary?secondary.weight*.048:0;
@@ -467,12 +478,13 @@ export class PatientGait {
     };
     const spineVector:Vec3=[blendedChest[0]-hip[0],blendedChest[1]+.105-hip[1],blendedChest[2]-hip[2]];
     const tiltedSpine=tiltDirection(spineVector,spineEdit);
-    const chestPose=spineEdit===0?blendedChest:add(hip,[tiltedSpine[0],tiltedSpine[1]-.105,tiltedSpine[2]]);
+    const proceduralChest=spineEdit===0?blendedChest:add(hip,[tiltedSpine[0],tiltedSpine[1]-.105,tiltedSpine[2]]);
+    const chestPose=guardCenter&&guardHip?mix(proceduralChest,add(hip,add(between(center(guardHip),guardCenter),[0,-.105,0])),guardWeight):proceduralChest;
     const tilt=(part:RigPose|undefined)=>part?Math.atan2(part.b[2]-part.a[2],part.b[0]-part.a[0]):0;
-    const hipTwist=(this.groundedStride?.24:.11)*(secondary?secondary.pelvis:moving*gaitPhase)*style.twist+.6*tilt(baseHip);
-    const chestTwist=-(this.groundedStride?.37:.16)*(secondary?secondary.chest:moving*gaitPhase)*style.twist+.65*tilt(baseChest);
+    const hipTwist=(this.groundedStride?.24:.11)*(secondary?secondary.pelvis:moving*gaitPhase)*style.twist+.6*tilt(baseHip)*(1-guardWeight)+tilt(guardHip)*guardWeight;
+    const chestTwist=-(this.groundedStride?.37:.16)*(secondary?secondary.chest:moving*gaitPhase)*style.twist+.65*tilt(baseChest)*(1-guardWeight)+tilt(guardChest)*guardWeight;
     const authoredRoll=(p:RigPose|undefined)=>p?Math.atan2(p.b[1]-p.a[1],Math.hypot(p.b[0]-p.a[0],p.b[2]-p.a[2])):0;
-    const hipRoll=.025*sway+.035*moving*gaitPhase+.45*authoredRoll(poseHip),chestRoll=-roll*upperSway+.65*authoredRoll(baseChest)*(1-(this.organic?.65*moving:0))-(secondary?.pelvis??0)*.035*moving;
+    const hipRoll=.025*sway+.035*moving*gaitPhase+.45*authoredRoll(poseHip)*(1-guardWeight)+authoredRoll(guardHip)*guardWeight,chestRoll=-roll*upperSway+.65*authoredRoll(baseChest)*(1-(this.organic?.65*moving:0))*(1-guardWeight)+authoredRoll(guardChest)*guardWeight-(secondary?.pelvis??0)*.035*moving;
     const across=(center:Vec3,half:number,twist:number,tilt:number,side:number):Vec3=>add(center,[side*half*Math.cos(twist)*Math.cos(tilt),side*half*Math.sin(tilt),side*half*Math.sin(twist)*Math.cos(tilt)]);
     const pelvisCenter=add(hip,[0,-.055,0]),shoulderCenter=add(chestPose,[0,.05,0]);
     const hipAt=(side:number)=>across(pelvisCenter,.17,hipTwist,hipRoll,side);
@@ -487,7 +499,8 @@ export class PatientGait {
     put('chest',shoulderAt(-1),shoulderAt(1));const referenceHead=expressive?.get('head'),referenceChest=baseChest?center(baseChest):undefined;
     const headBias:Vec3=referenceHead&&referenceChest?[Math.max(-.085,Math.min(.085,(referenceHead.a[0]-referenceChest[0])*.55)),0,Math.max(-.10,Math.min(.10,(referenceHead.a[2]-referenceChest[2])*.55))]:[0,0,0];
     const naturalLook=add(add(add(head,headBias),torsoHit),add(headHit,[Math.sin(look)*.09,this.organic?-.025*Math.max(0,-gazePitch):0,-Math.abs(look)*.04+(this.organic?.065*Math.min(0,gazePitch):0)]));
-    const looking=mix(naturalLook,[shoulderCenter[0]+Math.sin(look)*.05-lateral*.20*idle,naturalLook[1],shoulderCenter[2]-Math.tan(neckEdit)*(naturalLook[1]-shoulderCenter[1])],postureWeight);
+    const proceduralLook=mix(naturalLook,[shoulderCenter[0]+Math.sin(look)*.05-lateral*.20*idle,naturalLook[1],shoulderCenter[2]-Math.tan(neckEdit)*(naturalLook[1]-shoulderCenter[1])],postureWeight);
+    const looking=guardHead&&guardCenter?mix(proceduralLook,add(shoulderCenter,add(between(guardCenter,guardHead.a),[Math.sin(look)*.05,0,-Math.abs(look)*.04])),guardWeight):proceduralLook;
     put('neck',chestPose,add(looking,[0,-.14,0]));put('head',looking);
     for(let i=0;i<2;i++){
       const side=i===0?-1:1,key=i===0?'L.':'R.',hipRoot=hipAt(side),shoulder=shoulderAt(side);
@@ -501,7 +514,9 @@ export class PatientGait {
       const armHit:Vec3=reactive?localImpact(i===0?reactive.leftArm:reactive.rightArm,yaw):[0,0,0];
       const idleElbow=add(armBias??[side*.055,-.31,.035],[0,preload*.5+suspended*.055,swing*.17-launchSwing*.09]);
       const idleHand=add(handBias??[side*.06,-.59,.015],[0,preload+suspended*.16,swing*(.28+.07*this.runAmount)-launchSwing*.23]);
-      const carried=this.organic&&this.mobility.mode==='biped'?this.carriage.offsets(side,idleElbow,idleHand,swing,.8*idle):{elbow:idleElbow,hand:idleHand};
+      const guardArm=guardPose?.get(key+'upperArm'),guardForearm=guardPose?.get(key+'lowerArm');
+      const target=guardArm&&guardForearm?{elbow:between(guardArm.a,guardArm.b),hand:add(between(guardArm.a,guardArm.b),between(guardForearm.a,guardForearm.b))}:undefined;
+      const carried=this.organic&&this.mobility.mode==='biped'?this.carriage.offsets(side,idleElbow,idleHand,swing,.8*idle,target):{elbow:idleElbow,hand:idleHand};
       const elbow=add(shoulder,add(carried.elbow,[armHit[0]*.45,0,armHit[2]*.45]));
       const hand=add(shoulder,add(carried.hand,[armHit[0],0,armHit[2]]));
       put(key+'upperArm',shoulder,elbow);put(key+'lowerArm',elbow,hand);put(key+'hand',hand);
@@ -515,7 +530,9 @@ export class PatientGait {
       const direction=tiltDirection(procedural,thoraxOffset);
       const authoredAngle=thoraxPitch+thoraxEdit;
       const organicThorax=mix(direction,[0,Math.cos(authoredAngle)*.60,-Math.sin(authoredAngle)*.60],postureWeight);
-      const thoraxTarget=thoraxOffset!==0?{direction:[c*organicThorax[0]-s*organicThorax[2],organicThorax[1],s*organicThorax[0]+c*organicThorax[2]] as Vec3,weight:1}
+      const authoredThorax=guardCenter&&guardAbdomen?normalized(between(guardAbdomen.b,guardCenter)):undefined;
+      const thoraxDirection=authoredThorax?mix(normalized(organicThorax),authoredThorax,guardWeight):normalized(organicThorax);
+      const thoraxTarget=guardWeight>0||thoraxOffset!==0?{direction:[c*thoraxDirection[0]-s*thoraxDirection[2],thoraxDirection[1],s*thoraxDirection[0]+c*thoraxDirection[2]] as Vec3,weight:1}
         :postureWeight>0?{direction:[s*Math.sin(authoredAngle),Math.cos(authoredAngle),-c*Math.sin(authoredAngle)] as Vec3,weight:postureWeight}:undefined;
       let fixed=constrainRig(standing,undefined,1,this.organic,neckFollow,thoraxTarget);const lift=this.hopSample.lift;
       // Anticipatory reference relative to the locomoting root. Retain

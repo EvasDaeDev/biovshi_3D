@@ -66,9 +66,9 @@ export function compileAuthoredMotion(doc:PoseDocument):AuthoredMotion{
  const delta=(value:number,reference:number)=>Math.atan2(Math.sin(value-reference),Math.cos(value-reference));
  for(const [name,parts] of Object.entries(doc.slots)){
   const slot=name as PoseSlot;
-  // This editable preview is a snapshot of the procedural guard, not a gait target.
-  if(slot==='combatGuard')continue;
   const compiled=compileSlot(useSharedAnatomy(parts,doc.slots.tPose));
+  // The authored guard is an absolute target, not a delta from a generated preview.
+  if(slot==='combatGuard'){result[slot]=compiled.pose;continue;}
   const defaults=doc.slots.tPose?compileSlot(useSharedAnatomy(referencePose(slot),doc.slots.tPose)):baseline.get(slot)??compileSlot(referencePose(slot));
   if(!doc.slots.tPose)baseline.set(slot,defaults);
   result[slot]=compiled.pose;

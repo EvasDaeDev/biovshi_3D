@@ -58,16 +58,22 @@ export class ArmCarriage{
   this.guarding=follow(this.guarding,guard?1:0,dt,.28*this.profile.lag);
   this.bearing=follow(this.bearing,clamp(bearing,-rad(55),rad(55)),dt,.13*this.profile.lag);
  }
- offsets(side:-1|1,idleElbow:Vec3,idleHand:Vec3,swing:number,idleRaise=0):CarriageOffsets{
+ offsets(side:-1|1,idleElbow:Vec3,idleHand:Vec3,swing:number,idleRaise=0,authored?:CarriageOffsets):CarriageOffsets{
   const asym=side*this.profile.asymmetry;
   const accent=clamp(swing,-1,1);
   const walkingUpper=direction(clamp(35+3*asym+2*accent,30,40),this.bearing,side);
   const walkingLower=direction(63+4*asym+3*accent,this.bearing,side);
   const yaw=this.bearing-side*.14;
-  const guardUpper=length(direction(74+4*asym+2*accent,yaw,side),1);
+  const steer=(v:Vec3):Vec3=>[v[0]*Math.cos(this.bearing)-v[2]*Math.sin(this.bearing),v[1],v[0]*Math.sin(this.bearing)+v[2]*Math.cos(this.bearing)];
+  const guardUpper=length(authored?steer(authored.elbow):direction(74+4*asym+2*accent,yaw,side),1);
   const forward:Vec3=[Math.sin(yaw),0,-Math.cos(yaw)];
-  const bendAxis=length(sub(forward,length(guardUpper,dot(guardUpper,forward))),1);
-  const bend=rad(this.bend[side===-1?0:1]!);
+  const authoredLower=authored?length(steer(sub(authored.hand,authored.elbow)),1):null;
+  const lower=authoredLower??forward;
+  const bendAxis=length(sub(lower,length(guardUpper,dot(guardUpper,lower))),1);
+  // Preserve the artist's mean elbow angle; the seeded per-strike variation
+  // is now relative to it. Legacy procedural guard retains its 10–30° range.
+  const mean=authoredLower?Math.acos(clamp(dot(guardUpper,authoredLower),-1,1)):rad(20);
+  const bend=clamp(mean+rad(this.bend[side===-1?0:1]!-20),0,Math.PI);
   const guardLower=add(length(guardUpper,Math.cos(bend)),length(bendAxis,Math.sin(bend)));
   const runUpper=direction(clamp(35+3*asym+7*accent,25,45),0,side);
   const runLower=direction(62+4*asym+7*accent,0,side);
