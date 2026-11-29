@@ -36,6 +36,8 @@ try{
  await page.waitForFunction(()=>document.getElementById('rig-state')?.dataset.state==='ready');
  assert.equal(await page.locator('#unit option').count(),6);
  assert.equal(await page.locator('#rig-state').getAttribute('data-segments'),'18');
+ assert.ok(await page.locator('#auto-fall').isChecked());
+ await page.locator('#auto-fall').uncheck();
  await page.locator('#unit').selectOption('boss-long_arms');
  await page.waitForFunction(()=>document.getElementById('rig-state')?.dataset.unit==='boss-long_arms'&&document.getElementById('rig-state')?.dataset.state==='ready');
  assert.equal(await page.locator('#rig-state').getAttribute('data-segments'),'28');
@@ -80,6 +82,7 @@ try{
  assert.equal(await page.locator('#rig-state').getAttribute('data-fall'),'dynamic');
  assert.equal(await page.locator('#rig-state').getAttribute('data-fall-bodies'),'26');
  assert.equal(await page.locator('#rig-state').getAttribute('data-fall-joints'),'25');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-fall-reason'),'manual');
  assert.ok(await page.locator('#walk-second').isDisabled());
  await page.locator('#fall-step').click();
  assert.equal(await page.locator('#rig-state').getAttribute('data-fall-ticks'),'60');
@@ -87,6 +90,22 @@ try{
  assert.equal(await page.locator('#rig-state').getAttribute('data-fall'),'idle');
  assert.equal(await page.locator('#rig-state').getAttribute('data-fall-bodies'),'0');
  assert.equal(await page.locator('#rig-state').getAttribute('data-planted'),'4');
+ await page.locator('#auto-fall').check();
+ for(const id of ['L.leg.2.upper','R.leg.2.upper','L.leg.1.upper']){
+  await page.locator('#joint').selectOption(id);
+  await page.locator('#hit-five').click();
+ }
+ assert.equal(await page.locator('#rig-state').getAttribute('data-fall'),'idle');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-fall-pending'),'insufficient-legs');
+ await page.locator('#advance-time').click();
+ assert.equal(await page.locator('#rig-state').getAttribute('data-fall'),'dynamic');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-fall-reason'),'insufficient-legs');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-tick'),'12');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-fall-ticks'),'48');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-fall-bodies'),'17');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-fall-joints'),'16');
+ await page.locator('#restore-unit').click();
+ assert.equal(await page.locator('#rig-state').getAttribute('data-fall-reason'),'');
  await page.goto(base+'/3d/lab-next/rig.html',{waitUntil:'domcontentloaded'});
  try{
   await page.waitForFunction(()=>document.getElementById('stats')?.dataset.state==='running'&&Number(document.getElementById('stats')?.dataset.tick)>2,{},{timeout:45000});

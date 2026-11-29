@@ -25,6 +25,8 @@ export { UnitRigState } from './session/unit-rig-state.js';
 export type { UnitRigSnapshot,UnitRigHit } from './session/unit-rig-state.js';
 export { UnitWalk } from './rig/unit-walk.js';
 export type { UnitWalkSnapshot } from './rig/unit-walk.js';
+export { UnitFallMonitor,UNIT_FALL_POLICY } from './rig/unit-fall-monitor.js';
+export type { UnitFallReason,UnitFallStatus } from './rig/unit-fall-monitor.js';
 export type { HealthSnapshot,SegmentHealth,IncapacitationCause,DamageResult } from './combat/damage.js';
 
 export { OIL,OilState,hasWorkingLimb,STANDARD_OIL_RULES } from './combat/oil.js';

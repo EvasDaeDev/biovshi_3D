@@ -3,13 +3,45 @@ import {compileUnitAnatomy} from '../core/dist/session/unit-anatomy.js';
 import {UnitRigState} from '../core/dist/session/unit-rig-state.js';
 import RAPIER from '@rapier';
 import {UnitRagdollWorld} from './unit-ragdoll.js';
+import {UnitFallMonitor} from '../core/dist/rig/unit-fall-monitor.js';
 const $=id=>document.getElementById(id);
 const root=new URL('./units/',import.meta.url);
 const state=$('rig-state'),select=$('unit'),joint=$('joint'),viewport=$('viewport'),angles=new Map(),cache=new Map();
 const labels={'boss-brute':'Громила','boss-long':'Длинный','boss-legs':'Многоногий','boss-arms':'Многорукий','boss-long_legs':'Длинный многоногий','boss-long_arms':'Длинный многорукий'};
 const json=async path=>{const response=await fetch(new URL(path,root));if(!response.ok)throw Error('HTTP '+response.status);return response.json();};
 let unit=null,simulation=null,renderer,scene,camera,group,height=2.5,fall=null;
-function clearFall(){fall?.dispose();fall=null;$('fall-status').textContent='';}
+const monitor=new UnitFallMonitor();
+let fallReason='';
+const fallLabels={'manual':'ручной запуск','incapacitated':'потеря сознания','insufficient-legs':'недостаточно рабочих ног','no-contact':'нет контакта с полом','unstable':'потеря равновесия'};
+function clearFall(){fall?.dispose();fall=null;fallReason='';monitor.reset();$('fall-status').textContent='';}
+function startFall(reason){
+ if(fall||!simulation)return;
+ const handoff=simulation.handoff();
+ if(!handoff.pose.length)return;
+ fall=new UnitRagdollWorld(RAPIER,unit,handoff);fallReason=reason;
+}
+function checkFall(){
+ if(!fall&&simulation&&$('auto-fall').checked){
+  const next=monitor.observe(simulation.snapshot());
+  if(next.reason)startFall(next.reason);
+ }
+}
+function resetMonitor(){monitor.reset();checkFall();}
+function advanceDiagnostic(ticks,walking){
+ if(!simulation||fall)return;
+ if(!$('auto-fall').checked){
+  if(walking)simulation.walk(ticks);else simulation.advance(ticks);
+  return;
+ }
+ checkFall();
+ for(let i=0;i<ticks;i++){
+  // The transition occurs on the precise triggering tick; the remaining
+  // requested time belongs to Rapier, not to the old kinematic pose.
+  if(fall){fall.step(ticks-i);break;}
+  if(walking)simulation.walk(1);else simulation.advance(1);
+  checkFall();
+ }
+}
 function report(error){state.dataset.state='error';state.textContent=String(error.message??error);}
 function cameraView(){
  if(!renderer||!unit)return;
@@ -58,7 +90,10 @@ function redraw(){
  for(const slider of $('angles').querySelectorAll('input'))if(fall)slider.disabled=true;
  state.dataset.fall=physical?(physical.settled?'settled':'dynamic'):'idle';
  state.dataset.fallBodies=String(physical?.dynamicBodies??0);state.dataset.fallJoints=String(physical?.joints??0);state.dataset.fallTicks=String(physical?.age??0);
- $('fall-status').textContent=physical?(physical.settled?'Покой · геометрия сохранена':'Падение · '+(physical.age/60).toFixed(1)+' с · тел '+physical.dynamicBodies+' · суставов '+physical.joints):'';
+ const warning=monitor.snapshot();
+ state.dataset.fallReason=fallReason;state.dataset.fallPending=warning.pending??'';state.dataset.fallPendingTicks=String(warning.ticks);
+ $('auto-fall').disabled=!!fall;
+ $('fall-status').textContent=physical?(fallLabels[fallReason]+' · '+(physical.settled?'Покой · геометрия сохранена':'Падение · '+(physical.age/60).toFixed(1)+' с · тел '+physical.dynamicBodies+' · суставов '+physical.joints)):warning.pending?'Риск: '+fallLabels[warning.pending]+' · '+warning.ticks+' тиков':'';
  const walk=pose.walk;
  state.dataset.walkDistance=String(walk?.distance??0);state.dataset.walkSteps=String(walk?.steps??0);
  state.dataset.walkSwing=walk?.swing??'';state.dataset.walkStopped=String(walk?.stopped??false);
@@ -80,14 +115,14 @@ function controls(){
   label.textContent=name+' ';input.type='range';input.min=String(def.min[i]*180/Math.PI);input.max=String(def.max[i]*180/Math.PI);input.step='any';
   input.value=String(value[i]*180/Math.PI);input.disabled=!!fall||def.min[i]===def.max[i];input.setAttribute('aria-label','Угол '+name);
   out.textContent=Number(input.value).toFixed(1)+'°';label.append(out,input);box.append(label);
-  input.oninput=()=>{const next=[...(angles.get(joint.value)??[0,0,0])];next[i]=Number(input.value)*Math.PI/180;angles.set(joint.value,next);simulation.setAngles(angles);out.textContent=Number(input.value).toFixed(1)+'°';redraw();};
+  input.oninput=()=>{const next=[...(angles.get(joint.value)??[0,0,0])];next[i]=Number(input.value)*Math.PI/180;angles.set(joint.value,next);simulation.setAngles(angles);resetMonitor();out.textContent=Number(input.value).toFixed(1)+'°';redraw();};
  }
 }
 async function load(id,entry){
  select.disabled=true;state.dataset.state='loading';
  try{
   if(!cache.has(id)){const value=compileUnitAnatomy(await json(entry.anatomy));if(value.document.id!==id||value.document.model!==entry.model)throw Error('Несоответствие каталога');cache.set(id,value);}
-  clearFall();unit=cache.get(id);simulation=new UnitRigState(unit);angles.clear();$('damage-feedback').textContent='';joint.replaceChildren(...unit.anatomy.segments.map(p=>new Option(p.id,p.id)));joint.value=unit.anatomy.rootId;controls();redraw();$('reset-pose').disabled=false;
+  clearFall();unit=cache.get(id);simulation=new UnitRigState(unit);angles.clear();$('damage-feedback').textContent='';joint.replaceChildren(...unit.anatomy.segments.map(p=>new Option(p.id,p.id)));joint.value=unit.anatomy.rootId;resetMonitor();controls();redraw();
  }catch(error){report(error);}finally{select.disabled=false;}
 }
 try{
@@ -100,16 +135,17 @@ try{
  select.replaceChildren(...Object.keys(catalog.units).map(id=>new Option(labels[id]??id,id)));
  select.onchange=()=>{void load(select.value,catalog.units[select.value]);};
  joint.onchange=()=>{controls();redraw();};$('view').oninput=cameraView;
- $('reset-pose').onclick=()=>{angles.clear();simulation.setAngles(angles);controls();redraw();};
- const walk=ticks=>{try{simulation.walk(ticks);redraw();}catch(error){report(error);}};
+ $('reset-pose').onclick=()=>{angles.clear();simulation.setAngles(angles);resetMonitor();controls();redraw();};
+ $('auto-fall').onchange=()=>{try{resetMonitor();redraw();}catch(error){report(error);}};
+ const walk=ticks=>{try{advanceDiagnostic(ticks,true);redraw();}catch(error){report(error);}};
  $('walk-step').onclick=()=>walk(6);$('walk-second').onclick=()=>walk(60);
  $('show-support').onchange=redraw;
- const hit=amount=>{if(!simulation)return;const result=simulation.hit(joint.value,amount);$('damage-feedback').textContent=result?'Урон '+result.damage.amount+' · отделено '+result.detached.length:'Удар отклонён (HP, состояние или интервал)';redraw();};
+ const hit=amount=>{try{if(!simulation||fall)return;const result=simulation.hit(joint.value,amount);$('damage-feedback').textContent=result?'Урон '+result.damage.amount+' · отделено '+result.detached.length:'Удар отклонён (HP, состояние или интервал)';checkFall();redraw();}catch(error){report(error);}};
  $('hit-one').onclick=()=>hit(1);$('hit-five').onclick=()=>hit(5);
- $('advance-time').onclick=()=>{simulation.advance(60);$('damage-feedback').textContent='';redraw();};
- $('fall-unit').onclick=()=>{try{fall=new UnitRagdollWorld(RAPIER,unit,simulation.handoff());redraw();}catch(error){report(error);}};
+ $('advance-time').onclick=()=>{try{advanceDiagnostic(60,false);$('damage-feedback').textContent='';redraw();}catch(error){report(error);}};
+ $('fall-unit').onclick=()=>{try{startFall('manual');redraw();}catch(error){report(error);}};
  $('fall-step').onclick=()=>{try{fall.step(60);redraw();}catch(error){report(error);}};
- $('restore-unit').onclick=()=>{clearFall();simulation=new UnitRigState(unit);angles.clear();$('damage-feedback').textContent='';controls();redraw();};
+ $('restore-unit').onclick=()=>{clearFall();simulation=new UnitRigState(unit);angles.clear();$('damage-feedback').textContent='';resetMonitor();controls();redraw();};
  addEventListener('resize',cameraView);
  addEventListener('pagehide',clearFall);
  await load(select.value,catalog.units[select.value]);
