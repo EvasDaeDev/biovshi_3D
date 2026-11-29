@@ -249,7 +249,6 @@ if(towerRun){
  matchAgain.href='./tower.html';matchAgain.textContent='Продолжить Башню';
  document.getElementById('match-exit').textContent='В Башню';
  document.getElementById('match-back-setup').textContent='В Башню';
- document.getElementById('scene-hint').textContent='Башня · этаж '+towerFloorLabel(towerRun.progress.level);
 }
 let matchArchive=null,navigationPending=false;
 function updateReplayLink(){
@@ -381,9 +380,10 @@ function reset(savedFloor=null,surface=null){try{if(frameRequest)cancelAnimation
  }
  const location=config.location??null;
  patientCount.disabled=!selected||isReview();
- document.getElementById('scene-hint').textContent=location
-  ?location.name+' · рост пациента 1,65 м'
-  :'W/S — движение, A/D — стрейф.';
+ const arenaHint=location?location.name+' · рост пациента 1,65 м':'W/S — движение, A/D — стрейф.';
+ document.getElementById('scene-hint').textContent=towerRun
+  ?'Башня · этаж '+towerFloorLabel(towerRun.progress.level)+' · '+arenaHint
+  :arenaHint;
  floor.visible=grid.visible=!location;
  const visual=config.gradedSurface?.length?null:location?.id==='ring'?ringModel:location?.id==='cross'?crossModel:location?.id==='biolab'?biolabModel:null;
  const fixtureRadii=visual?.userData.cameraRadii??[];

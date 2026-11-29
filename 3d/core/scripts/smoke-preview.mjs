@@ -642,7 +642,10 @@ try{
  await page.waitForFunction(()=>document.getElementById('stats')?.dataset.state==='running');
  assert.equal(await page.locator('#control-patient').inputValue(),'0');
  assert.equal(await page.locator('#control-patient option').count(),1);
- assert.match(await page.locator('#scene-hint').textContent(),/Башня/);
+ const towerHint=await page.locator('#scene-hint').textContent();
+ assert.match(towerHint,/^Башня · этаж 1 · /);
+ const currentArena=await page.locator('#stats').getAttribute('data-location');
+ assert.ok(towerHint.includes(arenaCatalog[currentArena].name),'Tower HUD retains the actual arena name');
  await page.locator('#match-exit').click();
  await page.locator('#tower-abandon').waitFor({state:'visible'});
  await page.locator('#tower-abandon').click();
