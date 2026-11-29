@@ -61,6 +61,9 @@ try{
  await page.locator('#walk-second').click();
  assert.ok(Number(await page.locator('#rig-state').getAttribute('data-walk-distance'))>.1);
  assert.equal(await page.locator('#rig-state').getAttribute('data-walk-steps'),'2');
+ const stanceMargin=await page.locator('#rig-state').getAttribute('data-stance-margin');
+ assert.ok(stanceMargin!==null&&stanceMargin!==''&&Number.isFinite(Number(stanceMargin)));
+ assert.ok(Number(await page.locator('#rig-state').getAttribute('data-reach-error'))<1e-7);
  assert.equal(await page.locator('#rig-state').getAttribute('data-segments'),'26');
  await page.locator('#reset-pose').click();
  assert.equal(await page.locator('#rig-state').getAttribute('data-walk-distance'),'0');

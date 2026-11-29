@@ -50,7 +50,9 @@ function redraw(){
  const walk=pose.walk;
  state.dataset.walkDistance=String(walk?.distance??0);state.dataset.walkSteps=String(walk?.steps??0);
  state.dataset.walkSwing=walk?.swing??'';state.dataset.walkStopped=String(walk?.stopped??false);
- $('walk-status').textContent=walk?'Путь '+walk.distance.toFixed(2)+' м · шаги '+walk.steps+' · '+(walk.stopped?'недостаточно опор':walk.swing?'перенос '+walk.swing:'все стопы опущены'):'Ручная поза';
+ state.dataset.stanceMargin=walk?.stanceMargin==null?'':String(walk.stanceMargin);
+ state.dataset.reachError=String(walk?.reachError??0);
+ $('walk-status').textContent=walk?'Путь '+walk.distance.toFixed(2)+' м · шаги '+walk.steps+' · '+(walk.stopped?'недостаточно опор':walk.swing?'перенос '+walk.swing:'все стопы опущены')+' · смещение '+(Math.hypot(...walk.balanceOffset)*100).toFixed(1)+' см · запас опорных стоп '+(walk.stanceMargin===null?'нет опоры':(walk.stanceMargin*100).toFixed(1)+' см')+' · ошибка IK '+(walk.reachError*100).toFixed(3)+' см':'Ручная поза';
  for(const id of ['walk-step','walk-second'])$(id).disabled=health.cause!==null;
  const arms=pose.limbs.filter(l=>l.role==='arm'&&l.attack).length,legs=pose.limbs.filter(l=>l.role==='leg'&&l.support).length;
  $('rig-summary').textContent=pose.segments.length+' сегм. · '+arms+' атакующих рук · '+legs+' опорных ног · '+height.toFixed(2)+' м';
