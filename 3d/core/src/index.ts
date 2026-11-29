@@ -19,6 +19,8 @@ export { JointRig } from './rig/joint-rig.js';
 export type { JointDefinition,JointFrame,JointPose } from './rig/joint-rig.js';
 export { solveLimitedTwoBone } from './rig/two-bone.js';
 export type { FlexionLimits } from './rig/two-bone.js';
+export { compileUnitAnatomy,groundedUnitPose } from './session/unit-anatomy.js';
+export type { UnitAnatomyDocument,CompiledUnitAnatomy } from './session/unit-anatomy.js';
 export type { HealthSnapshot,SegmentHealth,IncapacitationCause,DamageResult } from './combat/damage.js';
 
 export { OIL,OilState,hasWorkingLimb,STANDARD_OIL_RULES } from './combat/oil.js';

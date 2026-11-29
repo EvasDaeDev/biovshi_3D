@@ -32,6 +32,18 @@ try{
  page.on('pageerror',e=>errors.push(String(e)));
  page.on('console',m=>{if(m.type()==='error'&&/WebGLProgram|Shader Error/.test(m.text()))errors.push(m.text());});
  await page.route('**/*',route=>{if(route.request().url().startsWith(base+'/')){if(route.request().resourceType()==='script')modules.push(route.request().url());return route.continue();}external.push(route.request().url());return route.abort();});
+ await page.goto(base+'/3d/lab-next/unit-rig.html',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>document.getElementById('rig-state')?.dataset.state==='ready');
+ assert.equal(await page.locator('#unit option').count(),6);
+ assert.equal(await page.locator('#rig-state').getAttribute('data-segments'),'18');
+ await page.locator('#unit').selectOption('boss-long_arms');
+ await page.waitForFunction(()=>document.getElementById('rig-state')?.dataset.unit==='boss-long_arms'&&document.getElementById('rig-state')?.dataset.state==='ready');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-segments'),'28');
+ assert.equal(await page.locator('canvas').count(),1);
+ await page.locator('#joint').selectOption('L.arm.2.lower');
+ assert.equal(await page.locator('#angles input').count(),3);
+ assert.equal(await page.locator('#angles input:enabled').count(),1);
+ await page.locator('#reset-pose').click();
  await page.goto(base+'/3d/lab-next/rig.html',{waitUntil:'domcontentloaded'});
  try{
   await page.waitForFunction(()=>document.getElementById('stats')?.dataset.state==='running'&&Number(document.getElementById('stats')?.dataset.tick)>2,{},{timeout:45000});

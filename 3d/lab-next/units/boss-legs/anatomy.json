@@ -1,0 +1,1055 @@
+{
+  "schemaVersion": 1,
+  "id": "boss-legs",
+  "model": "boss-legs.glb",
+  "segments": [
+    {
+      "id": "spine-5",
+      "parent": null,
+      "radius": 0.164,
+      "nominalLength": 0.18,
+      "protected": true
+    },
+    {
+      "id": "spine-4",
+      "parent": "spine-5",
+      "radius": 0.13,
+      "nominalLength": 0.16,
+      "protected": true
+    },
+    {
+      "id": "spine-3",
+      "parent": "spine-4",
+      "radius": 0.13,
+      "nominalLength": 0.16,
+      "protected": true
+    },
+    {
+      "id": "spine-2",
+      "parent": "spine-3",
+      "radius": 0.13,
+      "nominalLength": 0.16,
+      "protected": true
+    },
+    {
+      "id": "spine-1",
+      "parent": "spine-2",
+      "radius": 0.13,
+      "nominalLength": 0.16,
+      "protected": true
+    },
+    {
+      "id": "spine-0",
+      "parent": "spine-1",
+      "radius": 0.13,
+      "nominalLength": 0.16,
+      "protected": true
+    },
+    {
+      "id": "neck",
+      "parent": "spine-0",
+      "radius": 0.1,
+      "nominalLength": 0.16,
+      "protected": false
+    },
+    {
+      "id": "head",
+      "parent": "neck",
+      "radius": 0.154,
+      "nominalLength": 0,
+      "protected": false
+    },
+    {
+      "id": "L.arm.1.upper",
+      "parent": "spine-0",
+      "radius": 0.122,
+      "nominalLength": 0.438,
+      "protected": false
+    },
+    {
+      "id": "L.arm.1.lower",
+      "parent": "L.arm.1.upper",
+      "radius": 0.101,
+      "nominalLength": 0.39,
+      "protected": false
+    },
+    {
+      "id": "L.arm.1.tip",
+      "parent": "L.arm.1.lower",
+      "radius": 0.101,
+      "nominalLength": 0,
+      "protected": false
+    },
+    {
+      "id": "R.arm.1.upper",
+      "parent": "spine-0",
+      "radius": 0.122,
+      "nominalLength": 0.438,
+      "protected": false
+    },
+    {
+      "id": "R.arm.1.lower",
+      "parent": "R.arm.1.upper",
+      "radius": 0.101,
+      "nominalLength": 0.39,
+      "protected": false
+    },
+    {
+      "id": "R.arm.1.tip",
+      "parent": "R.arm.1.lower",
+      "radius": 0.101,
+      "nominalLength": 0,
+      "protected": false
+    },
+    {
+      "id": "L.leg.1.upper",
+      "parent": "spine-5",
+      "radius": 0.151,
+      "nominalLength": 0.596,
+      "protected": false
+    },
+    {
+      "id": "L.leg.1.lower",
+      "parent": "L.leg.1.upper",
+      "radius": 0.125,
+      "nominalLength": 0.608,
+      "protected": false
+    },
+    {
+      "id": "L.leg.1.tip",
+      "parent": "L.leg.1.lower",
+      "radius": 0.158,
+      "nominalLength": 0,
+      "protected": false
+    },
+    {
+      "id": "R.leg.1.upper",
+      "parent": "spine-5",
+      "radius": 0.151,
+      "nominalLength": 0.596,
+      "protected": false
+    },
+    {
+      "id": "R.leg.1.lower",
+      "parent": "R.leg.1.upper",
+      "radius": 0.125,
+      "nominalLength": 0.608,
+      "protected": false
+    },
+    {
+      "id": "R.leg.1.tip",
+      "parent": "R.leg.1.lower",
+      "radius": 0.158,
+      "nominalLength": 0,
+      "protected": false
+    },
+    {
+      "id": "L.leg.2.upper",
+      "parent": "spine-3",
+      "radius": 0.151,
+      "nominalLength": 0.761,
+      "protected": false
+    },
+    {
+      "id": "L.leg.2.lower",
+      "parent": "L.leg.2.upper",
+      "radius": 0.125,
+      "nominalLength": 0.773,
+      "protected": false
+    },
+    {
+      "id": "L.leg.2.tip",
+      "parent": "L.leg.2.lower",
+      "radius": 0.158,
+      "nominalLength": 0,
+      "protected": false
+    },
+    {
+      "id": "R.leg.2.upper",
+      "parent": "spine-3",
+      "radius": 0.151,
+      "nominalLength": 0.761,
+      "protected": false
+    },
+    {
+      "id": "R.leg.2.lower",
+      "parent": "R.leg.2.upper",
+      "radius": 0.125,
+      "nominalLength": 0.773,
+      "protected": false
+    },
+    {
+      "id": "R.leg.2.tip",
+      "parent": "R.leg.2.lower",
+      "radius": 0.158,
+      "nominalLength": 0,
+      "protected": false
+    }
+  ],
+  "transforms": [
+    {
+      "id": "spine-5",
+      "parent": null,
+      "parentT": 0,
+      "childT": 0.5
+    },
+    {
+      "id": "spine-4",
+      "parent": "spine-5",
+      "parentT": 1,
+      "childT": 0
+    },
+    {
+      "id": "spine-3",
+      "parent": "spine-4",
+      "parentT": 1,
+      "childT": 0
+    },
+    {
+      "id": "spine-2",
+      "parent": "spine-3",
+      "parentT": 1,
+      "childT": 0
+    },
+    {
+      "id": "spine-1",
+      "parent": "spine-2",
+      "parentT": 1,
+      "childT": 0
+    },
+    {
+      "id": "spine-0",
+      "parent": "spine-1",
+      "parentT": 1,
+      "childT": 0
+    },
+    {
+      "id": "neck",
+      "parent": "spine-0",
+      "parentT": 1,
+      "childT": 0
+    },
+    {
+      "id": "head",
+      "parent": "neck",
+      "parentT": 1,
+      "childT": 0,
+      "offset": [
+        0,
+        0.08,
+        0
+      ]
+    },
+    {
+      "id": "L.arm.1.upper",
+      "parent": "spine-0",
+      "parentT": 0.5,
+      "childT": 0,
+      "offset": [
+        -0.27,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "L.arm.1.lower",
+      "parent": "L.arm.1.upper",
+      "parentT": 1,
+      "childT": 0
+    },
+    {
+      "id": "L.arm.1.tip",
+      "parent": "L.arm.1.lower",
+      "parentT": 1,
+      "childT": 0
+    },
+    {
+      "id": "R.arm.1.upper",
+      "parent": "spine-0",
+      "parentT": 0.5,
+      "childT": 0,
+      "offset": [
+        0.27,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "R.arm.1.lower",
+      "parent": "R.arm.1.upper",
+      "parentT": 1,
+      "childT": 0
+    },
+    {
+      "id": "R.arm.1.tip",
+      "parent": "R.arm.1.lower",
+      "parentT": 1,
+      "childT": 0
+    },
+    {
+      "id": "L.leg.1.upper",
+      "parent": "spine-5",
+      "parentT": 0.5,
+      "childT": 0,
+      "offset": [
+        -0.2,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "L.leg.1.lower",
+      "parent": "L.leg.1.upper",
+      "parentT": 1,
+      "childT": 0
+    },
+    {
+      "id": "L.leg.1.tip",
+      "parent": "L.leg.1.lower",
+      "parentT": 1,
+      "childT": 0
+    },
+    {
+      "id": "R.leg.1.upper",
+      "parent": "spine-5",
+      "parentT": 0.5,
+      "childT": 0,
+      "offset": [
+        0.2,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "R.leg.1.lower",
+      "parent": "R.leg.1.upper",
+      "parentT": 1,
+      "childT": 0
+    },
+    {
+      "id": "R.leg.1.tip",
+      "parent": "R.leg.1.lower",
+      "parentT": 1,
+      "childT": 0
+    },
+    {
+      "id": "L.leg.2.upper",
+      "parent": "spine-3",
+      "parentT": 0.5,
+      "childT": 0,
+      "offset": [
+        -0.2,
+        0,
+        0.24
+      ]
+    },
+    {
+      "id": "L.leg.2.lower",
+      "parent": "L.leg.2.upper",
+      "parentT": 1,
+      "childT": 0
+    },
+    {
+      "id": "L.leg.2.tip",
+      "parent": "L.leg.2.lower",
+      "parentT": 1,
+      "childT": 0
+    },
+    {
+      "id": "R.leg.2.upper",
+      "parent": "spine-3",
+      "parentT": 0.5,
+      "childT": 0,
+      "offset": [
+        0.2,
+        0,
+        0.24
+      ]
+    },
+    {
+      "id": "R.leg.2.lower",
+      "parent": "R.leg.2.upper",
+      "parentT": 1,
+      "childT": 0
+    },
+    {
+      "id": "R.leg.2.tip",
+      "parent": "R.leg.2.lower",
+      "parentT": 1,
+      "childT": 0
+    }
+  ],
+  "joints": [
+    {
+      "id": "spine-5",
+      "bind": [
+        0,
+        0,
+        0
+      ],
+      "min": [
+        -0.4,
+        -3.141592,
+        -0.4
+      ],
+      "max": [
+        0.4,
+        3.141592,
+        0.4
+      ]
+    },
+    {
+      "id": "spine-4",
+      "bind": [
+        0,
+        0,
+        0
+      ],
+      "min": [
+        -0.25,
+        -0.2,
+        -0.25
+      ],
+      "max": [
+        0.25,
+        0.2,
+        0.25
+      ]
+    },
+    {
+      "id": "spine-3",
+      "bind": [
+        0,
+        0,
+        0
+      ],
+      "min": [
+        -0.25,
+        -0.2,
+        -0.25
+      ],
+      "max": [
+        0.25,
+        0.2,
+        0.25
+      ]
+    },
+    {
+      "id": "spine-2",
+      "bind": [
+        0,
+        0,
+        0
+      ],
+      "min": [
+        -0.25,
+        -0.2,
+        -0.25
+      ],
+      "max": [
+        0.25,
+        0.2,
+        0.25
+      ]
+    },
+    {
+      "id": "spine-1",
+      "bind": [
+        0,
+        0,
+        0
+      ],
+      "min": [
+        -0.25,
+        -0.2,
+        -0.25
+      ],
+      "max": [
+        0.25,
+        0.2,
+        0.25
+      ]
+    },
+    {
+      "id": "spine-0",
+      "bind": [
+        0,
+        0,
+        0
+      ],
+      "min": [
+        -0.25,
+        -0.2,
+        -0.25
+      ],
+      "max": [
+        0.25,
+        0.2,
+        0.25
+      ]
+    },
+    {
+      "id": "neck",
+      "bind": [
+        0,
+        0,
+        0
+      ],
+      "min": [
+        -0.4,
+        -0.5,
+        -0.4
+      ],
+      "max": [
+        0.4,
+        0.5,
+        0.4
+      ]
+    },
+    {
+      "id": "head",
+      "bind": [
+        0,
+        0,
+        0
+      ],
+      "min": [
+        -0.45,
+        -0.65,
+        -0.45
+      ],
+      "max": [
+        0.45,
+        0.65,
+        0.45
+      ]
+    },
+    {
+      "id": "L.arm.1.upper",
+      "bind": [
+        0,
+        0,
+        2.941593
+      ],
+      "min": [
+        -0.9,
+        -0.6,
+        -0.6
+      ],
+      "max": [
+        0.9,
+        0.6,
+        0.6
+      ]
+    },
+    {
+      "id": "L.arm.1.lower",
+      "bind": [
+        0,
+        0,
+        0
+      ],
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2.35,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "L.arm.1.tip",
+      "bind": [
+        0,
+        0,
+        0
+      ],
+      "min": [
+        -0.35,
+        -0.3,
+        -0.25
+      ],
+      "max": [
+        0.35,
+        0.3,
+        0.25
+      ]
+    },
+    {
+      "id": "R.arm.1.upper",
+      "bind": [
+        0,
+        0,
+        -2.941593
+      ],
+      "min": [
+        -0.9,
+        -0.6,
+        -0.6
+      ],
+      "max": [
+        0.9,
+        0.6,
+        0.6
+      ]
+    },
+    {
+      "id": "R.arm.1.lower",
+      "bind": [
+        0,
+        0,
+        0
+      ],
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2.35,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "R.arm.1.tip",
+      "bind": [
+        0,
+        0,
+        0
+      ],
+      "min": [
+        -0.35,
+        -0.3,
+        -0.25
+      ],
+      "max": [
+        0.35,
+        0.3,
+        0.25
+      ]
+    },
+    {
+      "id": "L.leg.1.upper",
+      "bind": [
+        0,
+        0,
+        3.141593
+      ],
+      "min": [
+        -0.9,
+        -0.6,
+        -0.6
+      ],
+      "max": [
+        0.9,
+        0.6,
+        0.6
+      ]
+    },
+    {
+      "id": "L.leg.1.lower",
+      "bind": [
+        0,
+        0,
+        0
+      ],
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2.35,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "L.leg.1.tip",
+      "bind": [
+        0,
+        0,
+        0
+      ],
+      "min": [
+        -0.35,
+        -0.3,
+        -0.25
+      ],
+      "max": [
+        0.35,
+        0.3,
+        0.25
+      ]
+    },
+    {
+      "id": "R.leg.1.upper",
+      "bind": [
+        0,
+        0,
+        -3.141593
+      ],
+      "min": [
+        -0.9,
+        -0.6,
+        -0.6
+      ],
+      "max": [
+        0.9,
+        0.6,
+        0.6
+      ]
+    },
+    {
+      "id": "R.leg.1.lower",
+      "bind": [
+        0,
+        0,
+        0
+      ],
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2.35,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "R.leg.1.tip",
+      "bind": [
+        0,
+        0,
+        0
+      ],
+      "min": [
+        -0.35,
+        -0.3,
+        -0.25
+      ],
+      "max": [
+        0.35,
+        0.3,
+        0.25
+      ]
+    },
+    {
+      "id": "L.leg.2.upper",
+      "bind": [
+        0,
+        0,
+        3.141593
+      ],
+      "min": [
+        -0.9,
+        -0.6,
+        -0.6
+      ],
+      "max": [
+        0.9,
+        0.6,
+        0.6
+      ]
+    },
+    {
+      "id": "L.leg.2.lower",
+      "bind": [
+        0,
+        0,
+        0
+      ],
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2.35,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "L.leg.2.tip",
+      "bind": [
+        0,
+        0,
+        0
+      ],
+      "min": [
+        -0.35,
+        -0.3,
+        -0.25
+      ],
+      "max": [
+        0.35,
+        0.3,
+        0.25
+      ]
+    },
+    {
+      "id": "R.leg.2.upper",
+      "bind": [
+        0,
+        0,
+        -3.141593
+      ],
+      "min": [
+        -0.9,
+        -0.6,
+        -0.6
+      ],
+      "max": [
+        0.9,
+        0.6,
+        0.6
+      ]
+    },
+    {
+      "id": "R.leg.2.lower",
+      "bind": [
+        0,
+        0,
+        0
+      ],
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2.35,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "R.leg.2.tip",
+      "bind": [
+        0,
+        0,
+        0
+      ],
+      "min": [
+        -0.35,
+        -0.3,
+        -0.25
+      ],
+      "max": [
+        0.35,
+        0.3,
+        0.25
+      ]
+    }
+  ],
+  "limbs": [
+    {
+      "id": "L.arm.1",
+      "role": "arm",
+      "anchor": "spine-0",
+      "chain": [
+        "L.arm.1.upper",
+        "L.arm.1.lower",
+        "L.arm.1.tip"
+      ],
+      "workingMin": 2,
+      "supportMin": 2,
+      "attackMin": 1
+    },
+    {
+      "id": "R.arm.1",
+      "role": "arm",
+      "anchor": "spine-0",
+      "chain": [
+        "R.arm.1.upper",
+        "R.arm.1.lower",
+        "R.arm.1.tip"
+      ],
+      "workingMin": 2,
+      "supportMin": 2,
+      "attackMin": 1
+    },
+    {
+      "id": "L.leg.1",
+      "role": "leg",
+      "anchor": "spine-5",
+      "chain": [
+        "L.leg.1.upper",
+        "L.leg.1.lower",
+        "L.leg.1.tip"
+      ],
+      "workingMin": 2,
+      "supportMin": 3,
+      "attackMin": 1
+    },
+    {
+      "id": "R.leg.1",
+      "role": "leg",
+      "anchor": "spine-5",
+      "chain": [
+        "R.leg.1.upper",
+        "R.leg.1.lower",
+        "R.leg.1.tip"
+      ],
+      "workingMin": 2,
+      "supportMin": 3,
+      "attackMin": 1
+    },
+    {
+      "id": "L.leg.2",
+      "role": "leg",
+      "anchor": "spine-3",
+      "chain": [
+        "L.leg.2.upper",
+        "L.leg.2.lower",
+        "L.leg.2.tip"
+      ],
+      "workingMin": 2,
+      "supportMin": 3,
+      "attackMin": 1
+    },
+    {
+      "id": "R.leg.2",
+      "role": "leg",
+      "anchor": "spine-3",
+      "chain": [
+        "R.leg.2.upper",
+        "R.leg.2.lower",
+        "R.leg.2.tip"
+      ],
+      "workingMin": 2,
+      "supportMin": 3,
+      "attackMin": 1
+    }
+  ],
+  "damage": {
+    "defaultHP": 5,
+    "hp": {
+      "head": 12,
+      "spine-5": 8
+    },
+    "traumaWeights": {
+      "head": 1.5
+    },
+    "vitalSegments": [
+      "head"
+    ],
+    "failureSegments": [
+      "spine-0"
+    ],
+    "traumaThreshold": 70,
+    "lostCapacityFraction": 0.4,
+    "invulnerabilitySeconds": 0.28,
+    "criticalDamage": 3
+  },
+  "leaks": {
+    "spine-4": {
+      "parent": "spine-5",
+      "t": 1
+    },
+    "spine-3": {
+      "parent": "spine-4",
+      "t": 1
+    },
+    "spine-2": {
+      "parent": "spine-3",
+      "t": 1
+    },
+    "spine-1": {
+      "parent": "spine-2",
+      "t": 1
+    },
+    "spine-0": {
+      "parent": "spine-1",
+      "t": 1
+    },
+    "neck": {
+      "parent": "spine-0",
+      "t": 1
+    },
+    "head": {
+      "parent": "neck",
+      "t": 1
+    },
+    "L.arm.1.upper": {
+      "parent": "spine-0",
+      "t": 0.5
+    },
+    "L.arm.1.lower": {
+      "parent": "L.arm.1.upper",
+      "t": 1
+    },
+    "L.arm.1.tip": {
+      "parent": "L.arm.1.lower",
+      "t": 1
+    },
+    "R.arm.1.upper": {
+      "parent": "spine-0",
+      "t": 0.5
+    },
+    "R.arm.1.lower": {
+      "parent": "R.arm.1.upper",
+      "t": 1
+    },
+    "R.arm.1.tip": {
+      "parent": "R.arm.1.lower",
+      "t": 1
+    },
+    "L.leg.1.upper": {
+      "parent": "spine-5",
+      "t": 0.5
+    },
+    "L.leg.1.lower": {
+      "parent": "L.leg.1.upper",
+      "t": 1
+    },
+    "L.leg.1.tip": {
+      "parent": "L.leg.1.lower",
+      "t": 1
+    },
+    "R.leg.1.upper": {
+      "parent": "spine-5",
+      "t": 0.5
+    },
+    "R.leg.1.lower": {
+      "parent": "R.leg.1.upper",
+      "t": 1
+    },
+    "R.leg.1.tip": {
+      "parent": "R.leg.1.lower",
+      "t": 1
+    },
+    "L.leg.2.upper": {
+      "parent": "spine-3",
+      "t": 0.5
+    },
+    "L.leg.2.lower": {
+      "parent": "L.leg.2.upper",
+      "t": 1
+    },
+    "L.leg.2.tip": {
+      "parent": "L.leg.2.lower",
+      "t": 1
+    },
+    "R.leg.2.upper": {
+      "parent": "spine-3",
+      "t": 0.5
+    },
+    "R.leg.2.lower": {
+      "parent": "R.leg.2.upper",
+      "t": 1
+    },
+    "R.leg.2.tip": {
+      "parent": "R.leg.2.lower",
+      "t": 1
+    }
+  },
+  "eyes": "head"
+}

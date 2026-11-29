@@ -1,0 +1,69 @@
+import * as T from 'three';
+import {compileUnitAnatomy,groundedUnitPose} from '../core/dist/session/unit-anatomy.js';
+const $=id=>document.getElementById(id);
+const root=new URL('./units/',import.meta.url);
+const state=$('rig-state'),select=$('unit'),joint=$('joint'),viewport=$('viewport'),angles=new Map(),cache=new Map();
+const labels={'boss-brute':'Громила','boss-long':'Длинный','boss-legs':'Многоногий','boss-arms':'Многорукий','boss-long_legs':'Длинный многоногий','boss-long_arms':'Длинный многорукий'};
+const json=async path=>{const response=await fetch(new URL(path,root));if(!response.ok)throw Error('HTTP '+response.status);return response.json();};
+let unit=null,renderer,scene,camera,group,height=2.5;
+function report(error){state.dataset.state='error';state.textContent=String(error.message??error);}
+function cameraView(){
+ if(!renderer||!unit)return;
+ const w=Math.max(1,viewport.clientWidth),h=Math.max(1,viewport.clientHeight),aspect=w/h;
+ renderer.setSize(w,h,false);
+ const span=Math.max(height*1.25,2.2/Math.min(1,aspect)),angle=Number($('view').value)*Math.PI/180;
+ camera.left=-span*aspect/2;camera.right=span*aspect/2;camera.top=span/2;camera.bottom=-span/2;
+ camera.position.set(Math.sin(angle)*7,height*.63,Math.cos(angle)*7);camera.lookAt(0,height*.50,0);camera.updateProjectionMatrix();
+ $('view-value').textContent=$('view').value+'°';
+ renderer.render(scene,camera);
+}
+function redraw(){
+ if(!unit)return;
+ const pose=groundedUnitPose(unit,angles);
+ for(const child of [...group.children]){group.remove(child);child.geometry.dispose();child.material.dispose();}
+ height=Math.max(...pose.segments.map(p=>Math.max(p.a[1],p.b[1])+p.radius));
+ const extra=new Set(unit.limbs.limbs.filter(l=>l.id.endsWith('.2')).flatMap(l=>l.chain));
+ for(const p of pose.segments){
+  const a=new T.Vector3(...p.a),b=new T.Vector3(...p.b),axis=b.clone().sub(a),length=axis.length();
+  const geometry=length>1e-8?new T.CapsuleGeometry(p.radius,length,6,12):new T.SphereGeometry(p.radius,16,12);
+  const material=new T.MeshStandardMaterial({color:p.id===joint.value?0xd25348:extra.has(p.id)?0x63a48c:0xc2b18a,roughness:.86});
+  const mesh=new T.Mesh(geometry,material);mesh.position.copy(a).add(b).multiplyScalar(.5);
+  if(length>1e-8)mesh.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis.normalize());
+  group.add(mesh);
+ }
+ state.dataset.state='ready';state.dataset.unit=unit.document.id;state.dataset.segments=String(pose.segments.length);
+ const arms=unit.limbs.limbs.filter(l=>l.role==='arm').length,legs=unit.limbs.limbs.filter(l=>l.role==='leg').length;
+ $('rig-summary').textContent=pose.segments.length+' сегм. · '+arms+' рук · '+legs+' ног · '+height.toFixed(2)+' м';
+ cameraView();
+}
+function controls(){
+ const def=unit.joints.get(joint.value),value=angles.get(joint.value)??[0,0,0],box=$('angles');
+ box.replaceChildren();
+ for(const [i,name] of ['X','Y','Z'].entries()){
+  const label=document.createElement('label'),out=document.createElement('output'),input=document.createElement('input');
+  label.textContent=name+' ';input.type='range';input.min=String(def.min[i]*180/Math.PI);input.max=String(def.max[i]*180/Math.PI);input.step='any';
+  input.value=String(value[i]*180/Math.PI);input.disabled=def.min[i]===def.max[i];input.setAttribute('aria-label','Угол '+name);
+  out.textContent=Number(input.value).toFixed(1)+'°';label.append(out,input);box.append(label);
+  input.oninput=()=>{const next=[...(angles.get(joint.value)??[0,0,0])];next[i]=Number(input.value)*Math.PI/180;angles.set(joint.value,next);out.textContent=Number(input.value).toFixed(1)+'°';redraw();};
+ }
+}
+async function load(id,entry){
+ select.disabled=true;state.dataset.state='loading';
+ try{
+  if(!cache.has(id)){const value=compileUnitAnatomy(await json(entry.anatomy));if(value.document.id!==id||value.document.model!==entry.model)throw Error('Несоответствие каталога');cache.set(id,value);}
+  unit=cache.get(id);angles.clear();joint.replaceChildren(...unit.anatomy.segments.map(p=>new Option(p.id,p.id)));joint.value=unit.anatomy.rootId;controls();redraw();$('reset-pose').disabled=false;
+ }catch(error){report(error);}finally{select.disabled=false;}
+}
+try{
+ renderer=new T.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(2,devicePixelRatio));viewport.append(renderer.domElement);
+ scene=new T.Scene();scene.background=new T.Color(0x171c1b);camera=new T.OrthographicCamera(-2,2,2,-2,.01,50);
+ scene.add(new T.HemisphereLight(0xfff0d7,0x414c48,2.3));const light=new T.DirectionalLight(0xffffff,2);light.position.set(3,5,4);scene.add(light);
+ scene.add(new T.GridHelper(8,16,0x798273,0x39463d));group=new T.Group();scene.add(group);
+ const catalog=await json('catalog.json');
+ select.replaceChildren(...Object.keys(catalog.units).map(id=>new Option(labels[id]??id,id)));
+ select.onchange=()=>{void load(select.value,catalog.units[select.value]);};
+ joint.onchange=()=>{controls();redraw();};$('view').oninput=cameraView;
+ $('reset-pose').onclick=()=>{angles.clear();controls();redraw();};
+ addEventListener('resize',cameraView);
+ await load(select.value,catalog.units[select.value]);
+}catch(error){report(error);}
