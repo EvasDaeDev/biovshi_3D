@@ -18,6 +18,8 @@ await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
 const base='http://127.0.0.1:'+server.address().port;
 const modelCatalog=JSON.parse(await readFile(resolve(site,'3d/lab-next/models/patients/catalog.json'),'utf8'));
 const expectedGeometry=modelCatalog.active?'glb':'ellipsoid';
+assert.equal(Object.keys(modelCatalog.units).length,11);
+for(const file of Object.values(modelCatalog.units))assert.ok((await readFile(resolve(site,'3d/lab-next/models/patients',file))).length>0,file);
 const arenaCatalog=JSON.parse(await readFile(resolve(site,'3d/lab-next/models/arenas/catalog.json'),'utf8'));
 const expectedRingGeometry=arenaCatalog.ring?'glb':'native';
 const expectedOptions=['location-ring','location-square',...(arenaCatalog.cross?['location-cross']:[]),...(arenaCatalog.biolab?['location-biolab']:[])];
@@ -56,6 +58,7 @@ try{
  assert.match(await page.locator('#round-clock').textContent(),/^\d+:\d{2}$/);
  await page.waitForFunction(()=>/^\d+ FPS · CPU \d+%.*GPU/.test(document.querySelector('#frame-meter').textContent));
  assert.equal(await page.locator('#patient-hud .patient-card').count(),3);
+ assert.equal(await page.locator('#stats').getAttribute('data-nameplates'),'3');
  const openingSeed=await page.locator('#stats').getAttribute('data-seed');
  await page.locator('#reset').click();
  await page.waitForFunction(seed=>{
@@ -64,6 +67,24 @@ try{
  },openingSeed);
  assert.equal(await page.locator('#patient-hud .patient-card [data-segment]').count(),51);
  const assetRelease=await page.locator('#stats').getAttribute('data-build');
+ const labelCheck=await page.evaluate(async release=>{
+  const root='/releases/'+release+'/3d/lab-next/';
+  const T=await import(root+'vendor/three.module.js');
+  const {UnitNameplates}=await import(root+'unit-nameplates.js');
+  const {unitIdentity}=await import('/releases/'+release+'/3d/core/dist/session/unit-visual.js');
+  const scene=new T.Scene(),labels=new UnitNameplates(T,scene);
+  labels.reset(new Map([[0,unitIdentity({id:0})],[1,unitIdentity({id:1,unitType:'boss-brute',displayName:'Босс · Потрошитель'})]]));
+  const head={id:'head',a:[0,1,0],b:[0,1,0],radius:.15};
+  const mesh=new T.Object3D();mesh.position.y=1;
+  const meshes=new Map([['0:head',mesh],['1:head',mesh]]);
+  const s={fighterIds:new Uint32Array([0,1]),lifeStates:['active','active'],rigSegments:[[head],[head]]};
+  labels.update(s,meshes);
+  const boss=labels.labels.get(1),active=labels.visibleCount;
+  const sprite=boss.sprite.isSprite,red=boss.identity.color,y=boss.sprite.position.y;
+  s.lifeStates[1]='incapacitated';labels.update(s,meshes);const after=labels.visibleCount;
+  labels.clear();return {active,sprite,red,y,after,remaining:scene.children.length};
+ },assetRelease);
+ assert.deepEqual(labelCheck,{active:2,sprite:true,red:'#ff3636',y:1.35,after:1,remaining:0});
  const portraits=await page.evaluate(async release=>{
   const root='/releases/'+release+'/3d/lab-next/';
   const response=await fetch(root+'portraits/catalog.json');

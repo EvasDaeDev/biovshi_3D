@@ -140,9 +140,9 @@ export function applyTowerProfiles(config:WorldConfig,progress:TowerProgress,off
  if(config.location?.id!==offer.arenaId||config.fighters.length!==offer.profiles.length+1||
   config.fighters.some((f,i)=>f.id!==i))throw Error('Tower config does not match offer');
  return {...config,fighters:config.fighters.map((f,i)=>{
-  if(i===0)return {...f,profile:nativeProfile(progress.stats)};
+  if(i===0)return {...f,unitType:'basic' as const,profile:nativeProfile(progress.stats)};
   const id=offer.profiles[i-1];
   if(!id||id==='boss'||!Object.hasOwn(TOWER_PROFILES,id))throw Error('Invalid Tower profile');
-  return {...f,profile:nativeProfile(TOWER_PROFILES[id])};
+  return {...f,unitType:id,profile:nativeProfile(TOWER_PROFILES[id])};
  })};
 }

@@ -227,7 +227,7 @@ export class DebrisWorld {
  }
  /** Never flatten a falling ragdoll into saved scenery. Fully settled visual
   * geometry and hidden cone colliders are serialized independently. */
- exportSettledFloor(arenaId,oilMarks=[],portraits=new Map()){
+ exportSettledFloor(arenaId,oilMarks=[],portraits=new Map(),identities=new Map()){
   const bodies=this.bodySnapshot();
   if(this.flights.size||this.items.length||this.branches.some(b=>!b.settled)||bodies.some(b=>!b.settled))
    throw new Error('Cannot archive an arena while physics bodies are falling');
@@ -238,9 +238,10 @@ export class DebrisWorld {
     position:{x:frame.center[0],y:frame.center[1],z:frame.center[2]},rotation};
   }));
   const visuals=[...this.snapshot(),...remains].map(part=>{
-   if(part.segmentId!=='head'||String(part.id).startsWith('floor:'))return part;
-   const portrait=portraits.get(part.fighterId);
-   return portrait?{...part,portrait}:part;
+   if(String(part.id).startsWith('floor:'))return part;
+   const portrait=part.segmentId==='head'?portraits.get(part.fighterId):undefined;
+   const unitType=identities.get(part.fighterId)?.unitType;
+   return {...part,...(portrait?{portrait}:{}),...(unitType?{unitType}:{})};
   });
   return createFloorHistory(arenaId,this.moundSnapshot(),visuals,
    [...this.archivedOilSnapshot(),...oilMarks,...this.bodyPoolSnapshot()]);

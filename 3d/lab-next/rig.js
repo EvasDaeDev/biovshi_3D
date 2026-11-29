@@ -10,8 +10,10 @@ import {FrameMeter,RoundClock} from './round-telemetry.js';
 import {CameraEffects,readCameraEffects,saveCameraEffects} from './camera-effects.js';
 import {segmentShadow} from './gopro-shadow.js';
 import {createSegmentVisual} from './segment-visual.js';
-import {loadPatientModel,disposePatientVisual,paintModel} from './patient-model.js';
+import {loadUnitModels,disposePatientVisual,paintModel} from './patient-model.js';
 import {assignPatientPortraits,loadPatientPortraits} from './patient-portraits.js';
+import {unitIdentity,isUnitType,isBossUnit,bossName} from '../core/dist/session/unit-visual.js';
+import {UnitNameplates} from './unit-nameplates.js';
 import {roundPatientPoses} from './pose-draft.js';
 import {VISION} from '../core/dist/combat/perception.js';
 import {PATIENT_SCALE} from '../core/dist/rig/patient-scale.js';
@@ -40,8 +42,8 @@ import {LabCamera} from './lab-camera.js';
 window.labStartup.show('Инициализация Rapier / WASM…');
 await RAPIER.init();
 window.labStartup.show('Импорт авторских 3D арен…');
-const [authoredLocations,portraits,patientModel,ringModel,crossModel,biolabModel,oilAtlases]=await Promise.all([loadArenaCatalog(),loadPatientPortraits(),loadPatientModel(),loadRingModel(),loadCrossModel(),loadBiolabModel(),loadOilAtlases(THREE)]);
-let roundPortraits=new Map();
+const [authoredLocations,portraits,unitModels,ringModel,crossModel,biolabModel,oilAtlases]=await Promise.all([loadArenaCatalog(),loadPatientPortraits(),loadUnitModels(),loadRingModel(),loadCrossModel(),loadBiolabModel(),loadOilAtlases(THREE)]);
+let roundPortraits=new Map(),roundIdentities=new Map();
 window.labStartup.show('Создание физического мира…');
 const debris=new DebrisWorld(RAPIER),debrisMeshes=new Map();
 const core=new LabSimulationCore(),clock=new FixedClock(),keys=new Set();
@@ -133,18 +135,19 @@ visionGeometry.rotateX(Math.PI/2);
 const visionMaterial=new THREE.MeshBasicMaterial({color:0xffca62,transparent:true,opacity:.12,side:THREE.DoubleSide,depthWrite:false});
 const meshes=new Map(),sphere=new THREE.SphereGeometry(1,12,8),materials=[new THREE.MeshStandardMaterial({color:0xa6efba}),new THREE.MeshStandardMaterial({color:0xa58c83})];
 const patientHud=new PatientHud(document.getElementById('patient-hud'));
+const nameplates=new UnitNameplates(THREE,scene);
 const hitParticles=new HitParticles(THREE,scene),segmentTints=new SegmentTints(),red=new THREE.Color(1,0,0);
 const cooling=new RemainsCooling(),colorSpace=THREE.SRGBColorSpace;
 const baseHsl=materials.map(m=>m.color.getHSL({},colorSpace));
 const cooledColors=baseHsl.map(({h,s,l})=>new THREE.Color().setHSL(h,s*COOLED_SATURATION,l,colorSpace));
-function makePatientVisual(id,radius,length,fighterId,portrait){
- const palette=materials[fighterId===0?0:1];
- return patientModel?patientModel.create(id,radius,length,palette,portrait):createSegmentVisual(id,radius,length,palette.clone(),portrait);
+function makePatientVisual(id,radius,length,fighterId,portrait,type=roundIdentities.get(fighterId)?.unitType){
+ const palette=materials[fighterId===0?0:1],model=unitModels.get(type);
+ return model?model.create(id,radius,length,palette,portrait):createSegmentVisual(id,radius,length,palette.clone(),portrait);
 }
 const noTint={strength:0,critical:false};
-function debrisVisual(d,face){
+function debrisVisual(d,face,type=roundIdentities.get(d.fighterId)?.unitType){
  const portrait=d.segmentId==='head'?portraits.get(face):undefined;
- return segmentShadow(makePatientVisual(d.segmentId,d.radius,d.length,d.fighterId,portrait));
+ return segmentShadow(makePatientVisual(d.segmentId,d.radius,d.length,d.fighterId,portrait,type));
 }
 function setDebrisTransform(mesh,d){
  mesh.position.set(d.position.x,d.position.y,d.position.z);
@@ -153,7 +156,7 @@ function setDebrisTransform(mesh,d){
 function archiveVisuals(){
  staticRemains.reset();staticBodies.clear();staticDebris.clear();
  for(const d of debris.archiveFloor?.visuals??[]){
-  const mesh=debrisVisual(d,d.portrait);
+  const mesh=debrisVisual(d,d.portrait,d.unitType??null);
   setDebrisTransform(mesh,d);
   paintSegment(mesh,d.fighterId,noTint,0,COOLED_SATURATION);
   staticRemains.add(mesh);
@@ -259,7 +262,7 @@ function resetControl(s){
  for(const id of s.fighterIds){const o=document.createElement('option');o.value=String(id);o.textContent='Пациент № '+id;controlPatient.append(o);}
  const autonomous=scenario.value.startsWith('arena')||scenario.value.startsWith('duel')||!!selectedLocation();
  controlPatient.value=!changed&&Array.from(s.fighterIds).includes(Number(old))&&old!==''?old:!changed&&old===''?'':autonomous?'':String(s.fighterIds[0]);
- controlPatient.disabled=scenario.value==='motion-review';
+ controlPatient.disabled=isReview();
  const replayPlayer=first&&launch?.player!=null?String(launch.player):null;
  if(replayPlayer!==null&&[...controlPatient.options].some(option=>option.value===replayPlayer))
   controlPatient.value=replayPlayer;
@@ -302,18 +305,28 @@ const requestedScenario=query.get('scenario');
 if(launch){
  scenario.value='location-'+launch.arenaId;
 }else if(requestedScenario&&[...scenario.options].some(o=>o.value===requestedScenario))scenario.value=requestedScenario;
-function selectedLocation(){return scenario.value==='motion-review'?authoredLocations.ring:scenario.value.startsWith('location-')?authoredLocations[scenario.value.slice(9)]??null:null;}
+const isReview=()=>['motion-review','unit-preview'].includes(scenario.value);
+function selectedLocation(){return isReview()?authoredLocations.ring:scenario.value.startsWith('location-')?authoredLocations[scenario.value.slice(9)]??null:null;}
 function floorArenaId(){
  const location=selectedLocation();
  const ring=location??(scenario.value.startsWith('duel')?authoredLocations.ring:null);
  const revision=ring?.terrain?.revision??ring?.floorRevision;
- const scope=scenario.value==='motion-review'?'motion-review':location?.id??scenario.value;
+ const scope=isReview()?scenario.value:location?.id??scenario.value;
  return revision?scope+'@'+revision+'-165':scope+'@165';
 }
 function scenarioConfig(){
  const mode=scenario.value,base=createLabConfig(7);
  const cfg=mode.startsWith('duel')?{...base,location:authoredLocations.ring}:base;
  if(mode==='terrain-hill')return {...cfg,labDynamicBalance:true,gradedSurface:lowHill(),fighters:[{...cfg.fighters[0],origin:[0,0,1.7],yawRad:0}]};
+ if(mode==='unit-preview'){
+  const review=createAuthoredCombatConfig(7,authoredLocations.ring,2);
+  const requested=query.get('unit'),boss=query.get('boss');
+  const type=isUnitType(requested)&&!isBossUnit(requested)?requested:'fast';
+  const bossType=isBossUnit(boss)?boss:'boss-brute';
+  const bossFloors={'boss-brute':5,'boss-long':10,'boss-legs':15,'boss-arms':20,'boss-long_legs':25,'boss-long_arms':30};
+  return {...review,combatEnabled:false,expandedStrikes:false,escapeCombat:false,perceptionCombat:false,labContactFracture:false,labDynamicBalance:false,
+   fighters:review.fighters.map((f,i)=>({...f,origin:[i===0?-1.2:1.2,0,1.05],yawRad:0,unitType:i===0?type:bossType,...(i===1?{displayName:'Босс · '+bossName(bossFloors[bossType])}:{})}))};
+ }
  if(mode==='motion-review'){
   const review=createAuthoredCombatConfig(7,authoredLocations.ring,2);
   return {...review,combatEnabled:false,expandedStrikes:false,escapeCombat:false,perceptionCombat:false,labContactFracture:false,labDynamicBalance:false,
@@ -332,10 +345,13 @@ function arenaShape(points){
 }
 function reset(savedFloor=null,surface=null){try{if(frameRequest)cancelAnimationFrame(frameRequest);frameRequest=0;window.labStartup.show('Сброс сценария…');
  const selected=selectedLocation();
- if(selected)populatePatientCounts(patientCount,selected.capacity,scenario.value==='motion-review'?2:preferredPatients);
+ if(selected)populatePatientCounts(patientCount,selected.capacity,isReview()?2:preferredPatients);
  const config=scenarioConfig();
  roundPortraits=assignPatientPortraits(config.fighters,portraits);
- for(const [key,mesh] of meshes)if(key.endsWith(':head')){
+ const previousIdentities=roundIdentities;
+ roundIdentities=new Map(config.fighters.map(f=>[f.id,unitIdentity(f)]));
+ nameplates.reset(roundIdentities);
+ for(const [key,mesh] of meshes)if(key.endsWith(':head')||previousIdentities.get(Number(key.split(':')[0]))?.unitType!==roundIdentities.get(Number(key.split(':')[0]))?.unitType){
   scene.remove(mesh);disposePatientVisual(mesh);meshes.delete(key);
  }
  const defaults=config.location?.patientPoses??authoredLocations.ring.patientPoses;
@@ -348,7 +364,7 @@ function reset(savedFloor=null,surface=null){try{if(frameRequest)cancelAnimation
   scene.add(surface);wallMeshes.push(surface);
  }
  const location=config.location??null;
- patientCount.disabled=!selected||scenario.value==='motion-review';
+ patientCount.disabled=!selected||isReview();
  document.getElementById('scene-hint').textContent=location
   ?location.name+' · рост пациента 1,65 м'
   :'W/S — движение, A/D — стрейф.';
@@ -478,6 +494,7 @@ view.addEventListener('pointermove',e=>{
 });
 view.addEventListener('lostpointercapture',()=>{cameraPointer=null;});
 function input(){
+ if(scenario.value==='unit-preview')return {commands:[]};
  if(scenario.value==='motion-review')return reviewInput(currentFrame.state.tick).input;
  const {fighterIds,lifeStates}=currentFrame.state;
  const head=has('AltLeft','AltRight');
@@ -535,10 +552,10 @@ pauseButton.onclick=()=>{
   if(warning)floorStatus.textContent=warning;
  };
  scenario.onchange=()=>{scenario.blur();void restoreScenario();};
- patientCount.onchange=()=>{preferredPatients=Number(patientCount.value);if(selectedLocation()&&scenario.value!=='motion-review')void restoreScenario();};
+ patientCount.onchange=()=>{preferredPatients=Number(patientCount.value);if(selectedLocation()&&!isReview())void restoreScenario();};
  // Both the lab and the product use the same P4 floor capture and 2048 PNG.
  async function captureRoundFloor(arena,state){
-  const saved=debris.exportSettledFloor(arena,[],roundPortraits);
+  const saved=debris.exportSettledFloor(arena,[],roundPortraits,roundIdentities);
   const stains=[...(debris.archiveFloor?.oilMarks??[]),...state.oilMarks,...debris.bodyPoolSnapshot()];
   let surface=bakedSurface,texture=bakedBlob;
   if(stains.length){
@@ -666,6 +683,8 @@ function frame(now){frameRequest=0;const cpuStart=performance.now();try{const dt
  const playerActive=manualActive();
  const listenerId=playerActive?Number(controlPatient.value):null;
  cameraControl.update(s,prior,alpha,meshes,dt,listenerId);
+ nameplates.update(s,meshes);
+ stats.dataset.nameplates=String(nameplates.visibleCount);
  const listener=listenerId===null?null:s.headFrames[s.fighterIds.indexOf(listenerId)];
  updateReticle(playerActive,listener);
  if(listener&&cameraControl.mode!=='gopro')battlefieldAudio.update(listener.center,listener.forward,listener.up,listenerId,
@@ -718,7 +737,8 @@ function frame(now){frameRequest=0;const cpuStart=performance.now();try{const dt
   stats.dataset.bodyCones=String(terrain.mounds.filter(m=>m.source==='body').length);
  }
  stats.dataset.staticRemains=String(staticRemains.count);
- stats.dataset.hitParticles=String(hitParticles.draw(s.tick));stats.dataset.hitTint=tinted.join(',');stats.dataset.segmentGeometry=patientModel?'glb':'ellipsoid';
+ stats.dataset.hitParticles=String(hitParticles.draw(s.tick));stats.dataset.hitTint=tinted.join(',');stats.dataset.segmentGeometry=unitModels.fallback?'glb':'ellipsoid';
+ stats.dataset.unitModels=String(unitModels.count);
  if(oilState!==s){
   oilState=s;
   const pools=debris.bodyPoolSnapshot();stats.dataset.bodyPools=String(pools.length);

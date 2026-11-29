@@ -1,4 +1,5 @@
 import type {HeadFrame} from './rig/head-frame.js';
+import type {UnitType} from './session/unit-visual.js';
 import type {PoseDocument} from './rig/pose-editor.js';
 import type { ArenaWall } from './arena/navigation.js';
 import type { NativeLocation } from './arena/location-adapter.js';
@@ -50,6 +51,9 @@ export interface FighterDefinition {
   readonly segmentIds: readonly SegmentId[];
   /** Optional native effective points and behavioral temperament. */
   readonly profile?: PatientProfile;
+  /** Optional presentation-only model and name; old configs retain dummy02. */
+  readonly unitType?: UnitType;
+  readonly displayName?: string;
 }
 
 export interface WorldConfig {

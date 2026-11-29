@@ -2,6 +2,7 @@ import {Group,Mesh,Matrix4,Vector3} from 'three';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {LAB_SEGMENTS} from '../core/dist/rig/anatomy.js';
 import {boneFrame} from '../core/dist/rig/bone-frame.js';
+import {UNIT_MODELS,isUnitType} from '../core/dist/session/unit-visual.js';
 
 const directory=new URL('./models/patients/',import.meta.url);
 const ids=new Set(LAB_SEGMENTS.map(p=>p.id));
@@ -132,19 +133,43 @@ export function preparePatientModel(root){
   }
  };
 }
+async function readCatalog(){
+ const response=await fetch(new URL('catalog.json',directory));
+ if(!response.ok)throw Error('Patient model catalog unavailable');
+ return response.json();
+}
+async function loadFile(file){
+ const gltf=await new GLTFLoader().loadAsync(new URL(file,directory).href);
+ return preparePatientModel(gltf.scene);
+}
+// Keep the editor's existing reference model and fallback intact.
 export async function loadPatientModel(){
  try{
-  const catalog=await fetch(new URL('catalog.json',directory));
-  if(!catalog.ok)return null;
-  const {active}=await catalog.json();
+  const {active}=await readCatalog();
   if(!active)return null;
-  if(active!=='dummy02.glb')throw new Error('Unknown active model');
-  const gltf=await new GLTFLoader().loadAsync(new URL(active,directory).href);
-  return preparePatientModel(gltf.scene);
- }catch(error){
-  console.warn('Patient model unavailable; using primitive visuals.',error);
-  return null;
- }
+  if(active!=='dummy02.glb')throw Error('Unknown active model');
+  return await loadFile(active);
+ }catch(error){console.warn('Patient model unavailable; using primitive visuals.',error);return null;}
+}
+/** Identical placeholder bytes share one prepared geometry/material template.
+ * Future distinct GLBs are loaded once per release page, not per fighter. */
+export async function loadUnitModels(){
+ const models=new Map();
+ let fallback=null;
+ try{
+  const catalog=await readCatalog(),cache=new Map();
+  function load(file){
+   const key=catalog.hashes?.[file]??file;
+   if(!cache.has(key))cache.set(key,loadFile(file).catch(error=>{console.warn('Unit model unavailable: '+file,error);return null;}));
+   return cache.get(key);
+  }
+  if(catalog.active==='dummy02.glb')fallback=await load(catalog.active);
+  await Promise.all(Object.entries(UNIT_MODELS).map(async([type,file])=>{
+   if(catalog.units?.[type]===file)models.set(type,await load(file));
+  }));
+ }catch(error){console.warn('Unit model catalog unavailable',error);}
+ return {get(type){return (isUnitType(type)?models.get(type):null)??fallback;},fallback,
+  count:new Set([fallback,...models.values()].filter(Boolean)).size};
 }
 export function disposePatientVisual(group){
  const materials=group.userData.bodyMaterials;
