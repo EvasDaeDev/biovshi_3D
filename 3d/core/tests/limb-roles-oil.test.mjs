@@ -35,7 +35,8 @@ test('extra limbs expose independent support, strike source and working capabili
  assert.equal(roles.remaining('fourth',['arm4','fore4']),0);
  assert.equal(roles.hasWorkingLimb(['arm3','claw3']),false);
  assert.equal(STANDARD_LIMB_ROLES.limbs.length,4);
- assert.throws(()=>new LimbRoles(graph,[{...limbs[0],chain:['arm3','claw3']}]),/chain/);
+ // Keep all capability thresholds valid to isolate the non-adjacent link.
+ assert.throws(()=>new LimbRoles(graph,[{...limbs[0],chain:['arm3','claw3'],supportMin:2}]),/Invalid or overlapping limb chain/);
  assert.throws(()=>new LimbRoles(graph,[{...limbs[0],workingMin:4}]),/threshold/);
  assert.throws(()=>new LimbRoles(graph,[...limbs,{...limbs[0],id:'duplicate-chain'}]),/overlapping/);
 });
