@@ -5,6 +5,9 @@ import {analyzeSupport,type SupportState} from '../rig/support.js';
 import type {LimbAvailability} from '../rig/limb-roles.js';
 import {groundedUnitPose,type CompiledUnitAnatomy} from './unit-anatomy.js';
 import {UnitWalk,type UnitWalkSnapshot} from '../rig/unit-walk.js';
+import {captureSegmentMotion} from '../animation/handoff-motion.js';
+import {FIXED_DT} from '../fixed-clock.js';
+import type {SegmentMotion} from '../types.js';
 
 export interface UnitRigSnapshot {
  readonly tick:number;
@@ -30,6 +33,7 @@ export class UnitRigState {
  private tick=0;
  private rng:number;
  private emitted=0;
+ private motion:readonly SegmentMotion[]=[];
  private walker:UnitWalk|null=null;
  private readonly neutral:readonly PhysicsSegmentPose[];
  constructor(readonly unit:CompiledUnitAnatomy,seed=1){
@@ -45,7 +49,7 @@ export class UnitRigState {
  }
  private random=()=>{this.rng=(Math.imul(this.rng,1664525)+1013904223)>>>0;return this.rng/4294967296;};
  setAngles(angles:ReadonlyMap<string,Vec3>):void{
-  this.walker=null;
+  this.walker=null;this.motion=[];
   const live=new Set(this.active),pose=this.unit.joints.solve(this.origin,angles);
   this.parts=pose.segments.filter(p=>live.has(p.id));
  }
@@ -55,12 +59,14 @@ export class UnitRigState {
   const removed=new Set(damage.detached),detached=this.parts.filter(p=>removed.has(p.id));
   this.active=this.active.filter(id=>!removed.has(id));
   this.parts=this.parts.filter(p=>!removed.has(p.id));
+  this.motion=this.motion.filter(p=>!removed.has(p.id));
   for(const id of removed)this.oil.cut(id,damage.detached,this.active,this.tick,this.random);
   if(damage.cause)this.oil.clear();
   return {damage,detached};
  }
  advance(ticks:number):void{
   if(!Number.isSafeInteger(ticks)||ticks<0||ticks>3600)throw Error('Invalid diagnostic tick count');
+  if(ticks>0)this.motion=[];
   for(let i=0;i<ticks;i++){
    this.tick++;
    if(this.health.endurance===0)continue;
@@ -77,9 +83,18 @@ export class UnitRigState {
   this.walker??=new UnitWalk(this.unit,this.neutral);
   for(let i=0;i<ticks;i++){
    if(this.health.endurance===0)break;
+   const previous=this.parts;
    this.parts=this.walker.step(this.active);
    this.advance(1);
+   this.motion=captureSegmentMotion(previous,this.parts,FIXED_DT);
   }
+ }
+ /** Transfer only surviving geometry and its last observable motion.
+  * A manual pose or a stationary clock advance has no inherited velocity. */
+ handoff(){
+  const support=analyzeSupport(this.parts,()=>0),[x,z]=support.correction,n=Math.hypot(x,z);
+  const direction:Vec3=n>1e-8?[-x/n,0,-z/n]:[0,0,-1];
+  return {pose:this.parts.map(p=>({...p,a:[...p.a] as Vec3,b:[...p.b] as Vec3})),motion:this.motion.map(p=>({...p,linear:[...p.linear] as Vec3,angular:[...p.angular] as Vec3})),direction};
  }
  snapshot():UnitRigSnapshot{
   const limbs=this.unit.limbs.availability(this.active),support=analyzeSupport(this.parts,()=>0);

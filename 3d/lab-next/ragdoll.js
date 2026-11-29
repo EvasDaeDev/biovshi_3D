@@ -32,21 +32,24 @@ export function relaxRagdoll(rag){
  * independent inertial bodies. Joint anchors are expressed in each body's
  * initial local frame (all bodies begin with identity rotation).
  * No animation or kinematic motor drives the falling patient. */
-export function createRagdoll(R,world,pose,direction,slot=-1,motion=[]){
+export function createRagdoll(R,world,pose,direction,slot=-1,motion=[],layout=null){
  const parts=new Map(pose.map(p=>[p.id,p])),order=pose.map(p=>p.id),nodes=[],byPart=new Map(),joints=[];
- const groups=[pose.filter(p=>torsoIds.has(p.id)),...pose.filter(p=>!torsoIds.has(p.id)).map(p=>[p])].filter(g=>g.length);
+ const groups=layout?pose.map(p=>[p]):[pose.filter(p=>torsoIds.has(p.id)),...pose.filter(p=>!torsoIds.has(p.id)).map(p=>[p])].filter(g=>g.length);
  for(const group of groups){
-  const node=createCompound(R,world,group,{groups:ragdollCollisionGroups(slot),linearDamping:.85,angularDamping:1.35,friction:.9});
+  const node=createCompound(R,world,group,{groups:ragdollCollisionGroups(slot,!layout),linearDamping:.85,angularDamping:1.35,friction:.9});
   nodes.push(node);for(const part of group)byPart.set(part.id,node);
  }
  for(const child of pose){
-  const parent=parts.get(parents.get(child.id)),a=parent&&byPart.get(parent.id),b=byPart.get(child.id);
+  const link=layout?.get(child.id);
+  const parent=parts.get(layout?link?.parent:parents.get(child.id)),a=parent&&byPart.get(parent.id),b=byPart.get(child.id);
   if(!a||!b||a===b)continue;
   // A capsule sphere can be offset from the end of its parent (head/foot).
   // Use the anatomical joint, not the sphere centre, for the shared pivot.
-  const pivot=child.id==='head'||child.id.endsWith('.foot')||child.id.endsWith('.hand')?parent.b:child.a;
+  // The actual captured child pivot already includes the configured
+  // parent socket and offsets, including IK and any axial roll.
+  const pivot=layout?child.a.map((v,i)=>v+(child.b[i]-v)*link.childT):child.id==='head'||child.id.endsWith('.foot')||child.id.endsWith('.hand')?parent.b:child.a;
   const anchorA=vec(sub(pivot,center(a.rb))),anchorB=vec(sub(pivot,center(b.rb)));
-  const hinge=/\.(lowerArm|lowerLeg)$/.test(child.id);
+  const hinge=!layout&&/\.(lowerArm|lowerLeg)$/.test(child.id);
   let data;
   if(hinge){
    let axis=cross(sub(parent.b,parent.a),sub(child.b,child.a));
@@ -63,7 +66,7 @@ export function createRagdoll(R,world,pose,direction,slot=-1,motion=[]){
   if(hinge)joint.setLimits(-1.5,1.5);
   joints.push({joint,a,b,parentId:parent.id,childId:child.id});
  }
- const torso=byPart.get('pelvis')??byPart.get('chest')??nodes[0],origin=center(torso.rb);
+ const torso=(layout?byPart.get(layout.rootId):byPart.get('pelvis')??byPart.get('chest'))??nodes[0],origin=center(torso.rb);
  const inherited=new Map(motion.filter(m=>Array.isArray(m.linear)&&m.linear.length===3&&Array.isArray(m.angular)&&m.angular.length===3&&[...m.linear,...m.angular].every(Number.isFinite)).map(m=>[m.id,m]));
  const cap=(v,max)=>{const n=Math.hypot(...v);return n>max?v.map(x=>x*max/n):v;};
  const n=Math.hypot(direction[0],direction[2])||1,dx=direction[0]/n,dz=direction[2]/n,omega=[dz*2.4,0,-dx*2.4];
