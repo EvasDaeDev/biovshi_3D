@@ -1,5 +1,6 @@
 import {physicalCapsule} from '../core/dist/rig/shared-anatomy.js';
 import {bodyPool} from './body-pool.js';
+import {remainsDeadline} from '../core/dist/collision/physics-lifetime.js';
 import {bodyTerrain} from '../core/dist/collision/body-terrain.js';
 import {createRagdoll,ragdollPose,ragdollMotion,removeRagdoll,relaxRagdoll,nudgeCollapse,RAGDOLL_SLOTS} from './ragdoll.js';
 /** Physics-driven articulated fall, followed by static visible anatomy
@@ -29,10 +30,11 @@ export class IncapacitatedBodies{
    b.hasTorso=!!axis;
    const lying=axis?Math.abs(axis[1])<Math.hypot(...axis)*.45:top-bottom<.90;
    b.age++;
+   const deadline=remainsDeadline(b.age);
    // First relax own contacts, then let the body roll off its support.
    // The original last-hit direction is only the fallback for a vertical torso.
-   if(b.age===360)relaxRagdoll(rag);
-   if(!lying&&near&&b.age>=120&&(b.age-120)%90===0){
+   if(!deadline&&b.age===180)relaxRagdoll(rag);
+   if(!deadline&&!lying&&near&&b.age>=120&&(b.age-120)%90===0){
     nudgeCollapse(rag,axis,b.attempts++);
     b.still=0;b.quiet=0;b.reference=null;
     b.motion={age:b.age,near,lying,speed,sleeping,still:0,quiet:0,bottom,top,attempts:b.attempts};
@@ -40,8 +42,8 @@ export class IncapacitatedBodies{
    }
    // Increase damping only once lying; strong damping while tipped can
    // stabilize the same unwanted perched pose.
-   if(lying&&b.age>=360)for(const node of rag.nodes){
-    node.rb.setLinearDamping(b.age>=600?6:3);node.rb.setAngularDamping(b.age>=600?8:4);
+   if(!deadline&&lying&&b.age>=180)for(const node of rag.nodes){
+    node.rb.setLinearDamping(b.age>=240?6:3);node.rb.setAngularDamping(b.age>=240?8:4);
    }
    const supported=(near||sleeping)&&lying;
    b.still=supported&&(sleeping||speed<.20)?b.still+1:0;
@@ -54,7 +56,11 @@ export class IncapacitatedBodies{
     if(drift>.03){b.reference=parts;b.quiet=0;}else b.quiet++;
    }
    b.motion={age:b.age,near,lying,speed,sleeping,still:b.still,quiet:b.quiet,bottom,top,attempts:b.attempts};
-   if(b.still<60&&!(b.age>=360&&b.quiet>=60))continue;
+   const naturallySettled=b.still>=60||b.age>=180&&b.quiet>=60;
+   if(!deadline&&!naturallySettled)continue;
+   // Hard deadline wins over all posture/contact guards. Preserve the
+   // actual visible pose; do not fabricate a lying posture or velocity.
+   b.motion.settleReason=naturallySettled?'quiet':'deadline';
    b.settled=parts;b.pool=bodyPool(parts,fighterId,this.tick,this.baseHeight);b.mounds=bodyTerrain(parts,this.baseHeight).map((m,i)=>({...m,id:'body:'+fighterId+':'+i,source:'body'}));
    this.terrainMounds.push(...b.mounds);
    removeRagdoll(this.world,rag);b.rag=null;

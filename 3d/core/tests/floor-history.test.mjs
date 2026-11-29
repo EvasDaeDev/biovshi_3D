@@ -62,7 +62,8 @@ test('Rapier round reset preserves exact old body/branch/single visuals and stat
    assert.equal(sample(start+120),.40);
    assert.equal(sample(start+240),.40);
   };
-  assert.ok(bodySettled>0);
+  assert.ok(bodySettled>0&&bodySettled<=300);
+  assert.ok([...settledParts.values()].every(tick=>tick<=300));
   fades(tick=>cooling.body(0,tick),bodySettled);
   assert.equal(settledParts.size,4);
   for(const [id,tick] of settledParts)fades(t=>cooling.part(id,t),tick);

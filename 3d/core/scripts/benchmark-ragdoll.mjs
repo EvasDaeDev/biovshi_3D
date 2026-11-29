@@ -1,7 +1,8 @@
 import {performance} from 'node:perf_hooks';
 import RAPIER from '../node_modules/@dimforge/rapier3d-compat/rapier.es.js';
 import {DebrisWorld} from '../../lab-next/debris.js';
-import {LabSimulationCore,createLabConfig,FIXED_DT} from '../dist/index.js';
+import {LabSimulationCore,createLabConfig,FIXED_DT,REMAINS_MAX_DYNAMIC_TICKS} from '../dist/index.js';
+import assert from 'node:assert/strict';
 await RAPIER.init();
 const c=new LabSimulationCore(),w=new DebrisWorld(RAPIER);
 const config=createLabConfig(7);
@@ -17,5 +18,6 @@ try{
   (dynamic?active:staticOnly).push(performance.now()-t);
  }
  const quantiles=a=>{a.sort((a,b)=>a-b);return a.length?{samples:a.length,p50:a[Math.floor((a.length-1)*.5)],p95:a[Math.floor((a.length-1)*.95)],p99:a[Math.floor((a.length-1)*.99)]}:null;};
- const end=w.bodySnapshot();console.log(JSON.stringify({scenario:'8 simultaneous articulated casualties, 20 simulated seconds',unit:'ms',initialBodies:initial.reduce((n,b)=>n+b.dynamicBodies,0),initialJoints:initial.reduce((n,b)=>n+b.joints,0),settled:end.filter(b=>b.settled).length,remainingBodies:end.reduce((n,b)=>n+b.dynamicBodies,0),cones:w.moundSnapshot().length,active:quantiles(active),staticOnly:quantiles(staticOnly)},null,2));
+ assert.ok(active.length<=REMAINS_MAX_DYNAMIC_TICKS,'Dynamic budget exceeded');
+ const end=w.bodySnapshot();console.log(JSON.stringify({scenario:'8 simultaneous articulated casualties, 20 simulated seconds',unit:'ms',maxDynamicTicks:REMAINS_MAX_DYNAMIC_TICKS,actualDynamicTicks:active.length,deadlineSettled:end.filter(b=>b.motion?.settleReason==='deadline').length,initialBodies:initial.reduce((n,b)=>n+b.dynamicBodies,0),initialJoints:initial.reduce((n,b)=>n+b.joints,0),settled:end.filter(b=>b.settled).length,remainingBodies:end.reduce((n,b)=>n+b.dynamicBodies,0),cones:w.moundSnapshot().length,active:quantiles(active),staticOnly:quantiles(staticOnly)},null,2));
 }finally{w.dispose();}

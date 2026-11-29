@@ -86,6 +86,11 @@ try{
  assert.ok(await page.locator('#walk-second').isDisabled());
  await page.locator('#fall-step').click();
  assert.equal(await page.locator('#rig-state').getAttribute('data-fall-ticks'),'60');
+ for(let i=0;i<4;i++){if(await page.locator('#fall-step').isDisabled())break;await page.locator('#fall-step').click();}
+ assert.equal(await page.locator('#rig-state').getAttribute('data-fall'),'settled');
+ assert.ok(Number(await page.locator('#rig-state').getAttribute('data-fall-ticks'))<=300);
+ assert.equal(await page.locator('#rig-state').getAttribute('data-fall-bodies'),'0');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-fall-joints'),'0');
  await page.locator('#restore-unit').click();
  assert.equal(await page.locator('#rig-state').getAttribute('data-fall'),'idle');
  assert.equal(await page.locator('#rig-state').getAttribute('data-fall-bodies'),'0');

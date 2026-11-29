@@ -2,6 +2,7 @@ export { ReferenceCore } from './reference-core.js';
 export { LabSimulationCore } from './lab-core.js';
 export { createLabConfig,createArenaCombatConfig,createNavigationCombatConfig,createAuthoredCombatConfig } from './lab-config.js';
 export { FixedClock, FIXED_DT } from './fixed-clock.js';
+export { REMAINS_MAX_DYNAMIC_SECONDS, REMAINS_MAX_DYNAMIC_TICKS, remainsDeadline } from './collision/physics-lifetime.js';
 export type {
   FighterId, SegmentId, Vec3, FighterCommand, InputFrame, FighterDefinition,
   WorldConfig, WorldSnapshot, SimulationEvent, SimulationCore, DamageRequest, PhysicsSegmentPose

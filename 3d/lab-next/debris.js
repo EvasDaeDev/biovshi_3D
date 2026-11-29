@@ -2,6 +2,7 @@ import {physicalCapsule} from '../core/dist/rig/shared-anatomy.js';
 import {createCompound,compoundPose,capsuleOrientation} from './compound.js';
 import {bodyTerrain} from '../core/dist/collision/body-terrain.js';
 import {IncapacitatedBodies} from './incapacitated.js';
+import {remainsDeadline} from '../core/dist/collision/physics-lifetime.js';
 import {moundDimensions,TerrainMounds,capsuleVerticalHalfExtent} from '../core/dist/collision/terrain.js';
 import {boneFrame} from '../core/dist/rig/bone-frame.js';
 import {createFloorHistory,readFloorHistory} from '../core/dist/arena/floor-history.js';
@@ -175,7 +176,7 @@ export class DebrisWorld {
    const near=parts.map(physicalCapsule).some(p=>[p.a,p.b].some(q=>q[1]-p.radius<=this.baseHeight(q[0],q[2])+this.terrainState().field.height(q[0],q[2])+.06));
    const speed=Math.hypot(v.x,v.y,v.z)+Math.hypot(w.x,w.y,w.z)*.4;
    b.age++;b.still=near&&(b.rb.isSleeping()||speed<.16)?b.still+1:0;
-   if(b.still<60&&!(b.age>720&&near))continue;
+   if(b.still<60&&!remainsDeadline(b.age))continue;
    b.settled=parts;this.world.removeRigidBody(b.rb);b.rb=null;
    for(const [i,m] of bodyTerrain(parts,this.baseHeight).entries()){
     const R=this.R,rb=this.world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(m.x,this.baseHeight(m.x,m.z)+m.height/2,m.z));
@@ -189,7 +190,7 @@ export class DebrisWorld {
    const bottom=t.y-(capsuleVerticalHalfExtent(d.colliderLength,d.colliderRadius,q));
    const nearGround=bottom<=this.baseHeight(t.x,t.z)+this.terrainState().field.height(t.x,t.z)+.045;
    d.age++;d.still=(speed<.20&&(nearGround||d.rb.isSleeping()))?d.still+1:0;
-   if(d.still>=60||(d.age>720&&nearGround)){
+   if(d.still>=60||remainsDeadline(d.age)){
     const m=moundDimensions(t.x,t.z,d.colliderLength,d.colliderRadius,t.y-this.baseHeight(t.x,t.z),q),R=this.R;
     // Keep the exact visible segment pose independently of its collider.
     this.settledSingles.push({id:d.id,length:d.length,radius:d.radius,segmentId:d.segmentId,fighterId:d.fighterId,settled:true,position:{...t},rotation:{...q}});
