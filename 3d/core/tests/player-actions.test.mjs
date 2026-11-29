@@ -9,9 +9,9 @@ import {footContacts,stepDirectionTone,stepDistanceGain} from '../../lab-next/fo
 const {ring}=await buildLocationCatalog();
 const base=createAuthoredCombatConfig(7,ring,2);
 const command=(fighterId,extras={})=>({fighterId,forward:0,turn:0,sprint:false,...extras});
-function setup(target=[2,0,-2]){
+function setup(target=[2,0,-2],patientPoses=ring.patientPoses){
  const core=new LabSimulationCore();
- core.initialize({...base,fighters:[{...base.fighters[0],origin:[0,0,1.5],yawRad:0},{...base.fighters[1],origin:target,yawRad:0}]});
+ core.initialize({...base,patientPoses,fighters:[{...base.fighters[0],origin:[0,0,1.5],yawRad:0},{...base.fighters[1],origin:target,yawRad:0}]});
  return core;
 }
 function tick(core,values={},player={}){
@@ -173,8 +173,8 @@ test('manual attack aim follows the centre ray of the roll-stabilised head camer
 });
 
 test('playing the same swing at different crosshair heights changes physical contact',()=>{
- const strikeAt=pitch=>{
-  const core=setup([0,0,.8]);
+ const strikeAt=(pitch,patientPoses)=>{
+  const core=setup([0,0,.8],patientPoses);
   try{
    const hits=[];
    for(let i=0;i<48;i++){
@@ -185,8 +185,17 @@ test('playing the same swing at different crosshair heights changes physical con
    return hits;
   }finally{core.dispose();}
  };
+ // The camera mount and swept fist depend on the actual standing geometry.
+ // Retain the original precise head-contact regression for old pose files.
+ const {combatGuard,...legacySlots}=ring.patientPoses.slots;
+ assert.equal(combatGuard.length,17);
+ const legacy={...ring.patientPoses,slots:legacySlots};
+ assert.deepEqual(strikeAt(-.55,legacy),['abdomen']);
+ assert.deepEqual(strikeAt(-.18,legacy),['head']);
+ assert.deepEqual(strikeAt(.5,legacy),[]);
+ // The authored guard changes the physical contact at the same gaze angle.
  assert.deepEqual(strikeAt(-.55),['abdomen']);
- assert.deepEqual(strikeAt(-.18),['head']);
+ assert.deepEqual(strikeAt(-.18),['chest']);
  assert.deepEqual(strikeAt(.5),[]);
 });
 

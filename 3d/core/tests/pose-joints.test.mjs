@@ -58,7 +58,10 @@ test('averaged combat guard imports and previews both elbows at 20 degrees',()=>
  const document=readPoseDocument({schemaVersion:1,pivotVersion:2,stature:1.65,slots:{combatGuard:referencePose('combatGuard')}});
  const rig=buildEditedPose(document.slots.combatGuard);
  assert.equal(rig.length,17);
- assert.equal(compileAuthoredMotion(document).combatGuard,undefined);
+ const compiled=compileAuthoredMotion(document).combatGuard;
+ assert.equal(compiled.size,17);
+ assert.deepEqual([...compiled.keys()].sort(),LAB_SEGMENTS.map(p=>p.id).sort());
+ assert.equal(compileAuthoredMotion({schemaVersion:1,stature:1.65,slots:{}}).combatGuard,undefined);
  const direction=id=>{
   const part=rig.find(p=>p.id===id);
   return part.b.map((value,i)=>value-part.a[i]);
