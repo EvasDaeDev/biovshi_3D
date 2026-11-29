@@ -3,14 +3,18 @@ import {solveLimitedTwoBone} from './two-bone.js';
 import type {CompiledUnitAnatomy} from '../session/unit-anatomy.js';
 import {analyzeSupport,type PointXZ} from './support.js';
 
-const STRIDE=.30,SWING_TICKS=24,LIFT=.09,DROP=.10;
+const STRIDE=.30,PREPARE_TICKS=12,SWING_TICKS=24,LIFT=.09,DROP=.10;
 const MAX_SHIFT=.26,SHIFT_PER_TICK=.018;
 type Foot={id:string;chain:readonly [string,string,string];rest:Vec3;plant:Vec3;hip:Vec3;upper:number;lower:number;maxFlexion:number};
 interface Swing {id:string;start:Vec3;end:Vec3;tick:number}
+interface Preparation {id:string;tick:number}
 export interface UnitWalkSnapshot {
  readonly distance:number;readonly swing:string|null;readonly steps:number;readonly stopped:boolean;
  readonly targets:readonly {id:string;point:Vec3;moving:boolean}[];
  readonly balanceOffset:PointXZ;readonly stanceMargin:number|null;readonly priorMargin:number|null;readonly reachError:number;
+ /** During preparation stanceMargin is projected onto the future support feet. */
+ readonly preparing:string|null;readonly preparationTicks:number;
+ readonly preparationStartMargin:number|null;readonly liftMargin:number|null;
 }
 const move=(p:Vec3,distance:number,drop:number,offset:PointXZ=[0,0]):Vec3=>[p[0]+offset[0],p[1]-drop,p[2]-distance+offset[1]];
 const mix=(a:Vec3,b:Vec3,t:number):Vec3=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
@@ -22,6 +26,9 @@ const bound=(x:number,z:number,max:number):PointXZ=>{const n=Math.hypot(x,z),k=n
 export class UnitWalk {
  private readonly feet:Foot[]=[];
  private swing:Swing|null=null;
+ private preparation:Preparation|null=null;
+ private preparationStartMargin:number|null=null;
+ private liftMargin:number|null=null;
  private distance=0;
  private steps=0;
  private stopped=false;
@@ -46,21 +53,41 @@ export class UnitWalk {
  }
  /** Reconcile capability before every tick; never schedule a severed leg. */
  step(active:readonly string[]):readonly PhysicsSegmentPose[]{
+  const previousLive=this.live;
   this.live=new Set(this.unit.limbs.availability(active).filter(l=>l.role==='leg'&&l.support).map(l=>l.id));
+  const changed=previousLive.size!==this.live.size||[...previousLive].some(id=>!this.live.has(id));
   const feet=this.feet.filter(f=>this.live.has(f.id));
   for(const id of this.targets.keys())if(!this.live.has(id))this.targets.delete(id);
-  if(this.swing&&!this.live.has(this.swing.id))this.swing=null;
+  if(this.swing&&!this.live.has(this.swing.id)){this.swing=null;this.liftMargin=null;}
+  // Replan if the intended lifting foot OR any future support was lost.
+  if(this.preparation&&changed){this.preparation=null;this.preparationStartMargin=null;this.liftMargin=null;}
   this.stopped=feet.length<2;
   if(this.stopped){
-   this.swing=null;
+   this.swing=null;this.preparation=null;this.preparationStartMargin=null;this.liftMargin=null;
    for(const f of feet)this.targets.set(f.id,f.plant);
    return this.balancedPose(active,feet);
   }
   if(!this.swing){
-   let foot=feet[0]!;
-   for(const candidate of feet)if(candidate.plant[2]-candidate.rest[2]>foot.plant[2]-foot.rest[2]+1e-9)foot=candidate;
+   if(!this.preparation){
+    let foot=feet[0]!;
+    for(const candidate of feet)if(candidate.plant[2]-candidate.rest[2]>foot.plant[2]-foot.rest[2]+1e-9)foot=candidate;
+    this.preparation={id:foot.id,tick:0};
+    this.preparationStartMargin=null;this.liftMargin=null;
+   }
+   const prep=this.preparation;
+   if(prep.tick<PREPARE_TICKS){
+    // All feet stay planted. Shift toward the future stance polygon
+    // before lifting the selected foot. No root travel during preparation.
+    const result=this.balancedPose(active,feet,prep.id);
+    if(prep.tick===0)this.preparationStartMargin=this.priorMargin;
+    prep.tick++;
+    return result;
+   }
+   const foot=feet.find(f=>f.id===prep.id)!;
+   this.liftMargin=this.stanceMargin;
    const end=move(foot.rest,this.distance+STRIDE,0);
    this.swing={id:foot.id,start:[...foot.plant],end,tick:0};
+   this.preparation=null;
   }
   const swing=this.swing,foot=feet.find(f=>f.id===swing.id)!;
   this.distance+=STRIDE/(SWING_TICKS*feet.length);
@@ -90,10 +117,10 @@ export class UnitWalk {
   }
   return best;
  }
- private balancedPose(active:readonly string[],feet:readonly Foot[]):readonly PhysicsSegmentPose[]{
+ private balancedPose(active:readonly string[],feet:readonly Foot[],excluded=this.swing?.id):readonly PhysicsSegmentPose[]{
   const zero:PointXZ=[0,0];
   const base=this.fitOffset(this.offset,zero,feet);
-  const eligible=new Set(feet.filter(f=>f.id!==this.swing?.id).map(f=>f.chain[2]));
+  const eligible=new Set(feet.filter(f=>f.id!==excluded).map(f=>f.chain[2]));
   let result=this.pose(active,base),support=analyzeSupport(result,()=>0,eligible);
   this.priorMargin=support.margin;
   this.offset=base;
@@ -125,6 +152,6 @@ export class UnitWalk {
   return [...out.values()];
  }
  snapshot():UnitWalkSnapshot{
-  return {distance:this.distance,swing:this.swing?.id??null,steps:this.steps,stopped:this.stopped,targets:[...this.targets].map(([id,point])=>({id,point:[...point] as Vec3,moving:id===this.swing?.id})),balanceOffset:[...this.offset],stanceMargin:this.stanceMargin,priorMargin:this.priorMargin,reachError:this.reachError};
+  return {distance:this.distance,swing:this.swing?.id??null,steps:this.steps,stopped:this.stopped,targets:[...this.targets].map(([id,point])=>({id,point:[...point] as Vec3,moving:id===this.swing?.id})),balanceOffset:[...this.offset],stanceMargin:this.stanceMargin,priorMargin:this.priorMargin,reachError:this.reachError,preparing:this.preparation?.id??null,preparationTicks:this.preparation?.tick??0,preparationStartMargin:this.preparationStartMargin,liftMargin:this.liftMargin};
  }
 }

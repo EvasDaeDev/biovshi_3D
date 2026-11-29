@@ -20,11 +20,11 @@ test('all six walking rigs improve stance margin without stretching or moving pl
    for(const p of s.segments)assert.ok(Math.abs(Math.hypot(...p.b.map((v,i)=>v-p.a[i]))-unit.anatomy.get(p.id).nominalLength)<1e-7,id);
    previous=w;
   }
-  assert.ok(improved>0,id);assert.equal(previous.steps,25,id);
+  assert.ok(improved>0,id);assert.equal(previous.steps,16,id);
  }
 });
 test('balance is recalculated after losing a leg and exposes no support when all legs are lost',async()=>{
- const unit=await load('boss-legs'),s=new UnitRigState(unit);s.walk(6);
+ const unit=await load('boss-legs'),s=new UnitRigState(unit);s.walk(18);
  const cut=s.snapshot().walk.swing;s.hit(unit.limbs.get(cut).chain[0],5);s.walk(240);
  let w=s.snapshot().walk;assert.equal(w.targets.length,3);assert.ok(w.reachError<1e-7);assert.ok(Number.isFinite(w.stanceMargin));
  for(const target of w.targets)s.hit(unit.limbs.get(target.id).chain[0],5);

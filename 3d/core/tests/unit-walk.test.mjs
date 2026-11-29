@@ -24,12 +24,12 @@ test('six boss rigs advance with fixed segment lengths and world-space stance ta
    assert.ok(s.planted.length>=initial.planted.length-1,id);
    prev=s;
   }
-  assert.equal(prev.walk.steps,5);assert.ok(prev.walk.distance>.3);assert.equal(prev.tick,120);
+  assert.equal(prev.walk.steps,3);assert.ok(prev.walk.distance>.2);assert.equal(prev.tick,120);
  }
 });
 test('four-legged gait excludes a severed swing chain and stops below two legs',async()=>{
  const unit=await load('boss-legs'),s=new UnitRigState(unit);
- s.walk(6);const cut=s.snapshot().walk.swing;assert.ok(cut);
+ s.walk(18);const cut=s.snapshot().walk.swing;assert.ok(cut);
  s.hit(unit.limbs.get(cut).chain[0],5);
  s.walk(48);
  const after=s.snapshot();assert.equal(after.walk.targets.length,3);assert.ok(!after.walk.targets.some(t=>t.id===cut));

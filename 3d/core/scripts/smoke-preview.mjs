@@ -58,9 +58,17 @@ try{
  await page.locator('#restore-unit').click();
  assert.equal(await page.locator('#rig-state').getAttribute('data-segments'),'26');
  assert.equal(await page.locator('#rig-state').getAttribute('data-planted'),'4');
+ await page.locator('#walk-step').click();
+ assert.equal(await page.locator('#rig-state').getAttribute('data-preparation-ticks'),'6');
+ assert.ok(await page.locator('#rig-state').getAttribute('data-walk-preparing'));
+ assert.equal(await page.locator('#rig-state').getAttribute('data-walk-swing'),'');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-planted'),'4');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-walk-distance'),'0');
  await page.locator('#walk-second').click();
  assert.ok(Number(await page.locator('#rig-state').getAttribute('data-walk-distance'))>.1);
- assert.equal(await page.locator('#rig-state').getAttribute('data-walk-steps'),'2');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-walk-steps'),'1');
+ const liftMargin=await page.locator('#rig-state').getAttribute('data-lift-margin');
+ assert.ok(liftMargin!==null&&liftMargin!==''&&Number.isFinite(Number(liftMargin)));
  const stanceMargin=await page.locator('#rig-state').getAttribute('data-stance-margin');
  assert.ok(stanceMargin!==null&&stanceMargin!==''&&Number.isFinite(Number(stanceMargin)));
  assert.ok(Number(await page.locator('#rig-state').getAttribute('data-reach-error'))<1e-7);
