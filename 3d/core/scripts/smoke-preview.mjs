@@ -5,7 +5,7 @@ import {resolve,extname,dirname,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 const site=resolve(dirname(fileURLToPath(import.meta.url)),'../../../_site');
-const types={'.html':'text/html','.js':'text/javascript','.wasm':'application/wasm','.css':'text/css','.webp':'image/webp'};
+const types={'.html':'text/html','.js':'text/javascript','.wasm':'application/wasm','.css':'text/css','.webp':'image/webp','.woff2':'font/woff2'};
 const server=createServer(async(req,res)=>{
  try{
   const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
@@ -604,6 +604,9 @@ try{
   assert.equal(await page.locator('#stats').getAttribute('data-arena-geometry'),id==='ring'?expectedRingGeometry:'native');
  }
  await page.goto(base+'/');
+ assert.equal(await page.locator('#launch-tower').isEnabled(),false);
+ assert.equal(await page.locator('#launch-totalizator').isEnabled(),false);
+ assert.equal(await page.locator('canvas').count(),0);
  await page.getByRole('link',{name:'Быстрый бой'}).click();
  await page.locator('#arena option[value="location-square"]').waitFor({state:'attached'});
  assert.deepEqual(await page.locator('#arena option').evaluateAll(options=>options.map(o=>o.value)),expectedOptions);
@@ -627,6 +630,12 @@ try{
  await page.waitForFunction(()=>Number(document.getElementById('stats').dataset.tick)>3);
  // Check the reusable result flow with the fixed ring duel.
  await page.locator('#match-exit').click();
+ await page.waitForFunction(()=>document.getElementById('start-match')?.disabled===false);
+ assert.equal(await page.locator('#arena').inputValue(),'location-square');
+ assert.equal(await page.locator('#participants').inputValue(),'2');
+ await page.locator('#back-main-menu').click();
+ await page.locator('#launch-game').waitFor({state:'visible'});
+ await page.getByRole('link',{name:'Быстрый бой'}).click();
  await page.locator('#arena').selectOption('location-ring');
  await page.locator('#participants').selectOption('2');
  await page.locator('form').evaluate(form=>{
@@ -679,8 +688,9 @@ try{
  try{
   await page.waitForFunction(z=>Math.abs(Number(document.getElementById('stats').dataset.controlledZ)-z)>.05,replayStart);
  }finally{await page.keyboard.up('KeyW');}
- await page.locator('#match-exit').click();
- await page.locator('#start-match').waitFor({state:'visible'});
+ await page.locator('#match-main-menu').click();
+ await page.locator('#launch-game').waitFor({state:'visible'});
+ assert.equal(await page.locator('canvas').count(),0);
  await page.goto(base+'/3d/lab-next/pose-editor.html');
  await page.waitForFunction(()=>document.getElementById('viewport')?.dataset.segments==='17',{},{timeout:45000});
  const editorViewport=page.locator('#viewport'),reference=page.locator('#reference-geometry');

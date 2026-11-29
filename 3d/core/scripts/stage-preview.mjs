@@ -11,6 +11,16 @@ const site=resolve(repo,'_site'),lab=resolve(site,'3d/lab-next'),vendor=resolve(
 await rm(site,{recursive:true,force:true});
 await mkdir(resolve(site,'3d/core'),{recursive:true});
 await cp(resolve(repo,'3d/lab-next'),lab,{recursive:true});
+// Reuse original menu skin and licensed local font files without importing v1 runtime.
+const originalUi=await readFile(resolve(repo,'styles/ui-redesign.css'),'utf8');
+const menuStart=originalUi.indexOf('/* Main menu is a landscape dashboard');
+const menuEnd=originalUi.indexOf('/* Settings use the same material');
+const paletteEnd=originalUi.indexOf('#robot-tag-hops-v22 #tower-preparation');
+if(menuStart<0||menuEnd<=menuStart||paletteEnd<0)throw Error('Original menu style boundaries changed');
+await writeFile(resolve(lab,'menu-original.css'),originalUi.slice(0,paletteEnd)+originalUi.slice(menuStart,menuEnd));
+const typography=await readFile(resolve(repo,'styles/typography.css'),'utf8');
+await writeFile(resolve(lab,'menu-typography.css'),typography.replaceAll('url(/fonts/','url(./fonts/'));
+await cp(resolve(repo,'public/fonts'),resolve(lab,'fonts'),{recursive:true});
 const portraitDir=resolve(lab,'portraits');
 const portraitFiles=(await readdir(portraitDir,{withFileTypes:true}))
  .filter(file=>file.isFile()&&!file.name.startsWith('.')&&/\.(webp|png|jpe?g|avif)$/i.test(file.name))
@@ -74,12 +84,13 @@ const play=await readFile(resolve(lab,'play.html'),'utf8');
 const map=await readFile(resolve(lab,'index.html'),'utf8');
 await writeFile(resolve(lab,'rig.html'),rig.replaceAll('./vendor/',prefix+'vendor/').replace("import('./rig.js')","import('"+prefix+"rig.js')").replace('data-build="dev"','data-build="'+release+'"'));
 await writeFile(resolve(lab,'pose-editor.html'),editor.replaceAll('./vendor/',prefix+'vendor/').replace('src="./pose-editor.js"','src="'+prefix+'pose-editor.js"'));
-await writeFile(resolve(lab,'play.html'),play.replace('src="./play.js"','src="'+prefix+'play.js"'));
+await writeFile(resolve(lab,'play.html'),play.replace('src="./play.js"','src="'+prefix+'play.js"').replaceAll('href="./menu-','href="'+prefix+'menu-').replace('href="./menu.css"','href="'+prefix+'menu.css"'));
 await writeFile(resolve(lab,'index.html'),map.replace('src="./main.js"','src="'+prefix+'main.js"'));
 await writeFile(resolve(site,'release.json'),JSON.stringify({release}));
 console.log('Lab Next content release:',release);
 const html=await readFile(resolve(repo,'3d/index.html'),'utf8');
-await writeFile(resolve(site,'3d/index.html'),html);
-await writeFile(resolve(site,'index.html'),html.replaceAll('href="./lab-next/','href="./3d/lab-next/'));
+const versionMenu=(markup,base)=>markup.replaceAll('href="./lab-next/menu-', 'href="'+base+'menu-').replace('href="./lab-next/menu.css"','href="'+base+'menu.css"');
+await writeFile(resolve(site,'3d/index.html'),versionMenu(html,'../releases/'+release+'/3d/lab-next/'));
+await writeFile(resolve(site,'index.html'),versionMenu(html,'./releases/'+release+'/3d/lab-next/').replaceAll('href="./lab-next/','href="./3d/lab-next/'));
 await writeFile(resolve(site,'.nojekyll'),'');
 console.log('Staged offline Lab Next:',lab);

@@ -2,11 +2,26 @@
 <html lang="ru">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ЭКЦЕПРИ 3D</title>
-<style>body{font:16px/1.6 system-ui;background:#101715;color:#e3eeeb;max-width:720px;margin:9vh auto;padding:24px}a{color:#b5eda0}nav{display:grid;gap:12px;padding-block:16px}p{color:#a1b7ae}</style>
+<link rel="stylesheet" href="./lab-next/menu-typography.css">
+<link rel="stylesheet" href="./lab-next/menu-original.css">
+<link rel="stylesheet" href="./lab-next/menu.css">
 </head>
-<body><main>
-<h1>ЭКЦЕПРИ 3D</h1>
-<nav aria-label="Режимы"><a href="./lab-next/play.html">Быстрый бой</a><a href="./lab-next/rig.html">Стенд 3D</a><a href="./lab-next/pose-editor.html">Редактор пациента</a><a href="./lab-next/">Диагностика движения</a></nav>
-<p>Выберите арену и число пациентов для боя. В редакторе можно править позы и капсулы, сохранять черновики в браузере и обмениваться JSON.</p>
-</main></body>
-</html>
+<body id="robot-tag-hops-v22" class="native-shell">
+<main id="launch-overlay" class="launch-overlay" aria-labelledby="launch-title">
+  <div class="launch-paper">
+    <p class="launch-stamp">ПРОТОКОЛ № 001 · ДОПУСК НА АРЕНУ</p>
+    <h1 id="launch-title">ЭКЦЕПРИ <span>3D</span></h1>
+    <p class="launch-subtitle">Экспериментальный центр протезирования и имплантации.<strong>Пациенты готовы. Состояние пациентов уточняется.</strong></p>
+    <div class="launch-divider" aria-hidden="true"></div>
+    <nav class="lab-links" aria-label="Инструменты разработки"><a href="./lab-next/rig.html">Стенд 3D</a><a href="./lab-next/pose-editor.html">Редактор пациента</a><a href="./lab-next/">Диагностика движения</a></nav>
+    <a id="launch-game" href="./lab-next/play.html" aria-label="Быстрый бой">ПОСМОТРЕТЬ БОЙ!</a>
+    <div class="tower-menu-block">
+      <button id="launch-tower" disabled>РЕЖИМ БАШНЯ</button>
+      <button disabled>ПРОЦЕДУРНАЯ</button>
+      <p class="mode-note">Режимы ещё не подключены к 3D.</p>
+    </div>
+    <button id="launch-totalizator" disabled>ТОТАЛИЗАТОР</button>
+    <button id="launch-setup" disabled>ПРОФИЛИ</button>
+  </div>
+</main>
+</body></html>

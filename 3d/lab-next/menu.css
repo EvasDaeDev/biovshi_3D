@@ -1,0 +1,22 @@
+/* Adapt only the layout boundary; original menu and typography CSS are staged from v1. */
+html{background:#10140f;color-scheme:dark}
+body.native-shell{margin:0;min-height:100vh;min-height:100dvh;background:#10140f;color:#ddd5bf}
+.native-shell *, .quick-setup *{box-sizing:border-box}
+.native-shell #launch-overlay{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center}
+.native-shell button,.native-shell #launch-game{font-family:var(--game-font-label);letter-spacing:var(--game-tracking-label);font-size:16px}
+.native-shell #launch-game{display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none}
+.native-shell #launch-title span{font-size:.46em;white-space:nowrap;color:#aa9978}
+.native-shell #launch-overlay button:disabled{opacity:.62;cursor:not-allowed}
+.native-shell #launch-overlay .tower-menu-block button{width:100%;min-height:38px;border:1px solid #786c50;background:#42483a;color:#f1e3c4}
+.native-shell #launch-overlay .mode-note{font-size:12px;color:#c9bea5;margin:0}
+.native-shell #launch-overlay .lab-links{grid-area:5 / 1;display:flex;flex-wrap:wrap;gap:6px 14px;align-content:start;font-size:12px}
+.native-shell .lab-links a,.quick-setup a{color:#d8c6a0;text-underline-offset:3px}
+.native-shell a:focus-visible,.quick-setup :is(a,button,select):focus-visible{outline:2px solid #72f19b;outline-offset:3px}
+body.quick-setup{max-width:640px;margin:min(8vh,80px) auto;padding:24px;color:#ddd5bf;font-family:var(--game-font-body);line-height:1.5}
+.quick-setup h1{font-family:var(--game-font-label);color:#f0e2c2}
+.quick-setup form{display:grid;gap:16px;padding:24px;background:#22271f;border:1px solid #817153}
+.quick-setup label{display:grid;gap:5px;font-family:var(--game-font-label)}
+.quick-setup select,.quick-setup button{width:100%;font:inherit;color:#f1e3c7;background:#161e18;border:1px solid #817658;border-radius:0;padding:10px}
+.quick-setup button{font-family:var(--game-font-label);background:#8b4936;color:#fff0d3;border-color:#ad674a;cursor:pointer}
+.quick-setup button:disabled{opacity:.55;cursor:default}
+@media(max-width:560px){.native-shell #launch-overlay .lab-links{grid-area:auto / 1}}

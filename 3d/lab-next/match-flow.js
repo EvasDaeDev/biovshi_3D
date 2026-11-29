@@ -1,3 +1,4 @@
+import {readMatchResult} from '../core/dist/session/quick-match.js';
 const PREPARATION_SECONDS=4;
 
 export class MatchFlow{
@@ -9,6 +10,7 @@ export class MatchFlow{
  }
 
  reset(){
+  this.outcome=null;
   this.remaining=PREPARATION_SECONDS;
   this.preparation.textContent='До начала боя 4';
   this.preparation.hidden=false;
@@ -29,11 +31,15 @@ export class MatchFlow{
  }
 
  showResult(snapshot,time){
-  if(!snapshot.fight.ended||!this.result.hidden)return;
-  const winner=snapshot.fight.winnerId;
+  if(this.outcome)return;
+  const outcome=readMatchResult(snapshot);
+  if(!outcome)return;
+  this.outcome=outcome;
+  const winner=outcome.winnerId;
   this.title.textContent=winner===null?'Ничья':'Победил пациент № '+winner;
-  this.summary.textContent='Время боя '+time+' · Попаданий '+snapshot.damageStats.hits;
+  this.summary.textContent='Время боя '+time+' · Попаданий '+outcome.hits;
   this.result.hidden=false;
   this.result.querySelector('a').focus();
+  this.result.dispatchEvent(new CustomEvent('eccepry:round-ended',{detail:outcome,bubbles:true}));
  }
 }

@@ -2,6 +2,7 @@ import {BattlefieldAudio} from './footstep-audio.js';
 import {loadArenaCatalog,populatePatientCounts} from './arena-options.js';
 import {loadRingModel,loadCrossModel,loadBiolabModel} from './arena-model.js';
 import {MatchFlow} from './match-flow.js';
+import {resolveMatchLaunch,matchSetupParameters} from '../core/dist/session/quick-match.js';
 import {DAMAGE} from '../core/dist/combat/damage.js';
 import {FrameMeter,RoundClock} from './round-telemetry.js';
 import {CameraEffects,readCameraEffects,saveCameraEffects} from './camera-effects.js';
@@ -217,7 +218,13 @@ function tickFrame(t){
  }
 }
 const query=new URLSearchParams(location.search);
-const match=query.get('play')==='1'?new MatchFlow(document.getElementById('match-preparation'),document.getElementById('match-result')):null;
+const launch=query.get('play')==='1'?resolveMatchLaunch(Object.fromEntries(query),authoredLocations):null;
+const match=launch?new MatchFlow(document.getElementById('match-preparation'),document.getElementById('match-result')):null;
+if(launch){
+ const setup=new URL('./play.html',location.href);
+ setup.search=new URLSearchParams(matchSetupParameters(launch)).toString();
+ for(const link of document.querySelectorAll('#match-exit,#match-back-setup'))link.href=setup.href;
+}
 const matchAgain=document.getElementById('match-again');
 function updateReplayLink(){
  if(!match)return;
@@ -227,7 +234,7 @@ function updateReplayLink(){
  matchAgain.href=replay.href;
 }
 const requestedSession=query.get('session');
-const floorSession=requestedSession?.trim()&&requestedSession.length<=128?requestedSession:match?'quick-match':'lab-preview';
+const floorSession=launch?.sessionId??(requestedSession?.trim()&&requestedSession.length<=128?requestedSession:'lab-preview');
 const stats=document.getElementById('stats'),floorStatus=document.getElementById('floor-status');
 function scheduleFrame(){if(!frameRequest)frameRequest=requestAnimationFrame(frame);}
 function assertSnapshot(s){
@@ -244,7 +251,7 @@ function resetControl(s){
  const autonomous=scenario.value.startsWith('arena')||scenario.value.startsWith('duel')||!!selectedLocation();
  controlPatient.value=!changed&&Array.from(s.fighterIds).includes(Number(old))&&old!==''?old:!changed&&old===''?'':autonomous?'':String(s.fighterIds[0]);
  controlPatient.disabled=scenario.value==='motion-review';
- const replayPlayer=first&&match?query.get('player'):null;
+ const replayPlayer=first&&launch?.player!=null?String(launch.player):null;
  if(replayPlayer!==null&&[...controlPatient.options].some(option=>option.value===replayPlayer))
   controlPatient.value=replayPlayer;
  syncPlayerCamera();
@@ -266,7 +273,7 @@ controlPatient.onchange=()=>{
 };
 // An explicit seed pins a replay. Ordinary ring resets start a fresh match.
 const requestedSeed=query.get('seed');
-const pinnedSeed=requestedSeed!==null&&/^\d{1,10}$/.test(requestedSeed)&&Number(requestedSeed)<=0xffffffff?Number(requestedSeed):null;
+const pinnedSeed=launch?launch.seed:requestedSeed!==null&&/^\d{1,10}$/.test(requestedSeed)&&Number(requestedSeed)<=0xffffffff?Number(requestedSeed):null;
 let previousRingSeed=null;
 function roundSeed(){
  if(pinnedSeed!==null)return pinnedSeed;
@@ -274,7 +281,7 @@ function roundSeed(){
  previousRingSeed=seed===previousRingSeed?(seed+1)>>>0:seed;
  return previousRingSeed;
 }
-let preferredPatients=Number(query.get('patients'))||3;
+let preferredPatients=launch?.participants??(Number(query.get('patients'))||3);
 const authoredOptions=Object.values(authoredLocations).map(loc=>new Option(loc.name,'location-'+loc.id));
 scenario.options[0].replaceWith(...authoredOptions);
 scenario.value='location-ring';
@@ -283,9 +290,8 @@ let pendingDamage=null;
 const queueDamage=amount=>{if(scenario.value==='damage'&&!paused)pendingDamage={fighterId:0,segmentId:damageSegment.value,amount};};
 document.getElementById('damage-hit').onclick=()=>queueDamage(1);document.getElementById('damage-crit').onclick=()=>queueDamage(DAMAGE.criticalDamage);
 const requestedScenario=query.get('scenario');
-if(match){
- const id=requestedScenario?.startsWith('location-')?requestedScenario.slice(9):'ring';
- scenario.value='location-'+(Object.hasOwn(authoredLocations,id)?id:'ring');
+if(launch){
+ scenario.value='location-'+launch.arenaId;
 }else if(requestedScenario&&[...scenario.options].some(o=>o.value===requestedScenario))scenario.value=requestedScenario;
 function selectedLocation(){return scenario.value==='motion-review'?authoredLocations.ring:scenario.value.startsWith('location-')?authoredLocations[scenario.value.slice(9)]??null:null;}
 function floorArenaId(){
