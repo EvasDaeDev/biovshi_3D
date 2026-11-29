@@ -29,7 +29,7 @@ test('original boss schedule and variants are represented but cannot launch as n
  assert.throws(()=>createTowerPlan(5,{small:catalog.small},0),/boss arena/);
 });
 test('cycle-local stats, record and floor generations follow legacy Tower rules',()=>{
- assert.deepEqual([1,30,31,60,61,781].map(towerFloorLabel),['1','30','A-01','A-30','B-01','AA-01']);
+ assert.deepEqual([1,30,31,60,61,781,811].map(towerFloorLabel),['1','30','A-01','A-30','B-01','Z-01','AA-01']);
  assert.deepEqual(earnedTowerStats(1),[3,4,3]);
  let progress=newTowerProgress();
  const result={winnerId:0,elapsedSeconds:1,tick:60,hits:1,detached:0};
