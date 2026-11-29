@@ -22,3 +22,18 @@ export function solveTwoBone(root: Vec3,target: Vec3,upper: number,lower: number
   const sideways=Math.sqrt(Math.max(0,upper*upper-along*along));
   return {joint:add(add(root,mul(axis,along)),mul(bend,sideways)),end:add(root,mul(axis,reach))};
 }
+
+/** Flexion is the angle between the two directed bones: 0 = straight,
+ * PI = fully folded. Clamp the radial reach before using the existing
+ * analytic IK, preserving both lengths and the chosen bend plane. */
+export interface FlexionLimits {readonly min:number;readonly max:number}
+export function solveLimitedTwoBone(root:Vec3,target:Vec3,upper:number,lower:number,pole:Vec3,limits:FlexionLimits):TwoBonePose{
+ if(![...root,...target,...pole,upper,lower,limits.min,limits.max].every(Number.isFinite)||
+  upper<=0||lower<=0||limits.min<0||limits.max>Math.PI||limits.min>limits.max)throw new RangeError('Invalid IK flexion limits or geometry');
+ const reachAt=(angle:number)=>Math.hypot(upper-lower,2*Math.sqrt(upper*lower)*Math.cos(angle/2));
+ const delta=sub(target,root),d=length(delta);
+ const reach=Math.max(reachAt(limits.max),Math.min(reachAt(limits.min),d));
+ if(d===reach)return solveTwoBone(root,target,upper,lower,pole);
+ const axis:Vec3=d>1e-10?mul(delta,1/d):[0,-1,0];
+ return solveTwoBone(root,add(root,mul(axis,reach)),upper,lower,pole);
+}
