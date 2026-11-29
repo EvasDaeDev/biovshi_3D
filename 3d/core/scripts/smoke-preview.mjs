@@ -641,6 +641,10 @@ try{
  await page.locator('form').evaluate(form=>{
   const seed=document.createElement('input');seed.type='hidden';seed.name='seed';seed.value='19';form.append(seed);
  });
+ const quickFloorSession='ci-quick-floor-'+release;
+ await page.locator('form').evaluate((form,session)=>{
+  const field=document.createElement('input');field.type='hidden';field.name='session';field.value=session;form.append(field);
+ },quickFloorSession);
  // Rendering a full textured arena on SwiftShader is not a real-time clock.
  // Keep the real renderer and all simulation rules, but reduce pixel cost
  // during this long functional check. Earlier camera/asset assertions ran
@@ -679,9 +683,25 @@ try{
  }
  assert.match(await page.locator('#match-result-title').textContent(),/Победил пациент № [01]|Ничья/);
  assert.match(await page.locator('#match-result p').textContent(),/Время боя \d+:\d{2}/);
+ // The real finished duel must automatically archive its actual settled anatomy.
+ await page.waitForFunction(()=>['saved','failed'].includes(document.getElementById('match-floor-status')?.dataset.state),{},{timeout:110000,polling:250});
+ assert.equal(await page.locator('#match-floor-status').getAttribute('data-state'),'saved',await page.locator('#match-floor-status').textContent());
+ const quickFloor=await page.evaluate(async({release,session})=>{
+  const {loadFloorHistory}=await import('/releases/'+release+'/3d/lab-next/floor-storage.js');
+  const catalog=await (await fetch('/3d/lab-next/location-catalog.json')).json();
+  const ring=catalog.ring,arena='ring@'+(ring.terrain?.revision??ring.floorRevision)+'-165';
+  const floor=await loadFloorHistory(session,arena);
+  return {arena,visuals:floor?.visuals.length??0,mounds:floor?.mounds.length??0,oil:floor?.oilMarks.length??-1,png:floor?.oilTexture?.type??null};
+ },{release,session:quickFloorSession});
+ assert.ok(quickFloor.visuals>0&&quickFloor.mounds>0,JSON.stringify(quickFloor));
+ assert.equal(quickFloor.oil,0);
+ assert.equal(quickFloor.png,'image/png');
  await page.locator('#control-patient').selectOption('0');
  await page.locator('#match-again').click();
  await page.waitForFunction(()=>{const d=document.getElementById('stats').dataset;return d.state==='running'&&d.controlled==='0'&&d.camera==='gopro';});
+ assert.equal(Number(await page.locator('#stats').getAttribute('data-floor-visuals')),quickFloor.visuals);
+ assert.equal(Number(await page.locator('#stats').getAttribute('data-floor-mounds')),quickFloor.mounds);
+ assert.equal(await page.locator('#stats').getAttribute('data-baked-oil'),'2048');
  await page.locator('#match-preparation').waitFor({state:'hidden',timeout:15000});
  const replayStart=await page.locator('#stats').evaluate(e=>Number(e.dataset.controlledZ));
  await page.keyboard.down('KeyW');
@@ -691,6 +711,13 @@ try{
  await page.locator('#match-main-menu').click();
  await page.locator('#launch-game').waitFor({state:'visible'});
  assert.equal(await page.locator('canvas').count(),0);
+ // Abandoning the second, unfinished round must not append or clear its floor.
+ const retained=await page.evaluate(async({release,session,arena})=>{
+  const {loadFloorHistory}=await import('/releases/'+release+'/3d/lab-next/floor-storage.js');
+  const floor=await loadFloorHistory(session,arena);
+  return {visuals:floor?.visuals.length,mounds:floor?.mounds.length,png:floor?.oilTexture?.type};
+ },{release,session:quickFloorSession,arena:quickFloor.arena});
+ assert.deepEqual(retained,{visuals:quickFloor.visuals,mounds:quickFloor.mounds,png:quickFloor.png});
  await page.goto(base+'/3d/lab-next/pose-editor.html');
  await page.waitForFunction(()=>document.getElementById('viewport')?.dataset.segments==='17',{},{timeout:45000});
  const editorViewport=page.locator('#viewport'),reference=page.locator('#reference-geometry');

@@ -2,6 +2,7 @@ import {BattlefieldAudio} from './footstep-audio.js';
 import {loadArenaCatalog,populatePatientCounts} from './arena-options.js';
 import {loadRingModel,loadCrossModel,loadBiolabModel} from './arena-model.js';
 import {MatchFlow} from './match-flow.js';
+import {RoundFloorTransition,waitForSettled,boundedBake} from './round-floor-transition.js';
 import {resolveMatchLaunch,matchSetupParameters} from '../core/dist/session/quick-match.js';
 import {DAMAGE} from '../core/dist/combat/damage.js';
 import {FrameMeter,RoundClock} from './round-telemetry.js';
@@ -226,6 +227,7 @@ if(launch){
  for(const link of document.querySelectorAll('#match-exit,#match-back-setup'))link.href=setup.href;
 }
 const matchAgain=document.getElementById('match-again');
+let matchArchive=null,navigationPending=false;
 function updateReplayLink(){
  if(!match)return;
  const replay=new URL(location.href);
@@ -393,7 +395,7 @@ function reset(savedFloor=null,surface=null){try{if(frameRequest)cancelAnimation
    mesh.rotation.y=-Math.atan2(dz,dx);
    scene.add(mesh);wallMeshes.push(mesh);
   }
- }else for(const w of config.walls??[]){const m=new THREE.Mesh(new THREE.BoxGeometry(w.maxX-w.minX,w.height,w.maxZ-w.minZ),wallMaterial);m.castShadow=m.receiveShadow=true;m.position.set((w.minX+w.maxX)/2,w.height/2,(w.minZ+w.maxZ)/2);scene.add(m);wallMeshes.push(m);}for(const m of debrisMeshes.values()){scene.remove(m);disposePatientVisual(m);}debrisMeshes.clear();segmentTints.reset();cooling.reset();hitParticles.reset();roundClock.reset();match?.reset();for(const m of moundMeshes.values())scene.remove(m);moundMeshes.clear();moundView=null;core.initialize({...config,patientPoses,patientScale:PATIENT_SCALE});pendingDamage=null;damageControls.hidden=scenario.value!=='damage';damageSegment.replaceChildren();if(!damageControls.hidden){for(const part of core.getSnapshot().health[0].segments){const o=document.createElement('option');o.value=part.id;o.textContent=part.id;damageSegment.append(o);}damageSegment.value='R.upperArm';}if(scenario.value==='corpse'){core.incapacitate(1);for(const e of core.drainEvents())debris.accept(e);}playback.reset();motionPeak=motionLast=null;clearPlayerInput(true);last=null;checkSnapshot=true;resetFrameHistory();assertSnapshot(currentFrame.state);cameraControl.reset(currentFrame.state);resetControl(currentFrame.state);
+ }else for(const w of config.walls??[]){const m=new THREE.Mesh(new THREE.BoxGeometry(w.maxX-w.minX,w.height,w.maxZ-w.minZ),wallMaterial);m.castShadow=m.receiveShadow=true;m.position.set((w.minX+w.maxX)/2,w.height/2,(w.minZ+w.maxZ)/2);scene.add(m);wallMeshes.push(m);}for(const m of debrisMeshes.values()){scene.remove(m);disposePatientVisual(m);}debrisMeshes.clear();segmentTints.reset();cooling.reset();hitParticles.reset();roundClock.reset();match?.reset();if(match)resetMatchArchive();for(const m of moundMeshes.values())scene.remove(m);moundMeshes.clear();moundView=null;core.initialize({...config,patientPoses,patientScale:PATIENT_SCALE});pendingDamage=null;damageControls.hidden=scenario.value!=='damage';damageSegment.replaceChildren();if(!damageControls.hidden){for(const part of core.getSnapshot().health[0].segments){const o=document.createElement('option');o.value=part.id;o.textContent=part.id;damageSegment.append(o);}damageSegment.value='R.upperArm';}if(scenario.value==='corpse'){core.incapacitate(1);for(const e of core.drainEvents())debris.accept(e);}playback.reset();motionPeak=motionLast=null;clearPlayerInput(true);last=null;checkSnapshot=true;resetFrameHistory();assertSnapshot(currentFrame.state);cameraControl.reset(currentFrame.state);resetControl(currentFrame.state);
   stats.dataset.graded=String(config.gradedSurface?.length??0);
   stats.dataset.patients=String(config.fighters.length);
   stats.dataset.location=location?.id??'';
@@ -527,6 +529,62 @@ pauseButton.onclick=()=>{
  };
  scenario.onchange=()=>{scenario.blur();void restoreScenario();};
  patientCount.onchange=()=>{preferredPatients=Number(patientCount.value);if(selectedLocation()&&scenario.value!=='motion-review')void restoreScenario();};
+ // Both the lab and the product use the same P4 floor capture and 2048 PNG.
+ async function captureRoundFloor(arena,state){
+  const saved=debris.exportSettledFloor(arena,[],roundPortraits);
+  const stains=[...(debris.archiveFloor?.oilMarks??[]),...state.oilMarks,...debris.bodyPoolSnapshot()];
+  let surface=bakedSurface,texture=bakedBlob;
+  if(stains.length){
+   surface=bakedOil.compose(bakedSurface,stains);
+   texture=await boundedBake(encodeBakedOil,surface);
+  }
+  return {surface,archive:{...saved,oilMarks:[],...(texture?{oilTexture:texture}:{})}};
+ }
+ const matchFloorStatus=document.getElementById('match-floor-status');
+ const retryFloor=document.getElementById('match-retry-save'),skipFloor=document.getElementById('match-skip-save');
+ function resetMatchArchive(){
+  navigationPending=false;
+  const operation=floorOperation,arena=floorArenaId();
+  const current=()=>matchArchive===controller&&floorOperation===operation&&floorArenaId()===arena;
+  const controller=new RoundFloorTransition(async()=>{
+   await waitForSettled(()=>debris.isFloorSettled(),{current});
+   const state=core.getSnapshot();
+   if(!state.fight.ended||!current())throw Error('Раунд уже сменился');
+   const {archive}=await captureRoundFloor(arena,state);
+   if(!current())throw Error('Раунд уже сменился');
+   await saveFloorHistory(floorSession,arena,archive);
+  },(state,error)=>{
+   if(!current())return;
+   matchFloorStatus.dataset.state=state;
+   matchFloorStatus.textContent=state==='saving'?'Ожидаем остановки тел и сохраняем пол…':
+    state==='saved'?'Пол сохранён.':state==='skipped'?'Продолжение без сохранения этого раунда.':
+    state==='failed'?'Пол не сохранён: '+(error?.message??String(error))+'. Предыдущий архив сохранён.':'';
+   retryFloor.hidden=skipFloor.hidden=state!=='failed';
+  });
+  matchArchive=controller;
+  matchFloorStatus.dataset.state='idle';matchFloorStatus.textContent='';
+  retryFloor.hidden=skipFloor.hidden=true;
+ }
+ if(match){
+  match.result.addEventListener('eccepry:round-ended',()=>{void matchArchive.run();});
+  retryFloor.onclick=()=>{void matchArchive.run(true);};
+  skipFloor.onclick=()=>{matchArchive.skip();};
+  for(const link of document.querySelectorAll('#match-exit,#match-main-menu,#match-result nav a')){
+   link.addEventListener('click',async event=>{
+    // Leaving an unfinished round retains the previous archive unchanged.
+    if(!match.outcome)return;
+    event.preventDefault();
+    if(navigationPending)return;
+    navigationPending=true;
+    const controller=matchArchive;
+    const destination=link.href;
+    const ok=await controller.run();
+    if(controller!==matchArchive)return;
+    navigationPending=false;
+    if(ok)location.assign(destination);
+   });
+  }
+ }
  const nextRound=document.getElementById('next-round');
  nextRound.onclick=async()=>{
   // A premature click must not invalidate an in-flight load or clear.
@@ -535,17 +593,13 @@ pauseButton.onclick=()=>{
   try{
    const state=core.getSnapshot();
    if(!state.fight.ended)throw new Error('Сначала необходимо завершить бой.');
-   const saved=debris.exportSettledFloor(arena,[],roundPortraits);
-   const stains=[...(debris.archiveFloor?.oilMarks??[]),...state.oilMarks,...debris.bodyPoolSnapshot()];
+   // As before, an early lab click must not suspend an unfinished physical world.
+   if(!debris.isFloorSettled())throw Error('Дождитесь остановки физических тел.');
    const operation=++floorOperation;
    suspendRound('Запекание пятен и сохранение пола…');
-   let surface=bakedSurface,texture=bakedBlob;
-   try{
-    if(stains.length){
-     surface=bakedOil.compose(bakedSurface,stains);
-     texture=await encodeBakedOil(surface);
-    }
-   }catch(error){
+   let surface,archive;
+   try{({surface,archive}=await captureRoundFloor(arena,state));}
+   catch(error){
     if(operation===floorOperation&&arena===floorArenaId()){
      window.labStartup.ready();scheduleFrame();
      floorStatus.textContent=error.message;
@@ -553,7 +607,6 @@ pauseButton.onclick=()=>{
     return;
    }
    if(operation!==floorOperation||arena!==floorArenaId())return;
-   const archive={...saved,oilMarks:[],...(texture?{oilTexture:texture}:{})};
    let warning='';
    try{await saveFloorHistory(floorSession,arena,archive);}
    catch(error){warning='Следующий раунд запущен, но запись пола не удалась: '+error.message;}

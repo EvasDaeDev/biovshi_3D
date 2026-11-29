@@ -222,6 +222,9 @@ export class DebrisWorld {
  syncBodies(core){this.incapacitated.sync(core);}
  bodyPoolSnapshot(){return this.incapacitated.poolSnapshot();}
  archivedOilSnapshot(){return this.archiveFloor?.oilMarks.map(o=>({...o,point:[...o.point]}))??[];}
+ isFloorSettled(){
+  return !this.flights.size&&!this.items.length&&!this.branches.some(b=>!b.settled)&&!this.bodySnapshot().some(b=>!b.settled);
+ }
  /** Never flatten a falling ragdoll into saved scenery. Fully settled visual
   * geometry and hidden cone colliders are serialized independently. */
  exportSettledFloor(arenaId,oilMarks=[],portraits=new Map()){
