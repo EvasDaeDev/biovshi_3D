@@ -19,7 +19,7 @@ const smooth=(t:number)=>{const v=Math.max(0,Math.min(1,t));return v*v*(3-2*v);}
 export interface UnitStrikeRequest {readonly limbId:string;readonly targetId:number;readonly aim:Vec3;readonly targetRadius:number}
 interface ActiveStrike {readonly option:UnitAttackOption;readonly targetId:number;aim:Vec3;readonly start:number;readonly tempo:number;readonly kick?:UnitKickBalance;resolved:boolean}
 export interface UnitStrikeSnapshot {readonly limbId:string;readonly source:string;readonly targetId:number;readonly phase:StrikePhase;readonly resolved:boolean}
-function supported(unit:CompiledUnitAnatomy,o:UnitAttackOption):boolean{
+export function supportsUnitStrikeChain(unit:CompiledUnitAnatomy,o:Pick<UnitAttackOption,'chain'>):boolean{
  if(o.chain.length<1||o.chain.length>3)return false;
  for(let i=0;i<o.chain.length;i++){
   const id=o.chain[i]!,part=unit.anatomy.get(id)!,link=unit.transforms.get(id)!;
@@ -81,7 +81,7 @@ export class UnitStrikeState {
    if(!eligible(part.id))continue;
    const middle:Vec3=mul(add(part.a,part.b),.5);
    for(const option of unitAttackOptions(this.unit,base,{target:middle,targetRadius:part.radius+Math.hypot(...sub(part.b,part.a))*.5,planted,staminaFraction:this.stamina.fraction,reserved:this.reserved})){
-    if(option.role==='leg'&&(!tactics.kickBias||this.active.length>0||this.stamina.fraction<.35)||option.gap>1e-6||tick<(this.last.get(option.limbId)??-Infinity)||!supported(this.unit,option))continue;
+    if(option.role==='leg'&&(!tactics.kickBias||this.active.length>0||this.stamina.fraction<.35)||option.gap>1e-6||tick<(this.last.get(option.limbId)??-Infinity)||!supportsUnitStrikeChain(this.unit,option))continue;
     const aim=closestAim(option.origin,part),distance=Math.hypot(...sub(aim,option.origin));
     if(distance>option.reach+part.radius+1e-6)continue;
     const request={limbId:option.limbId,targetId,aim,targetRadius:part.radius};
@@ -121,7 +121,7 @@ export class UnitStrikeState {
   if(this.active.length>=this.maxChannels||this.active.some(a=>a.kick)||this.reserved.includes(request.limbId)||tick<(this.last.get(request.limbId)??-Infinity))return false;
   const q:UnitAttackQuery={target:request.aim,targetRadius:request.targetRadius,planted,staminaFraction:this.stamina.fraction,reserved:this.reserved};
   const option=unitAttackOptions(this.unit,pose,q).find(o=>o.limbId===request.limbId);
-  if(!option||option.gap>1e-6||!supported(this.unit,option))return false;
+  if(!option||option.gap>1e-6||!supportsUnitStrikeChain(this.unit,option))return false;
   const tempo=this.stamina.attackTempo;
   const kick=option.role==='leg'?planUnitKick(this.unit,pose,planted,option.limbId,heading):null;
   if(option.role==='leg'&&(this.active.length>0||!kick||this.stamina.fraction<.35))return false;

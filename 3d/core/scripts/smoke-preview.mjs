@@ -37,6 +37,13 @@ try{
  assert.equal(await page.locator('#unit option').count(),6);
  await page.locator('#authoring summary').click();
  await page.locator('#joint').selectOption('head');
+ const beforeAdd=Number(await page.locator('#rig-state').getAttribute('data-segments'));
+ await page.locator('#new-part-id').fill('test-antenna');await page.locator('#add-part').click();
+ assert.equal(Number(await page.locator('#rig-state').getAttribute('data-segments')),beforeAdd+1);
+ assert.equal(await page.locator('#joint').inputValue(),'test-antenna');
+ await page.locator('#remove-part').click();
+ assert.equal(Number(await page.locator('#rig-state').getAttribute('data-segments')),beforeAdd);
+ await page.locator('#joint').selectOption('head');
  await page.locator('#author-hp').fill('13');await page.locator('#apply-segment').click();
  assert.match(await page.locator('#segment-health').textContent(),/13 \/ 13 HP/);
  const validDraft=await page.locator('#anatomy-json').inputValue();

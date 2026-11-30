@@ -11,7 +11,8 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 300px;min-height:75vh}#vie
 <main><section id="viewport" aria-label="Геометрия рига"></section><aside>
 <label>Существо<select id="unit" disabled></select></label>
 <p id="rig-state" role="status" data-state="loading">Загрузка…</p>
-<p id="rig-summary"></p>
+<p id="rig-summary"></p><p id="capability-status" class="hint"></p>
+<details><summary>GLB: проверка и предпросмотр</summary><button id="check-model">Проверить модель из каталога</button><label>Локальный GLB<input id="import-model" type="file" accept=".glb,model/gltf-binary"></label><label><input id="model-preview" type="checkbox" disabled> Показывать совместимую модель</label><p id="model-status" role="status">Капсулы: GLB не проверен</p><p class="hint">Требуются точные segment_id и bone_a_blender, bone_b_blender, bone_length_m, radius_m. Пока только жёсткие сегменты; ragdoll и обломки отображаются капсулами.</p></details>
 <label>Обзор <output id="view-value">35°</output><input id="view" type="range" min="-180" max="180" value="35"></label>
 <label>Сустав<select id="joint"></select></label>
 <div id="angles"></div><button id="reset-pose" disabled>Нейтральная поза</button>
@@ -20,10 +21,11 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 300px;min-height:75vh}#vie
 <label>Радиус, м<input id="author-radius" type="number" min=".001" max="1" step="any"></label><label>Длина, м<input id="author-length" type="number" min="0" max="3" step="any"></label><label>HP<input id="author-hp" type="number" min="1" step="1"></label>
 <label><input id="author-protected" type="checkbox"> Защищён от отделения</label>
 <label>Смещение XYZ, м<input id="author-offset" type="text"></label><label>Bind XYZ, градусы<input id="author-bind" type="text"></label><label>Min XYZ, градусы<input id="author-min" type="text"></label><label>Max XYZ, градусы<input id="author-max" type="text"></label><button id="apply-segment">Применить сегмент</button>
-<label>Копировать конечность<select id="clone-source"></select></label><label>Новый ID<input id="clone-id" type="text" placeholder="L.arm.3"></label><label>Доп. смещение XYZ, м<input id="clone-offset" value="0, 0, 0.25"></label><button id="clone-limb">Добавить копию цепи</button>
+<h3>Топология</h3><p class="hint">Выберите сегмент кликом в сцене или в списке.</p><label>Родитель отрыва<select id="damage-parent"></select></label><label>Родитель трансформации<select id="transform-parent"></select></label><label>Позиция на родителе (0–1)<input id="parent-t" type="number" min="0" max="1" step="any"></label><label>Позиция пивота ребёнка (0–1)<input id="child-t" type="number" min="0" max="1" step="any"></label><button id="apply-parent">Применить связи</button><label>Новый ID дочернего сегмента<input id="new-part-id"></label><button id="add-part">Добавить сегмент</button><button id="remove-part">Удалить выбранный лист</button>
+<label>Копировать конечность<select id="clone-source"></select></label><label>Новый ID<input id="clone-id" type="text" placeholder="L.arm.3"></label><label>Доп. смещение XYZ, м<input id="clone-offset" value="0, 0, 0.25"></label><button id="clone-limb">Добавить копию цепи</button><button id="remove-limb">Удалить выбранную цепь</button>
 <label>Анатомия (JSON, углы в радианах)<textarea id="anatomy-json" rows="12" spellcheck="false"></textarea></label><label>Поведение (JSON)<textarea id="behavior-json" rows="8" spellcheck="false"></textarea></label>
 <button id="apply-anatomy">Проверить и применить JSON</button><label>Импорт anatomy.json или пакета<input id="import-unit" type="file" accept=".json,application/json"></label><button id="export-anatomy">Экспорт anatomy.json</button><button id="export-behavior">Экспорт behavior.json</button><button id="export-bundle">Экспорт пакета</button><p id="author-status" role="status"></p>
-<p class="hint">Связи, цепочки, добавление и удаление произвольных сегментов доступны через JSON. Валидная анатомия не гарантирует поддержку произвольной топологии текущим IK ходьбы или атак.</p></details>
+<p class="hint">Произвольные сложные изменения цепочек также доступны через JSON. Валидная анатомия не гарантирует поддержку произвольной топологии текущим IK ходьбы или атак.</p></details>
 <h2>Опоры и повреждения</h2>
 <label><input type="checkbox" id="show-support" checked> Центр массы и область опоры</label>
 <p id="support-summary"></p><p id="unit-health"></p><p id="segment-health"></p>

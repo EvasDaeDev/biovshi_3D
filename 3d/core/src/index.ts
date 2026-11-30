@@ -99,3 +99,6 @@ export {angleDelta,unitRootClearance,unitManeuverCommand,UNIT_MANEUVER} from './
 export type {UnitManeuverCommand} from './combat/unit-maneuver.js';
 
 export {recoverUnitArm,UNIT_ARM_RECOVERY_TICKS} from './rig/unit-arm-recovery.js';
+
+export {unitCapabilities} from './session/unit-capabilities.js';
+export type {UnitCapabilities} from './session/unit-capabilities.js';
