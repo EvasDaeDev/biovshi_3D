@@ -15,7 +15,7 @@ export class UnitRagdollWorld{
    this.world=new R.World({x:0,y:-9.81,z:0});this.world.timestep=FIXED_DT;
    const floor=this.world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(0,-.2,0));
    this.world.createCollider(R.ColliderDesc.cuboid(100,.2,100).setFriction(.95),floor);
-   this.rag=createRagdoll(R,this.world,handoff.pose,handoff.direction,0,handoff.motion,unit.transforms);
+   this.rag=createRagdoll(R,this.world,handoff.pose,handoff.direction,0,handoff.motion,unit.transforms,handoff.hinges??[]);
   }catch(error){this.dispose();throw error;}
  }
  step(ticks){
@@ -41,7 +41,7 @@ export class UnitRagdollWorld{
  freeze(pose,reason){this.settled=pose;this.settleReason=reason;removeRagdoll(this.world,this.rag);this.rag=null;}
  snapshot(){
   if(!this.world)throw Error('Ragdoll world disposed');
-  return {parts:this.settled??ragdollPose(this.rag),settled:!!this.settled,settleReason:this.settleReason,age:this.age,dynamicBodies:this.rag?.nodes.length??0,joints:this.rag?.joints.length??0,speed:this.rag?ragdollMotion(this.rag).speed:0};
+  return {parts:this.settled??ragdollPose(this.rag),settled:!!this.settled,settleReason:this.settleReason,age:this.age,dynamicBodies:this.rag?.nodes.length??0,joints:this.rag?.joints.length??0,hinges:this.rag?.joints.filter(j=>j.hinge).length??0,speed:this.rag?ragdollMotion(this.rag).speed:0};
  }
  dispose(){this.world?.free();this.world=null;this.rag=null;this.settled=null;}
 }

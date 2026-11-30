@@ -82,6 +82,7 @@ try{
  assert.equal(await page.locator('#rig-state').getAttribute('data-fall'),'dynamic');
  assert.equal(await page.locator('#rig-state').getAttribute('data-fall-bodies'),'26');
  assert.equal(await page.locator('#rig-state').getAttribute('data-fall-joints'),'25');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-fall-hinges'),'6');
  assert.equal(await page.locator('#rig-state').getAttribute('data-fall-reason'),'manual');
  assert.ok(await page.locator('#walk-second').isDisabled());
  await page.locator('#fall-step').click();

@@ -89,11 +89,11 @@ function redraw(){
  $('reset-pose').disabled=!!fall;
  for(const slider of $('angles').querySelectorAll('input'))if(fall)slider.disabled=true;
  state.dataset.fall=physical?(physical.settled?'settled':'dynamic'):'idle';
- state.dataset.fallBodies=String(physical?.dynamicBodies??0);state.dataset.fallJoints=String(physical?.joints??0);state.dataset.fallTicks=String(physical?.age??0);
+ state.dataset.fallBodies=String(physical?.dynamicBodies??0);state.dataset.fallJoints=String(physical?.joints??0);state.dataset.fallHinges=String(physical?.hinges??0);state.dataset.fallTicks=String(physical?.age??0);
  const warning=monitor.snapshot();
  state.dataset.fallSettleReason=physical?.settleReason??'';state.dataset.fallReason=fallReason;state.dataset.fallPending=warning.pending??'';state.dataset.fallPendingTicks=String(warning.ticks);
  $('auto-fall').disabled=!!fall;
- $('fall-status').textContent=physical?(fallLabels[fallReason]+' · '+(physical.settled?(physical.settleReason==='deadline'?'Статика · лимит 5 с':'Покой · геометрия сохранена'):'Падение · '+(physical.age/60).toFixed(1)+' с · тел '+physical.dynamicBodies+' · суставов '+physical.joints)):warning.pending?'Риск: '+fallLabels[warning.pending]+' · '+warning.ticks+' тиков':'';
+ $('fall-status').textContent=physical?(fallLabels[fallReason]+' · '+(physical.settled?(physical.settleReason==='deadline'?'Статика · лимит 5 с':'Покой · геометрия сохранена'):'Падение · '+(physical.age/60).toFixed(1)+' с · тел '+physical.dynamicBodies+' · суставов '+physical.joints+' · шарниров '+physical.hinges)):warning.pending?'Риск: '+fallLabels[warning.pending]+' · '+warning.ticks+' тиков':'';
  const walk=pose.walk;
  state.dataset.walkDistance=String(walk?.distance??0);state.dataset.walkSteps=String(walk?.steps??0);
  state.dataset.walkSwing=walk?.swing??'';state.dataset.walkStopped=String(walk?.stopped??false);

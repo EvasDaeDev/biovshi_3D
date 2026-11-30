@@ -8,6 +8,8 @@ import {UnitWalk,type UnitWalkSnapshot} from '../rig/unit-walk.js';
 import {captureSegmentMotion} from '../animation/handoff-motion.js';
 import {FIXED_DT} from '../fixed-clock.js';
 import type {SegmentMotion} from '../types.js';
+import type {JointFrame} from '../rig/joint-rig.js';
+import {captureRagdollHinges} from '../rig/ragdoll-hinges.js';
 
 export interface UnitRigSnapshot {
  readonly tick:number;
@@ -36,6 +38,8 @@ export class UnitRigState {
  private motion:readonly SegmentMotion[]=[];
  private walker:UnitWalk|null=null;
  private readonly neutral:readonly PhysicsSegmentPose[];
+ private readonly neutralFrames:ReadonlyMap<string,JointFrame>;
+ private frames:ReadonlyMap<string,JointFrame>;
  constructor(readonly unit:CompiledUnitAnatomy,seed=1){
   if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff)throw Error('Invalid diagnostic seed');
   this.rng=seed;
@@ -45,6 +49,7 @@ export class UnitRigState {
   const neutral=groundedUnitPose(unit);
   this.origin=neutral.frames.get(unit.transforms.rootId)!.pivot;
   this.neutral=neutral.segments;
+  this.neutralFrames=neutral.frames;this.frames=neutral.frames;
   this.parts=neutral.segments;
  }
  private random=()=>{this.rng=(Math.imul(this.rng,1664525)+1013904223)>>>0;return this.rng/4294967296;};
@@ -52,6 +57,7 @@ export class UnitRigState {
   this.walker=null;this.motion=[];
   const live=new Set(this.active),pose=this.unit.joints.solve(this.origin,angles);
   this.parts=pose.segments.filter(p=>live.has(p.id));
+  this.frames=pose.frames;
  }
  hit(id:string,amount:number):UnitRigHit|null{
   const damage=this.health.apply(id,amount,this.tick);
@@ -81,6 +87,7 @@ export class UnitRigState {
   if(!Number.isSafeInteger(ticks)||ticks<1||ticks>3600)throw Error('Invalid walking tick count');
   if(this.health.endurance===0)return;
   this.walker??=new UnitWalk(this.unit,this.neutral);
+  this.frames=this.neutralFrames;
   for(let i=0;i<ticks;i++){
    if(this.health.endurance===0)break;
    const previous=this.parts;
@@ -94,7 +101,7 @@ export class UnitRigState {
  handoff(){
   const support=analyzeSupport(this.parts,()=>0),[x,z]=support.correction,n=Math.hypot(x,z);
   const direction:Vec3=n>1e-8?[-x/n,0,-z/n]:[0,0,-1];
-  return {pose:this.parts.map(p=>({...p,a:[...p.a] as Vec3,b:[...p.b] as Vec3})),motion:this.motion.map(p=>({...p,linear:[...p.linear] as Vec3,angular:[...p.angular] as Vec3})),direction};
+  return {pose:this.parts.map(p=>({...p,a:[...p.a] as Vec3,b:[...p.b] as Vec3})),motion:this.motion.map(p=>({...p,linear:[...p.linear] as Vec3,angular:[...p.angular] as Vec3})),direction,hinges:captureRagdollHinges(this.unit,this.parts,this.frames,this.walker!==null)};
  }
  snapshot():UnitRigSnapshot{
   const limbs=this.unit.limbs.availability(this.active),support=analyzeSupport(this.parts,()=>0);

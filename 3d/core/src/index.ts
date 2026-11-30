@@ -26,6 +26,8 @@ export { UnitRigState } from './session/unit-rig-state.js';
 export type { UnitRigSnapshot,UnitRigHit } from './session/unit-rig-state.js';
 export { UnitWalk } from './rig/unit-walk.js';
 export type { UnitWalkSnapshot } from './rig/unit-walk.js';
+export { captureRagdollHinges } from './rig/ragdoll-hinges.js';
+export type { RagdollHinge } from './rig/ragdoll-hinges.js';
 export { UnitFallMonitor,UNIT_FALL_POLICY } from './rig/unit-fall-monitor.js';
 export type { UnitFallReason,UnitFallStatus } from './rig/unit-fall-monitor.js';
 export type { HealthSnapshot,SegmentHealth,IncapacitationCause,DamageResult } from './combat/damage.js';
