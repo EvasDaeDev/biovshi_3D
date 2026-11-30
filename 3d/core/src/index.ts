@@ -90,3 +90,6 @@ export {compileUnitCombatProfile,DEFAULT_UNIT_COMBAT_PROFILE} from './combat/uni
 export type {UnitCombatProfile} from './combat/unit-combat-profile.js';
 export type {UnitDuelIntent} from './session/unit-duel-state.js';
 export type {UnitWalkDirection} from './rig/unit-walk.js';
+
+export {planUnitKick,unitKickBase,unitKickSupported,KICK_PREP_TICKS,KICK_RETURN_TICKS} from './rig/unit-kick-balance.js';
+export type {UnitKickBalance} from './rig/unit-kick-balance.js';

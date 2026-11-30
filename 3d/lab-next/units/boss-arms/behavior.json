@@ -5,5 +5,7 @@
   "restBelow": 0.28,
   "resumeAbove": 0.62,
   "decisionTicks": 12,
-  "maxChannels": 2
+  "maxChannels": 2,
+  "kickBias": 0,
+  "injuryBias": 0.28
 }

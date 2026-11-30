@@ -41,7 +41,7 @@ function redraw(){
   const h=actor.rig.health,st=actor.stamina;
   $('health-'+suffix).textContent='Выносливость '+Math.ceil(h.endurance)+' / '+Math.ceil(h.maxEndurance)+' · потеряно '+h.lostSegments+' · '+(actor.fall?'выбыл: '+actor.fall:'активен');
   $('stamina-'+suffix).max=st.maximum;$('stamina-'+suffix).value=st.current;
-  $('strike-'+suffix).textContent='Стамина '+Math.ceil(st.current)+' / '+Math.ceil(st.maximum)+' · '+({hold:'стойка',approach:'сближение',retreat:'отход',rest:'восстановление',attack:'атака'}[actor.intent])+' · '+(actor.strikes.map(v=>v.limbId+' '+v.phase).join(', ')||'нет атаки');
+  $('strike-'+suffix).textContent='Стамина '+Math.ceil(st.current)+' / '+Math.ceil(st.maximum)+' · '+({hold:'стойка',approach:'сближение',retreat:'отход',rest:'восстановление',attack:'атака'}[actor.intent])+' · давление '+Math.round(actor.pressure)+(actor.countering?' · контратака':'')+' · '+(actor.strikes.map(v=>v.limbId+' '+v.phase).join(', ')||'нет атаки');
   $('attack-'+suffix).disabled=!!actor.fall||s.actors.some(v=>v.id!==actor.id&&v.fall);
  }
  for(const branch of s.branches)for(const p of branch.parts)meshPart('branch:'+branch.id+':'+p.id,p,0x777e76,seen);
