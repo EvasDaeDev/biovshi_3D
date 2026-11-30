@@ -671,7 +671,7 @@ pauseButton.onclick=()=>{
 addEventListener('resize',()=>{cameraControl.resize(innerWidth/innerHeight);renderer.setSize(innerWidth,innerHeight);});
 const v=a=>new THREE.Vector3(...a),basis=new THREE.Matrix4(),priorRotation=new THREE.Quaternion();
 function frameRotation(f,out){return out.setFromRotationMatrix(basis.makeBasis(v(f.x),v(f.y),v(f.z)));}
-function frame(now){frameRequest=0;const cpuStart=performance.now();try{const dt=last===null?0:(now-last)/1000;last=now;playback.advance(match?match.advance(dt,document.hidden||paused):dt,tickFrame,document.hidden);const s=currentFrame.state,prior=previousFrame.state,alpha=playback.alpha;patientHud.draw(s);const time=roundClock.sample(s);match?.showResult(s,time);audioSettings.selectMusic(match&&!s.fight.ended&&match.remaining<=0?'music':'menuMusic');if(time!==clockOutput.textContent)clockOutput.textContent=time;if(checkSnapshot){assertSnapshot(s);checkSnapshot=false;}
+function frame(now){frameRequest=0;const cpuStart=performance.now();try{const dt=last===null?0:(now-last)/1000;last=now;playback.advance(match?match.advance(dt,document.hidden||paused):dt,tickFrame,document.hidden);const s=currentFrame.state,prior=previousFrame.state,alpha=playback.alpha;patientHud.draw(s,roundIdentities);const time=roundClock.sample(s);match?.showResult(s,time);audioSettings.selectMusic(match&&!s.fight.ended&&match.remaining<=0?'music':'menuMusic');if(time!==clockOutput.textContent)clockOutput.textContent=time;if(checkSnapshot){assertSnapshot(s);checkSnapshot=false;}
  for(const mesh of meshes.values())mesh.visible=false;
  const tinted=[],renderTick=prior.tick+(s.tick-prior.tick)*alpha;
  s.rigSegments.forEach((parts,i)=>{

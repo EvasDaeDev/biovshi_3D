@@ -10,7 +10,7 @@ const policy={defaultHP:5,hp:{sensor:12,core:8},traumaWeights:{sensor:2},vitalSe
 test('standard damage policy preserves every P4 branch, HP, trauma weight and failure role',()=>{
  for(const part of LAB_SEGMENTS){
   const rule=STANDARD_DAMAGE_RULES.get(part.id);
-  assert.equal(rule.maxHp,part.id==='head'?8:part.id==='pelvis'?5:4);
+  assert.equal(rule.maxHp,part.id==='head'?7:part.id==='pelvis'?4:3);
   assert.equal(rule.traumaWeight,part.id==='head'?1.5:1);
   assert.deepEqual(rule.sever,part.id==='pelvis'||part.id==='abdomen'?['pelvis',...severingChain('L.upperLeg'),...severingChain('R.upperLeg')]:severingChain(part.id));
   assert.equal(STANDARD_DAMAGE_RULES.isVital(part.id),part.id==='head');
@@ -35,7 +35,7 @@ test('custom anatomy uses its own HP, branch loss, vital ID and capacity',()=>{
  assert.equal(independent.apply('drive',5,0).detached.length,0);
  assert.equal(independent.chestDestroyed,true);
  assert.equal(independent.snapshot().cause,null);
- assert.equal(new DamageState(['head']).snapshot().segments[0].maxHp,8);
+ assert.equal(new DamageState(['head']).snapshot().segments[0].maxHp,7);
 });
 test('explicit sever override and immutable compiled rules do not alter original graph',()=>{
  const custom={...policy,severOverrides:{core:['arm-3','claw-3']},hp:{...policy.hp}};

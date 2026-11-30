@@ -34,6 +34,19 @@ export function anatomicalBoneFrame(p:PhysicsSegmentPose,parts:readonly PhysicsS
    if(dot(front,front)>1e-10)return boneFrame(p.a,p.b,front);
   }
  }
+ if(/Arm$|Leg$/.test(p.id)&&dot(axis,axis)>1e-12){
+  // Transport the transverse axis from the resting downward direction.
+  // Unlike cross(lateral,axis), it remains continuous as a limb crosses
+  // the lateral axis in a strike. The sole antipode is straight overhead.
+  const y=norm(axis),spine=parts.find(v=>v.id==='abdomen');
+  const rawDown:Vec3=spine?sub(spine.a,spine.b):[0,-1,0];
+  const down=project(rawDown,lateral),rest:Vec3=dot(down,down)>1e-8?norm(down):[0,-1,0];
+  const c=Math.max(-1,Math.min(1,dot(rest,y))),k=cross(rest,y);
+  const a=cross(k,lateral),b=cross(k,a);
+  const transported:Vec3=c>-.999999?[lateral[0]+a[0]+b[0]/(1+c),lateral[1]+a[1]+b[1]/(1+c),lateral[2]+a[2]+b[2]/(1+c)]:lateral;
+  const x=project(transported,y);
+  if(dot(x,x)>1e-8)return boneFrame(p.a,p.b,cross(norm(x),y));
+ }
  if(p.id==='abdomen'||p.id==='neck'||/Arm$|Leg$/.test(p.id)){
   // The transverse axis is stable throughout a crawl. If a limb becomes
   // almost exactly lateral, use the torso's dorsal axis instead of a

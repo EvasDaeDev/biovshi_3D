@@ -2,7 +2,7 @@ import {STANDARD_ANATOMY} from '../rig/anatomy.js';
 import {DamageRules} from './damage-rules.js';
 /** Native 3D rules, sourced from src/config.js and src/robot/{robot,anatomy}.js.
  * Endurance is the remaining v1 trauma budget, reduced by lost anatomy. */
-export const DAMAGE=Object.freeze({segmentHP:4,headHP:8,pelvisHP:5,invulnerabilitySeconds:.28,traumaThreshold:35,criticalDamage:3,headMultiplier:1.5,lostCapacityFraction:.4});
+export const DAMAGE=Object.freeze({segmentHP:3,headHP:7,pelvisHP:4,invulnerabilitySeconds:.28,traumaThreshold:35,criticalDamage:3,headMultiplier:1.5,lostCapacityFraction:.4});
 export type IncapacitationCause='head-loss'|'torso-failure'|'trauma'|'oil-loss'|'manual';
 export interface SegmentHealth {readonly id:string;readonly hp:number;readonly maxHp:number;readonly attached:boolean}
 export interface HealthSnapshot {readonly segments:readonly SegmentHealth[];readonly trauma:number;readonly traumaThreshold:number;readonly endurance:number;readonly maxEndurance:number;readonly baseEndurance:number;readonly lostSegments:number;readonly cause:IncapacitationCause|null}

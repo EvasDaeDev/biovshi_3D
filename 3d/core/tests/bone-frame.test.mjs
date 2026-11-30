@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {boneFrame} from '../dist/rig/bone-frame.js';
+import {boneFrame,anatomicalBoneFrame} from '../dist/rig/bone-frame.js';
 import {LAB_SEGMENTS,severingChain,isProtectedSegment,expandLegacyTorso} from '../dist/rig/anatomy.js';
 import {createLabConfig} from '../dist/lab-config.js';
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
@@ -34,4 +34,13 @@ test('three protected torso segments and anatomical parents',()=>{
  assert.deepEqual(expandLegacyTorso(['torso','head']),[...ids,'head']);
  assert.equal(LAB_SEGMENTS.find(s=>s.id==='L.upperLeg').parent,'pelvis');
  assert.equal(LAB_SEGMENTS.find(s=>s.id==='R.upperArm').parent,'chest');
+});
+
+test('limb roll remains continuous through both lateral directions',()=>{
+ for(const side of ['L','R'])for(const kind of ['upperArm','lowerArm','upperLeg','lowerLeg']){
+  const sign=side==='L'?-1:1,body=[{id:'chest',a:[-1,1,0],b:[1,1,0],radius:.1},{id:'pelvis',a:[-.5,0,0],b:[.5,0,0],radius:.1},{id:'abdomen',a:[0,0,0],b:[0,1,0],radius:.1}];
+  let previous;
+  for(let i=-20;i<=20;i++){const part={id:side+'.'+kind,a:[0,0,0],b:[sign,i*.001,0],radius:.1},f=anatomicalBoneFrame(part,body,0);
+   near(dot(cross(f.x,f.y),f.z),1);if(previous)assert.ok(dot(f.z,previous.z)>.999);previous=f;}
+ }
 });

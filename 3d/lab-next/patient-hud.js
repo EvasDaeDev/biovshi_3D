@@ -46,14 +46,16 @@ export class PatientHud{
   const value=element(doc,'div','patient-value',info),bar=element(doc,'div','patient-bar',info);attr(bar,'role','meter');attr(bar,'aria-label','Выносливость');
   const capacity=element(doc,'span','patient-capacity',bar),remaining=element(doc,'span','patient-remaining',bar);
   const losses=element(doc,'div','patient-losses',info),bleeding=element(doc,'div','patient-bleeding',info);
-  const item={card,segments,state,value,bar,capacity,remaining,losses,bleeding};this.cards.set(id,item);return item;
+  const item={card,segments,title,dot,state,value,bar,capacity,remaining,losses,bleeding};this.cards.set(id,item);return item;
  }
- draw(snapshot){
-  if(this.last===snapshot)return;this.last=snapshot;
+ draw(snapshot,identities){
+  if(this.last===snapshot&&this.identities===identities)return;this.last=snapshot;this.identities=identities;
   const ids=Array.from(snapshot.fighterIds??[]);
   for(const [id,c] of this.cards)if(!ids.includes(id)){c.card.remove();this.cards.delete(id);}
   ids.forEach((id,i)=>{
    const c=this.cards.get(id)??this.card(id),health=snapshot.health?.[i],oil=snapshot.oil?.[i],life=snapshot.lifeStates?.[i];
+   const identity=identities?.get(id);txt(c.title,identity?.label??'Пациент №'+id);
+   if(identity?.color&&c.dot.style.background!==identity.color)c.dot.style.background=identity.color;
    const p=patientPresentation(health,oil,life,snapshot.fight,id,snapshot.distress?.[i]);
    const parts=new Map((health?.segments??[]).map(v=>[v.id,v]));
    for(const [key,node] of c.segments){

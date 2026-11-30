@@ -8,13 +8,13 @@ const wait=c=>{for(let i=0;i<17;i++)c.step(FIXED_DT,idle);};
 const hit=(c,id,amount=1)=>c.applyDamage({fighterId:0,segmentId:id,amount});
 test('native segment HP, critical hit, fixed-tick invulnerability and independent segments',()=>{
  const c=make();
- assert.equal(health(c,'head').hp,8);assert.equal(health(c,'pelvis').hp,5);assert.equal(health(c,'R.upperArm').hp,4);
- assert.equal(hit(c,'R.upperArm',3),true);assert.equal(health(c,'R.upperArm').hp,1);
+ assert.equal(health(c,'head').hp,7);assert.equal(health(c,'pelvis').hp,4);assert.equal(health(c,'R.upperArm').hp,3);
+ assert.equal(hit(c,'R.upperArm',2),true);assert.equal(health(c,'R.upperArm').hp,1);
  assert.equal(hit(c,'R.upperArm'),false);assert.equal(hit(c,'L.hand'),true);
  for(let i=0;i<16;i++)c.step(FIXED_DT,idle);assert.equal(hit(c,'R.upperArm'),false);
  c.step(FIXED_DT,idle);assert.equal(hit(c,'R.upperArm'),true);assert.equal(health(c,'R.upperArm').hp,0);
- const ev=c.drainEvents();assert.equal(ev.filter(e=>e.type==='fighter-damaged').length,3);assert.equal(ev[0].critical,true);
- assert.equal(c.getSnapshot().health[0].trauma,5);
+ const ev=c.drainEvents();assert.equal(ev.filter(e=>e.type==='fighter-damaged').length,3);assert.equal(ev[0].critical,false);
+ assert.equal(c.getSnapshot().health[0].trauma,4);
  assert.ok(['R.upperArm','R.lowerArm','R.hand'].every(id=>!health(c,id).attached&&health(c,id).hp===0));
  const cuts=ev.filter(e=>e.type==='segment-detached');assert.equal(cuts.length,1);assert.deepEqual(cuts[0].detachedParts.map(p=>p.id),['R.upperArm','R.lowerArm','R.hand']);assert.equal(c.getSnapshot().damageStats.detached,3);
  assert.equal(hit(c,'R.hand'),false);
@@ -33,8 +33,8 @@ test('trauma counts actual HP only, head weighted, does not count descendants',(
  const state=new DamageState(f.segmentIds);
  assert.equal(state.apply('head',2,0).amount,2);
  assert.equal(state.snapshot().trauma,3);
- assert.equal(state.apply('R.upperArm',99,0).amount,4);
- assert.equal(state.snapshot().trauma,7);
+ assert.equal(state.apply('R.upperArm',99,0).amount,3);
+ assert.equal(state.snapshot().trauma,6);
  assert.equal(state.snapshot().segments.find(p=>p.id==='R.hand').hp,0);
  const c=make();
  // Damage many different parts without destroying head or central torso.
@@ -66,7 +66,7 @@ test('endurance is v1 trauma budget with a bounded anatomy-dependent capacity',(
  state.apply('L.upperArm',99,0);
  const cut=state.snapshot();assert.equal(cut.lostSegments,3);
  assert.ok(Math.abs(cut.maxEndurance-35*(1-.4*3/17))<1e-9);
- assert.equal(cut.trauma,7);assert.ok(Math.abs(cut.endurance-(cut.maxEndurance-7))<1e-9);
+ assert.equal(cut.trauma,6);assert.ok(Math.abs(cut.endurance-(cut.maxEndurance-6))<1e-9);
  state.detach(['L.upperArm','L.lowerArm','L.hand']);assert.deepEqual(state.snapshot(),cut,'no duplicate loss');
  const diagnostic=new DamageState(f.segmentIds.filter(id=>!id.startsWith('L.')));
  assert.equal(diagnostic.snapshot().lostSegments,6);assert.equal(diagnostic.snapshot().trauma,0);
@@ -76,6 +76,8 @@ test('endurance is v1 trauma budget with a bounded anatomy-dependent capacity',(
  assert.equal(exhausted.snapshot().cause,null,'oil loss can still occur after loss of four limbs');
  assert.ok(exhausted.endurance>0);
  assert.equal(exhausted.apply('chest',4,0).cause,null);
- assert.equal(exhausted.apply('head',4,0).cause,'trauma');
+ assert.equal(exhausted.apply('head',7,0).cause,'head-loss');
  assert.equal(exhausted.snapshot().endurance,0);
 });
+
+test('critical damage remains three points and now severs a full ordinary limb',()=>{const state=new DamageState(f.segmentIds);const hit=state.apply('R.upperArm',3,0);assert.equal(hit.critical,true);assert.equal(hit.remainingHP,0);assert.deepEqual(hit.detached,['R.upperArm','R.lowerArm','R.hand']);});
