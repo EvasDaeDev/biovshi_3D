@@ -176,7 +176,7 @@ export class UnitDuelState{
    const direction=!free?0:command?command.direction:!a.manual&&other?this.direction(a,other,old,target,mobile):0,walking=direction!==0||!!command&&(command.sideways!==0||Math.abs(command.turn)>1e-5)||this.moving(a);
    if(!command&&!other&&!a.strike.reserved.length)a.intent='hold';
    if(a.manual&&!command)a.intent=a.strike.reserved.length?'attack':'hold';
-   if(this.recovering(a))a.intent='recover';else if(command)a.intent=command.intent;
+   if(this.recovering(a))a.intent='recover';else if(a.strike.reserved.length)a.intent='attack';else if(command)a.intent=command.intent;
    const before=a.walker?.snapshot();
    if(!a.strike.reserved.length&&!this.recovering(a)&&walking){
     a.walker??=new UnitWalk(a.rig.unit,a.neutral,[Math.sin(a.spawnYaw),-Math.cos(a.spawnYaw)]);
