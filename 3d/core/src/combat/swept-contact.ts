@@ -21,13 +21,15 @@ export function sweptContact(a0:PhysicsSegmentPose,a1:PhysicsSegmentPose,b0:Phys
 export interface StrikeContactDetail {readonly id:string;readonly source:string;readonly time:number;readonly point:Vec3}
 export function firstStrikeContactDetail(previous:readonly PhysicsSegmentPose[],current:readonly PhysicsSegmentPose[],victimPrevious:readonly PhysicsSegmentPose[],victimCurrent:readonly PhysicsSegmentPose[],side:'L'|'R',kind:StrikeKind='arm',aim?:{readonly from:Vec3;readonly to:Vec3}):StrikeContactDetail|null{
  const distal=strikeSource(kind,side,current.map(p=>p.id));
- const currentPart=current.find(p=>p.id===distal);
+ return firstSourceContactDetail(previous,current,victimPrevious,victimCurrent,distal,/Arm$|Leg$/.test(distal),aim);
+}
+/** Explicit anatomical source shared by arbitrary chains and legacy adapter. */
+export function firstSourceContactDetail(previous:readonly PhysicsSegmentPose[],current:readonly PhysicsSegmentPose[],victimPrevious:readonly PhysicsSegmentPose[],victimCurrent:readonly PhysicsSegmentPose[],source:string,stump:boolean,aim?:{readonly from:Vec3;readonly to:Vec3}):StrikeContactDetail|null{
+ const currentPart=current.find(p=>p.id===source);
  if(!currentPart)return null;
- const source=currentPart.id;
  const previousPart=previous.find(p=>p.id===source);
  if(!previousPart)return null;
  // A stump can hit only with its rounded distal end.
- const stump=/Arm$|Leg$/.test(source);
  const tip0=physicalCapsule(previousPart),tip1=physicalCapsule(currentPart);
  const a0=stump?{...tip0,a:tip0.b,radius:tip0.radius*.72}:tip0;
  const a=stump?{...tip1,a:tip1.b,radius:tip1.radius*.72}:tip1;

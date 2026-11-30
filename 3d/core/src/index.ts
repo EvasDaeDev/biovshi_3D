@@ -74,3 +74,7 @@ export {captureRagdollAngularLimits,angularLimitError,angularXYZ} from './rig/ra
 export type {RagdollAngularLimit,AngularQuaternion} from './rig/ragdoll-angular-limits.js';
 
 export {captureUnitIKFrames} from './rig/unit-ik-frames.js';
+
+export {unitAttackOptions,unitAttackContact} from './combat/unit-attack-options.js';
+export type {UnitAttackOption,UnitAttackQuery} from './combat/unit-attack-options.js';
+export {firstSourceContactDetail} from './combat/swept-contact.js';
