@@ -39,16 +39,19 @@ export class UnitRigState {
  private emitted=0;
  private motion:readonly SegmentMotion[]=[];
  private walker:UnitWalk|null=null;
+ private combatPose=false;
  private readonly neutral:readonly PhysicsSegmentPose[];
  private readonly neutralFrames:ReadonlyMap<string,JointFrame>;
  private frames:ReadonlyMap<string,JointFrame>;
- constructor(readonly unit:CompiledUnitAnatomy,seed=1){
+ constructor(readonly unit:CompiledUnitAnatomy,seed=1,offset:readonly [number,number]=[0,0]){
+  if(offset.length!==2||!offset.every(Number.isFinite))throw Error('Invalid diagnostic offset');
   if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff)throw Error('Invalid diagnostic seed');
   this.rng=seed;
   this.active=unit.anatomy.segments.map(p=>p.id);
   this.health=new DamageState(this.active,unit.damage);
   this.oil=new OilState(unit.oil);
-  const neutral=groundedUnitPose(unit);
+  const grounded=groundedUnitPose(unit),pivot=grounded.frames.get(unit.transforms.rootId)!.pivot;
+  const neutral=offset[0]||offset[1]?unit.joints.solve([pivot[0]+offset[0],pivot[1],pivot[2]+offset[1]]):grounded;
   this.origin=neutral.frames.get(unit.transforms.rootId)!.pivot;
   this.neutral=neutral.segments;
   this.neutralFrames=neutral.frames;this.frames=neutral.frames;
@@ -56,7 +59,7 @@ export class UnitRigState {
  }
  private random=()=>{this.rng=(Math.imul(this.rng,1664525)+1013904223)>>>0;return this.rng/4294967296;};
  setAngles(angles:ReadonlyMap<string,Vec3>):void{
-  this.walker=null;this.motion=[];
+  this.walker=null;this.combatPose=false;this.motion=[];
   const live=new Set(this.active),pose=this.unit.joints.solve(this.origin,angles);
   this.parts=pose.segments.filter(p=>live.has(p.id));
   this.frames=pose.frames;
@@ -84,12 +87,20 @@ export class UnitRigState {
    }
   }
  }
+ /** Install one fresh, length-preserving combat pose before advancing the
+  * damage/leakage clock. Detached segments must never reappear. */
+ stepCombatPose(parts:readonly PhysicsSegmentPose[]):void{
+  if(this.health.endurance===0)return;
+  if(parts.length!==this.parts.length||parts.some((p,i)=>{const old=this.parts[i]!;return p.id!==old.id||p.radius!==old.radius||![...p.a,...p.b].every(Number.isFinite)||Math.abs(Math.hypot(p.b[0]-p.a[0],p.b[1]-p.a[1],p.b[2]-p.a[2])-this.unit.anatomy.get(p.id)!.nominalLength)>1e-6;}))throw Error('Invalid combat pose');
+  const previous=this.parts;this.walker=null;this.combatPose=true;this.frames=this.neutralFrames;this.parts=parts;
+  this.advance(1);this.motion=captureSegmentMotion(previous,parts,FIXED_DT);
+ }
  /** Manual diagnostic motion, one fixed tick at a time. No autonomous
   * movement is implied by advancing the leakage clock. */
  walk(ticks:number):void{
   if(!Number.isSafeInteger(ticks)||ticks<1||ticks>3600)throw Error('Invalid walking tick count');
   if(this.health.endurance===0)return;
-  this.walker??=new UnitWalk(this.unit,this.neutral);
+  this.combatPose=false;this.walker??=new UnitWalk(this.unit,this.neutral);
   this.frames=this.neutralFrames;
   for(let i=0;i<ticks;i++){
    if(this.health.endurance===0)break;
@@ -105,7 +116,9 @@ export class UnitRigState {
   const support=analyzeSupport(this.parts,()=>0),[x,z]=support.correction,n=Math.hypot(x,z);
   const direction:Vec3=n>1e-8?[-x/n,0,-z/n]:[0,0,-1];
   const frames=this.walker?captureUnitIKFrames(this.unit,this.parts,this.neutralFrames):this.frames;
-  return {pose:this.parts.map(p=>({...p,a:[...p.a] as Vec3,b:[...p.b] as Vec3})),motion:this.motion.map(p=>({...p,linear:[...p.linear] as Vec3,angular:[...p.angular] as Vec3})),direction,hinges:captureRagdollHinges(this.unit,this.parts,frames,this.walker!==null),angularLimits:captureRagdollAngularLimits(this.unit,this.parts,frames,this.walker!==null,true)};
+  const procedural=this.walker!==null||this.combatPose;
+  const angularLimits=captureRagdollAngularLimits(this.unit,this.parts,frames,procedural,true).filter(l=>!this.combatPose||!this.unit.limbs.limbs.some(chain=>chain.chain.includes(l.id)));
+  return {pose:this.parts.map(p=>({...p,a:[...p.a] as Vec3,b:[...p.b] as Vec3})),motion:this.motion.map(p=>({...p,linear:[...p.linear] as Vec3,angular:[...p.angular] as Vec3})),direction,hinges:captureRagdollHinges(this.unit,this.parts,frames,procedural),angularLimits};
  }
  snapshot():UnitRigSnapshot{
   const limbs=this.unit.limbs.availability(this.active),support=analyzeSupport(this.parts,()=>0);

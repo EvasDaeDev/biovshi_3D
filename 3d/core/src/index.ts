@@ -82,3 +82,6 @@ export {firstSourceContactDetail} from './combat/swept-contact.js';
 export {UnitStrikeState} from './combat/unit-strike.js';
 export type {UnitStrikeRequest,UnitStrikeSnapshot} from './combat/unit-strike.js';
 export {createUnitStamina,unitStaminaCapacity} from './combat/unit-stamina.js';
+
+export {UnitDuelState} from './session/unit-duel-state.js';
+export type {UnitDuelActorConfig,UnitDuelActorSnapshot,UnitDuelEvent} from './session/unit-duel-state.js';
