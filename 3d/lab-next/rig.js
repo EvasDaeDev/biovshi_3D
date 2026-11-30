@@ -796,6 +796,10 @@ function frame(now){frameRequest=0;const cpuStart=performance.now();try{const dt
  stats.dataset.drawnVision=String(visionFields.filter(f=>f?.visible).length);
  stats.dataset.routes=String(s.routes.filter(r=>r.length).length);stats.dataset.visible=s.perception.map(p=>p.visibleIds.length).join('/');stats.dataset.active=String(s.lifeStates.filter(v=>v==='active').length);stats.dataset.targets=s.tactics.map(t=>t.targetId===null?'-':t.targetId).join('/');stats.dataset.tactics=s.tactics.map(t=>t.mode).join('/');stats.dataset.escapes=String(s.escapes.filter(e=>e.plan).length);
  const controlled=controlPatient.value===''?-1:s.fighterIds.indexOf(Number(controlPatient.value));
+ const stamina=s.stamina?.[controlled],staminaBar=document.getElementById('player-stamina');
+ staminaBar.hidden=!stamina||!selectedLocation()||s.fight.ended||s.lifeStates[controlled]!=='active';
+ if(!staminaBar.hidden){document.getElementById('player-stamina-capacity').style.width=stamina.maximum+'%';document.getElementById('player-stamina-fill').style.width=stamina.current+'%';staminaBar.setAttribute('aria-valuenow',String(Math.round(stamina.current)));}
+ stats.dataset.stamina=(s.stamina??[]).map(v=>Math.round(v.current)+'/'+v.maximum).join('/');
  stats.dataset.controlled=controlled>=0?String(s.fighterIds[controlled]):'';
  stats.dataset.controlledX=controlled>=0?String(s.roots[4*controlled]):'';
  stats.dataset.controlledZ=controlled>=0?String(s.roots[4*controlled+2]):'';

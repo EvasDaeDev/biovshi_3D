@@ -1,12 +1,13 @@
+import {CombatPressure} from './combat-pressure.js';
 import type {PointXZ} from './escape.js';
 import type {PatientTraits} from './patient-profile.js';
 import type {StrikeKind,StrikePhase} from './strike.js';
 import {FIXED_DT} from '../fixed-clock.js';
 export type RaidPhase='search'|'observe'|'flank'|'rush'|'attack'|'withdraw'|'reassess';
 export interface RaidProfile {readonly patience:number;readonly risk:number;readonly safeDistance:number;readonly drive:number;readonly initiative:number;readonly openingTicks:number;readonly searchPace:number;readonly counterTicks:number;readonly preferredStrike:StrikeKind;readonly side:1|-1}
-export interface RaidOpponent extends PointXZ {readonly id:number;readonly yaw:number;readonly threatening:boolean;readonly grounded:boolean;readonly offBalance?:boolean;readonly recovering?:boolean}
+export interface RaidOpponent extends PointXZ {readonly id:number;readonly yaw:number;readonly threatening:boolean;readonly grounded:boolean;readonly offBalance?:boolean;readonly recovering?:boolean;readonly closing?:boolean}
 export interface RaidSnapshot {readonly phase:RaidPhase;readonly targetId:number|null;readonly goal:PointXZ|null;readonly attempts:number;readonly hits:number;readonly rush:number;readonly profile:RaidProfile}
-export interface RaidInput {readonly tick:number;readonly here:PointXZ;readonly target:RaidOpponent|null;readonly visible:readonly RaidOpponent[];readonly strike:StrikePhase;readonly interrupted:boolean;readonly ready:boolean;readonly clear:(goal:PointXZ)=>boolean;readonly defiant?:boolean;readonly hysterical?:boolean}
+export interface RaidInput {readonly tick:number;readonly here:PointXZ;readonly target:RaidOpponent|null;readonly visible:readonly RaidOpponent[];readonly strike:StrikePhase;readonly interrupted:boolean;readonly ready:boolean;readonly clear:(goal:PointXZ)=>boolean;readonly defiant?:boolean;readonly hysterical?:boolean;readonly stamina?:number}
 export interface RaidIntent {readonly phase:RaidPhase;readonly goal:PointXZ|null;readonly pace:number;readonly sprint:boolean;readonly attack:boolean}
 const ticks=(s:number)=>Math.ceil(s/FIXED_DT-1e-9);
 const dist=(a:PointXZ,b:PointXZ)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -79,6 +80,8 @@ export class RaidState{
  private phase:RaidPhase='search';private targetId:number|null=null;private goal:PointXZ|null=null;
  private since=0;private deadline=0;private retry=0;private attempts=0;private side:1|-1;private remembered:PointXZ|null=null;
  private lastTarget:number|null=null;private approachPreference=0;
+ private pressure=new CombatPressure();private resting=false;
+ pressureHit():void{this.pressure.hit();}
  private hits=0;private rush=0;private landed=false;private bias=0;private rng:number;
  constructor(private readonly seed:number,private readonly id:number,temperament:PatientTraits['temperament']){
   this.profile=raidProfile(seed,id,temperament);this.side=this.profile.side;
@@ -151,10 +154,25 @@ export class RaidState{
   // and the situation-dependent series evaluation.
   const intendedTarget=target?.id??this.targetId;
   const counter=!!target&&target.threatening&&dist(here,target)<1.45;
+  if(i.stamina!==undefined){
+   const pressing=!!target&&dist(here,target)<2.1&&(target.threatening||target.closing===true||interrupted);
+   const resist=this.pressure.advance(tick,target?.id??null,pressing,this.phase==='withdraw'||this.phase==='reassess');
+   const restAt=this.profile.risk>.65?.20:this.profile.risk<.4?.50:.35;
+   if(i.stamina<restAt)this.resting=true;
+   else if(i.stamina>=Math.min(.85,restAt+.25))this.resting=false;
+   if(resist&&target&&!crowded&&!danger.some(o=>o.id!==target.id)&&!active){
+    if(this.phase!=='attack'||this.targetId!==target.id){this.clearSeries();this.targetId=target.id;this.enter('attack',tick,1.8);}
+    if(this.attempts<3)return this.intent(target,dist(here,target)>.65?.75:0,false,true);
+   }
+   if(this.resting&&!pressing&&!crowded&&!active&&!danger.length){
+    if(this.phase!=='reassess'){this.clearSeries();this.enter('reassess',tick,.3);}
+    return this.intent(null,0,false,false);
+   }
+  }
   if(this.phase!=='withdraw'&&(crowded||interrupted||danger.some(o=>o.id!==intendedTarget)&&!active&&!sharedLane||this.phase==='reassess'&&counter))this.withdraw(tick);
   if(this.phase==='attack'&&this.attempts>0&&(strike==='recover'||!active)){
    const exposure=target?Math.abs(wrap(bearing(target,here)-target.yaw))/Math.PI:0;
-   if(!target||target.id!==this.targetId||dist(here,target)>1.45||tick>=this.deadline||!continueSeries(this.profile,this.attempts,this.rush,this.landed,target,exposure,this.bias))this.finish(tick,counter);
+   if(!target||target.id!==this.targetId||dist(here,target)>1.45||tick>=this.deadline||(i.stamina!==undefined&&this.resting&&this.attempts>=2)||!continueSeries(this.profile,this.attempts,this.rush,this.landed,target,exposure,this.bias))this.finish(tick,counter);
   }
   if(this.phase==='withdraw'){
    const threats:PointXZ[]=visible.length?[...visible]:this.remembered?[this.remembered]:[];

@@ -61,13 +61,15 @@ export function strikeAge(p:Punch,tick:number):number{
  return age<W+fast?W+(age-W)*T/fast:age+(T-fast);
 }
 const sourcesUsable=(p:Punch,ids:readonly string[])=>strikeChannels(p).every(c=>usableStrike(ids,c.kind??'arm',c.side))&&(!p.pounce||usableStrike(ids,'leg','L')&&usableStrike(ids,'leg','R'));
+import type {StaminaState} from './stamina.js';
 export class StrikeState{
  private current:Punch|null=null;private last=-Infinity;private done=false;private sequence=0;
  private contacted=new Set<number>();
  private anatomy:readonly string[]|undefined;
  private cancelled:{punch:Punch;tick:number}|null=null;
- constructor(private readonly tempo=1,private readonly fastThrust=false){}
- get cooldownTicks():number{return Math.ceil(C*this.tempo-1e-9);}
+ private committedTempo=1;
+ constructor(private readonly tempo=1,private readonly fastThrust=false,private readonly stamina?:StaminaState){}
+ get cooldownTicks():number{return Math.ceil(C*Math.max(this.tempo,this.committedTempo)-1e-9);}
  get attempts():number{return this.sequence;}
  ready(tick:number):boolean{return !this.current&&tick-this.last>=this.cooldownTicks&&(!this.cancelled||tick>=this.cancelled.tick+CANCEL_TICKS);}
  get punch():Punch|null{return this.current;}
@@ -97,7 +99,9 @@ export class StrikeState{
   if(crouch&&(prone||kind!=='arm'||secondary||pounce)||pounce&&(prone||secondary))return false;
   if(!this.ready(tick)||secondary&&!compatibleChannels({side,kind,targetId,prone:!!prone},secondary))return false;
   this.cancelled=null;
-  this.current={side,kind,...(aimedByPlayer?{aimedByPlayer:true}:{}),prone:!!prone,...(prone==='falling'||airAttack?{quickWindup:true}:{}),targetId,aim:[...aim],start:tick,yaw,...(crouch?{crouch:true}:{}),...(pounce?{pounce:true}:{}),...(this.fastThrust||pounce?{fastThrust:true}:{}),...(secondary?{secondary:{...secondary,aim:[...secondary.aim] as Vec3}}:{}),...(this.tempo===1||pounce?{}:{tempo:this.tempo}),...(targetSegment===undefined?{}:{targetSegment})};this.last=tick;this.done=false;this.contacted.clear();this.sequence++;return true;
+  this.committedTempo=this.tempo*(this.stamina?.attackTempo??1);
+  this.stamina?.attack(kind,!!secondary,pounce,tick);
+  this.current={side,kind,...(aimedByPlayer?{aimedByPlayer:true}:{}),prone:!!prone,...(prone==='falling'||airAttack?{quickWindup:true}:{}),targetId,aim:[...aim],start:tick,yaw,...(crouch?{crouch:true}:{}),...(pounce?{pounce:true}:{}),...(this.fastThrust||pounce?{fastThrust:true}:{}),...(secondary?{secondary:{...secondary,aim:[...secondary.aim] as Vec3}}:{}),...(this.committedTempo===1||pounce?{}:{tempo:this.committedTempo}),...(targetSegment===undefined?{}:{targetSegment})};this.last=tick;this.done=false;this.contacted.clear();this.sequence++;return true;
  }
  /** Track the target only during preparation; commit the aim for thrust. */
  track(tick:number,aim:Vec3,targetId?:number):void{

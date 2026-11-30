@@ -102,6 +102,7 @@ export interface WorldSnapshot {
   readonly patientTraits?: readonly (PatientTraits & {readonly targetId:number|null;readonly noticedAt:number;readonly nextAttack:number})[];
   readonly strikes?: readonly StrikeSnapshot[];
   readonly fight?: Readonly<{ended:boolean;winnerId:number|null}>;
+  readonly stamina?: readonly import('./combat/stamina.js').StaminaSnapshot[];
   readonly health?: readonly HealthSnapshot[];
   readonly distress?: readonly import('./combat/distress.js').DistressSnapshot[];
   readonly lifeStates?: readonly ('active'|'incapacitated')[];
