@@ -88,6 +88,6 @@ export class IncapacitatedBodies{
   return {dynamicBodies,joints,segments,lying};
  }
  snapshot(){
-  return [...this.bodies].map(([fighterId,b])=>({fighterId,parts:this.worldPose(b).map(p=>({...p,a:[...p.a],b:[...p.b]})),settled:!!b.settled,sleeping:b.settled?true:ragdollMotion(b.rag).sleeping,dynamicBodies:b.rag?.nodes.length??0,joints:b.rag?.joints.length??0,motion:b.motion?{...b.motion}:null}));
+  return [...this.bodies].map(([fighterId,b])=>({fighterId,parts:this.worldPose(b).map(p=>({...p,a:[...p.a],b:[...p.b],...(p.orientation?{orientation:{up:[...p.orientation.up],forward:[...p.orientation.forward]}}:{})})),settled:!!b.settled,sleeping:b.settled?true:ragdollMotion(b.rag).sleeping,dynamicBodies:b.rag?.nodes.length??0,joints:b.rag?.joints.length??0,motion:b.motion?{...b.motion}:null}));
  }
 }

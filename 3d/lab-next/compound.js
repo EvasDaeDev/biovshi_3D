@@ -30,7 +30,20 @@ export function createCompound(R,world,poses,{groups,linearDamping=.7,angularDam
  }
  return {rb,parts,colliders};
 }
+/** Full frame for a point segment, otherwise the existing capsule rotation. */
+export function segmentOrientation(p){
+ const f=boneFrame(p.a,p.b);
+ if(!p.orientation)return capsuleOrientation(f.y);
+ const {up,forward}=p.orientation,basis=boneFrame([0,0,0],up,forward),x=basis.x,y=basis.y,z=basis.z;
+ const trace=x[0]+y[1]+z[2];
+ let q;
+ if(trace>0){const s=2*Math.sqrt(1+trace);q={w:s/4,x:(y[2]-z[1])/s,y:(z[0]-x[2])/s,z:(x[1]-y[0])/s};}
+ else if(x[0]>y[1]&&x[0]>z[2]){const s=2*Math.sqrt(1+x[0]-y[1]-z[2]);q={w:(y[2]-z[1])/s,x:s/4,y:(y[0]+x[1])/s,z:(z[0]+x[2])/s};}
+ else if(y[1]>z[2]){const s=2*Math.sqrt(1+y[1]-x[0]-z[2]);q={w:(z[0]-x[2])/s,x:(y[0]+x[1])/s,y:s/4,z:(z[1]+y[2])/s};}
+ else{const s=2*Math.sqrt(1+z[2]-x[0]-y[1]);q={w:(x[1]-y[0])/s,x:(z[0]+x[2])/s,y:(z[1]+y[2])/s,z:s/4};}
+ return q;
+}
 export function compoundPose({rb,parts}){
  const t=rb.translation(),q=rb.rotation(),origin=[t.x,t.y,t.z];
- return parts.map(p=>({...p,a:add(origin,rotate(p.a,q)),b:add(origin,rotate(p.b,q))}));
+ return parts.map(p=>({...p,a:add(origin,rotate(p.a,q)),b:add(origin,rotate(p.b,q)),...(p.orientation?{orientation:{up:rotate(p.orientation.up,q),forward:rotate(p.orientation.forward,q)}}:{})}));
 }

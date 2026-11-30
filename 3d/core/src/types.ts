@@ -128,7 +128,9 @@ export interface WorldSnapshot {
   readonly segmentIds: readonly (readonly SegmentId[])[];
 }
 
-export interface PhysicsSegmentPose {readonly id:SegmentId;readonly a:Vec3;readonly b:Vec3;readonly radius:number;readonly collider?:{readonly length?:number;readonly radius?:number}}
+/** Optional physical orientation for point segments whose endpoints cannot encode rotation. */
+export interface SegmentOrientation {readonly up:Vec3;readonly forward:Vec3}
+export interface PhysicsSegmentPose {readonly orientation?:SegmentOrientation;readonly id:SegmentId;readonly a:Vec3;readonly b:Vec3;readonly radius:number;readonly collider?:{readonly length?:number;readonly radius?:number}}
 
 /** Captured world-space motion at a terminal animation-to-physics handoff. */
 export interface SegmentMotion {readonly id:SegmentId;readonly linear:Vec3;readonly angular:Vec3}

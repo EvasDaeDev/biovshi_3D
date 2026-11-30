@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '../node_modules/@dimforge/rapier3d-compat/rapier.es.js';
+import {patientSegmentFrame} from '../../lab-next/patient-frame.js';
 import {DebrisWorld} from '../../lab-next/debris.js';
 import {LabSimulationCore,createLabConfig,FIXED_DT} from '../dist/index.js';
 import {resolveCollisions} from '../dist/collision/resolve.js';
@@ -49,4 +50,24 @@ test('living collision correction does not displace a physics-owned actor',()=>{
  const a={id:0,x:0,y:0,z:0},b={id:1,x:.2,y:0,z:0,fixed:true};
  const pose=a=>[{id:'chest',a:[a.x,1,0],b:[a.x,1.3,0],radius:.235}];
  resolveCollisions([a,b],pose);assert.ok(a.x<0);assert.equal(b.x,.2);
+});
+
+test('point head inherits visible orientation, rotates with physics and retains it in the archived floor',async()=>{
+ await RAPIER.init();const world=new DebrisWorld(RAPIER),c=new LabSimulationCore();c.initialize({seed:7,fighters:[f]});
+ try{
+  const before=c.getSnapshot().headFrames[0];c.incapacitate(0);const [event]=c.drainEvents(),start=event.bodyPose.find(p=>p.id==='head').orientation;
+  assert.deepEqual(start.up,before.visualUp);assert.deepEqual(start.forward,before.visualForward);world.accept(event);
+  let turned=false;
+  for(let i=0;i<300;i++){
+   world.step(FIXED_DT);world.syncBodies(c);const parts=c.getSnapshot().rigSegments[0],h=parts.find(p=>p.id==='head');
+   turned||=d(h.orientation.forward,start.forward)>.1;
+   assert.ok(d(patientSegmentFrame(h,parts,0,null).z,h.orientation.forward)<1e-5);
+  }
+  assert.ok(turned,'Rapier must rotate the visible head');
+  const settled=world.bodySnapshot()[0];assert.ok(settled.settled);
+  const h=settled.parts.find(p=>p.id==='head'),archive=world.exportSettledFloor('ring'),q=archive.visuals.find(p=>p.segmentId==='head').rotation;
+  // Rotate +Z by the saved model quaternion.
+  const forward=[2*(q.x*q.z+q.w*q.y),2*(q.y*q.z-q.w*q.x),1-2*(q.x*q.x+q.y*q.y)];
+  assert.ok(d(forward,h.orientation.forward)<1e-5);
+ }finally{world.dispose();}
 });

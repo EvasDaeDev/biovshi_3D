@@ -1,5 +1,5 @@
 import {physicalCapsule} from '../core/dist/rig/shared-anatomy.js';
-import {createCompound,compoundPose,capsuleOrientation} from './compound.js';
+import {createCompound,compoundPose,segmentOrientation} from './compound.js';
 import {bodyTerrain} from '../core/dist/collision/body-terrain.js';
 import {IncapacitatedBodies} from './incapacitated.js';
 import {remainsDeadline} from '../core/dist/collision/physics-lifetime.js';
@@ -117,9 +117,8 @@ export class DebrisWorld {
    this.branches.push(record);return;
   }
   const p=poses[0],f=boneFrame(p.a,p.b),R=this.R;
-  // Quaternion rotating +Y onto the segment axis; sphere orientation is immaterial.
-  const [x,y,z]=f.y,n=Math.hypot(z,1+y,x);
-  const q=n>1e-8?{x:z/n,y:0,z:-x/n,w:(1+y)/n}:{x:1,y:0,z:0,w:0};
+  // A spherical collider has no geometric axis, but its visible face does.
+  const q=segmentOrientation(p);
   const length=f.length>1e-8?f.length:0;
   const rb=this.world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(...f.center).setRotation(q).setLinearDamping(.6).setAngularDamping(1.25));
   const capsule=physicalCapsule(p),colliderLength=boneFrame(capsule.a,capsule.b).length,colliderRadius=capsule.radius;
@@ -234,7 +233,7 @@ export class DebrisWorld {
    throw new Error('Cannot archive an arena while physics bodies are falling');
   const remains=bodies.flatMap(b=>b.parts.map(p=>{
    const frame=boneFrame(p.a,p.b);
-   const rotation=capsuleOrientation(frame.y);
+   const rotation=segmentOrientation(p);
    return {fighterId:b.fighterId,segmentId:p.id,settled:true,length:frame.length,radius:p.radius,
     position:{x:frame.center[0],y:frame.center[1],z:frame.center[2]},rotation};
   }));
@@ -256,7 +255,7 @@ export class DebrisWorld {
     const key='branch:'+id+':'+p.id;
     if(retired?.has(key))continue;
     const f=boneFrame(p.a,p.b);
-    singles.push({id:key,branchId:id,segmentId:p.id,settled,length:f.length,radius:p.radius,fighterId,position:{x:f.center[0],y:f.center[1],z:f.center[2]},rotation:capsuleOrientation(f.y)});
+    singles.push({id:key,branchId:id,segmentId:p.id,settled,length:f.length,radius:p.radius,fighterId,position:{x:f.center[0],y:f.center[1],z:f.center[2]},rotation:segmentOrientation(p)});
    }
   };
   for(const b of this.branches)visualParts(b.id,b.fighterId,!!b.settled,b.settled??compoundPose(b));

@@ -49,3 +49,32 @@ export function withAuthoredHeadOrientation(frame:HeadFrame|null,orientation:{up
  const up=norm(project(blend(frame.up,orientation.up),forward),frame.up);
  return {...frame,visualUp:up,visualForward:forward};
 }
+
+/** Anatomical skull limits relative to the moving torso, not the world
+ * horizon. Yaw/pitch/roll in radians, in that order. The gaze ray and
+ * camera up remain untouched. A ragdoll instead uses its Rapier frame. */
+export const HEAD_ROTATION_LIMITS=Object.freeze({yaw:80*Math.PI/180,pitch:40*Math.PI/180,roll:30*Math.PI/180});
+const add=(a:Vec3,b:Vec3):Vec3=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
+const mul=(a:Vec3,k:number):Vec3=>[a[0]*k,a[1]*k,a[2]*k];
+const sub=(a:Vec3,b:Vec3):Vec3=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const clamp=(v:number,limit:number)=>Math.max(-limit,Math.min(limit,v));
+export function withHeadRotationLimits(frame:HeadFrame|null,parts:readonly PhysicsSegmentPose[],bodyYaw:number):HeadFrame|null{
+ if(!frame)return null;
+ const bodyRight:Vec3=[Math.cos(bodyYaw),0,Math.sin(bodyYaw)];
+ const chest=parts.find(p=>p.id==='chest'),spine=parts.find(p=>p.id==='abdomen');
+ const right=chest?norm(sub(chest.b,chest.a),bodyRight):bodyRight;
+ const spineUp=spine?sub(spine.b,spine.a):[0,1,0] as Vec3;
+ const fallbackUp=norm(project([0,1,0],right),[0,0,1]);
+ const up=norm(project(spineUp,right),fallbackUp),forward=norm(cross(up,right),[Math.sin(bodyYaw),0,-Math.cos(bodyYaw)]);
+ const desired=norm(frame.visualForward??frame.forward,forward),crown=norm(frame.visualUp??frame.up,up);
+ const rawYaw=Math.atan2(dot(desired,right),dot(desired,forward)),rawPitch=Math.asin(clamp(dot(desired,up),1));
+ const basis=(yaw:number,pitch:number)=>{
+  const heading=add(mul(forward,Math.cos(yaw)),mul(right,Math.sin(yaw)));
+  const lateral=add(mul(right,Math.cos(yaw)),mul(forward,-Math.sin(yaw)));
+  return {lateral,forward:add(mul(heading,Math.cos(pitch)),mul(up,Math.sin(pitch))),up:add(mul(up,Math.cos(pitch)),mul(heading,-Math.sin(pitch)))};
+ };
+ const raw=basis(rawYaw,rawPitch);
+ const roll=clamp(Math.atan2(dot(crown,raw.lateral),dot(crown,raw.up)),HEAD_ROTATION_LIMITS.roll);
+ const limited=basis(clamp(rawYaw,HEAD_ROTATION_LIMITS.yaw),clamp(rawPitch,HEAD_ROTATION_LIMITS.pitch));
+ return {...frame,visualForward:limited.forward,visualUp:add(mul(limited.up,Math.cos(roll)),mul(limited.lateral,Math.sin(roll)))};
+}

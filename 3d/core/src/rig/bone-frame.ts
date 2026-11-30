@@ -34,6 +34,19 @@ export function anatomicalBoneFrame(p:PhysicsSegmentPose,parts:readonly PhysicsS
    if(dot(front,front)>1e-10)return boneFrame(p.a,p.b,front);
   }
  }
+ // A forearm inherits the shoulder's transported frame. Independent
+ // transport from the torso has an antipode precisely when the elbow
+ // folds upwards during recovery. Use the connected upper arm instead.
+ if(p.id.endsWith('.lowerArm')&&dot(axis,axis)>1e-12){
+  const parent=parts.find(v=>v.id===p.id.replace('.lowerArm','.upperArm'));
+  if(parent&&dot(sub(parent.b,parent.a),sub(parent.b,parent.a))>1e-12){
+   const f=anatomicalBoneFrame(parent,parts,yaw),y=norm(axis),c=Math.max(-1,Math.min(1,dot(f.y,y))),k=cross(f.y,y);
+   const a=cross(k,f.x),b=cross(k,a);
+   const transported:Vec3=c>-.999999?[f.x[0]+a[0]+b[0]/(1+c),f.x[1]+a[1]+b[1]/(1+c),f.x[2]+a[2]+b[2]/(1+c)]:f.x;
+   const x=project(transported,y);
+   if(dot(x,x)>1e-8)return boneFrame(p.a,p.b,cross(norm(x),y));
+  }
+ }
  if(/Arm$|Leg$/.test(p.id)&&dot(axis,axis)>1e-12){
   // Transport the transverse axis from the resting downward direction.
   // Unlike cross(lateral,axis), it remains continuous as a limb crosses

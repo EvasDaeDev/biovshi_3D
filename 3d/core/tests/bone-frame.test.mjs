@@ -44,3 +44,13 @@ test('limb roll remains continuous through both lateral directions',()=>{
    near(dot(cross(f.x,f.y),f.z),1);if(previous)assert.ok(dot(f.z,previous.z)>.999);previous=f;}
  }
 });
+
+test('both forearms follow upper-arm roll continuously through upward recovery',()=>{
+ const torso=[{id:'chest',a:[-1,1,0],b:[1,1,0],radius:.1},{id:'abdomen',a:[0,0,0],b:[0,1,0],radius:.1}];
+ for(const side of ['L','R']){
+  const sign=side==='L'?-1:1,upper={id:side+'.upperArm',a:[0,0,0],b:[sign,0,0],radius:.1};
+  let previous;
+  for(let i=-20;i<=20;i++){const part={id:side+'.lowerArm',a:upper.b,b:[sign,1,i*.001],radius:.1},f=anatomicalBoneFrame(part,[...torso,upper,part],0);
+   near(dot(cross(f.x,f.y),f.z),1);if(previous)assert.ok(dot(f.z,previous.z)>.999);previous=f;}
+ }
+});

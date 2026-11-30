@@ -12,7 +12,7 @@ import {attackScore,targetPriority,shouldBackstep,type FightOpportunity} from '.
 import type {PunchChoice} from './combat/punch-choice.js';
 import {horrorTurnRate} from './animation/turn-motion.js';
 import {victoryPose,VICTORY_TICKS} from './animation/victory.js';
-import {headAimPoint,headFrame,withCameraMount,withAuthoredHeadOrientation} from './rig/head-frame.js';
+import {headAimPoint,headFrame,withCameraMount,withAuthoredHeadOrientation,withHeadRotationLimits} from './rig/head-frame.js';
 import { PatientPerception,notices,gazeAwareRoute,type VisionBody } from './combat/perception.js';
 import { EscapeState,ESCAPE,type EscapeOpponent } from './combat/escape.js';
 import { usableStrike } from './combat/strike.js';
@@ -188,7 +188,19 @@ export class LabSimulationCore implements SimulationCore {
     return this.gradeContact?.(world,a.baseY)??world;
   }
   private copyPose(parts:readonly PhysicsSegmentPose[]):readonly RigPose[]{
-    return parts.map(p=>({id:p.id,a:[...p.a],b:[...p.b],radius:p.radius,...(p.collider?{collider:{...p.collider}}:{})}));
+    return parts.map(p=>({id:p.id,a:[...p.a],b:[...p.b],radius:p.radius,...(p.collider?{collider:{...p.collider}}:{}),...(p.orientation?{orientation:{up:[...p.orientation.up],forward:[...p.orientation.forward]}}:{})}));
+  }
+  private actorHeadFrame(a:Actor,parts:readonly RigPose[]){
+    const yaw=a.playerPitch===null?a.perception.gaze(a.yaw):a.yaw;
+    const raw=headFrame(parts,yaw,a.playerPitch??(this.authored?.stalk?a.gazePitch.pitch:undefined));
+    const strike=a.strike.visual(this.tick)?.punch;
+    const authored=!strike&&!a.impact.active&&!a.knockdown.blocked&&!this.fightEnded?withAuthoredHeadOrientation(raw,a.gait.authoredHeadOrientation(yaw)):raw;
+    return withHeadRotationLimits(authored,parts,a.yaw);
+  }
+  private physicalHandoffPose(a:Actor):readonly RigPose[]{
+    const pose=this.actorPose(a),frame=this.actorHeadFrame(a,pose);
+    if(!frame)return pose;
+    return pose.map(p=>p.id==='head'?{...p,orientation:{up:frame.visualUp??frame.up,forward:frame.visualForward??frame.forward}}:p);
   }
   /** Terminal handoff, used by lab and future damage resolver. An intact
    * anatomy stays intact; incapacitation is not a detachment event. */
@@ -196,7 +208,7 @@ export class LabSimulationCore implements SimulationCore {
     this.requireReady();const a=this.actors.find(a=>a.id===fighterId);
     if(!a)throw new RangeError('Unknown fighter');
     if(a.fixed||this.fightEnded)return false;
-    const pose=this.copyPose(this.actorPose(a));
+    const pose=this.copyPose(this.physicalHandoffPose(a));
     const prior=this.handoffTick===this.tick-1?this.handoffPrevious?.get(a.id):undefined;
     const motion=prior?captureSegmentMotion(prior,pose,FIXED_DT):undefined;
     a.fixed=true;a.speed=0;a.throwing.plan=null;a.physicsPose=pose;a.health.finish(cause);a.tactics.setMode('inactive');a.hunt.reset(this.tick);a.escape.clear();a.perception.clear();a.route.clear();a.disarmedGoal=null;a.impact.clear();a.oil.clear();a.strike.advance(this.tick,false,a.segments);
@@ -210,7 +222,7 @@ export class LabSimulationCore implements SimulationCore {
   private detach(a:Actor,ids:readonly string[],product=false,flight?:LimbFlight):void{
     const active=ids.filter(id=>a.segments.includes(id));
     if(!active.length)return;
-    const pose=this.actorPose(a),byId=new Map(pose.map(p=>[p.id,p]));
+    const pose=active.includes('head')?this.physicalHandoffPose(a):this.actorPose(a),byId=new Map(pose.map(p=>[p.id,p]));
     const parts=flight?.parts??this.copyPose(active.flatMap(id=>{const p=byId.get(id);return p?[p]:[];}));
     const removed=new Set(active);
     a.segments=a.segments.filter(id=>!removed.has(id));a.health.detach(active);a.stamina.anatomy(a.segments);this.detachedCount+=active.length;
@@ -259,6 +271,7 @@ export class LabSimulationCore implements SimulationCore {
       const old=a.physicsPose[i]!;
       return p.id!==old.id||p.radius!==old.radius||p.a.length!==3||p.b.length!==3||
        ![...p.a,...p.b].every(Number.isFinite)||
+       !!p.orientation&&(p.orientation.up.length!==3||p.orientation.forward.length!==3||![...p.orientation.up,...p.orientation.forward].every(Number.isFinite)||Math.abs(Math.hypot(...p.orientation.up)-1)>1e-4||Math.abs(Math.hypot(...p.orientation.forward)-1)>1e-4||Math.abs(p.orientation.up.reduce((sum,v,i)=>sum+v*p.orientation!.forward[i]!,0))>1e-4)||
        Math.abs(Math.hypot(p.a[0]-p.b[0],p.a[1]-p.b[1],p.a[2]-p.b[2])-Math.hypot(old.a[0]-old.b[0],old.a[1]-old.b[1],old.a[2]-old.b[2]))>1e-5;
     }))throw new RangeError('Invalid physics pose');
     a.physicsPose=this.copyPose(parts.map((part,i)=>{
@@ -1161,9 +1174,8 @@ export class LabSimulationCore implements SimulationCore {
       perception:this.actors.map(a=>a.perception.snapshot(a.yaw)),
       headFrames:this.actors.map((a,i)=>{
         if(a.fixed)return null;
-        const rawFrame=headFrame(rigSegments[i]!,a.playerPitch===null?a.perception.gaze(a.yaw):a.yaw,a.playerPitch??(this.authored?.stalk?a.gazePitch.pitch:undefined));
         const strike=a.strike.visual(this.tick)?.punch;
-        const frame=!strike&&!a.impact.active&&!a.knockdown.blocked&&!this.fightEnded?withAuthoredHeadOrientation(rawFrame,a.gait.authoredHeadOrientation(a.playerPitch===null?a.perception.gaze(a.yaw):a.yaw)):rawFrame;
+        const frame=this.actorHeadFrame(a,rigSegments[i]!);
         return (strike?.aimedByPlayer||this.authored?.stalk&&strike?.kind==='head')&&!a.knockdown.blocked&&!strike.prone
           ?withCameraMount(frame,this.actorPose(a,false,true)):frame;
       }),
