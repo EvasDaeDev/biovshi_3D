@@ -1,6 +1,7 @@
 import * as T from 'three';
 import RAPIER from '@rapier';
 import {compileUnitAnatomy} from '../core/dist/session/unit-anatomy.js';
+import {compileUnitCombatProfile} from '../core/dist/combat/unit-combat-profile.js';
 import {UnitDuelWorld} from './unit-duel-world.js';
 const $=id=>document.getElementById(id),root=new URL('./units/',import.meta.url),state=$('duel-state'),viewport=$('viewport');
 const json=async path=>{const r=await fetch(new URL(path,root));if(!r.ok)throw Error('HTTP '+r.status);return r.json();};
@@ -40,7 +41,7 @@ function redraw(){
   const h=actor.rig.health,st=actor.stamina;
   $('health-'+suffix).textContent='Выносливость '+Math.ceil(h.endurance)+' / '+Math.ceil(h.maxEndurance)+' · потеряно '+h.lostSegments+' · '+(actor.fall?'выбыл: '+actor.fall:'активен');
   $('stamina-'+suffix).max=st.maximum;$('stamina-'+suffix).value=st.current;
-  $('strike-'+suffix).textContent='Стамина '+Math.ceil(st.current)+' / '+Math.ceil(st.maximum)+' · '+(actor.strikes.map(v=>v.limbId+' '+v.phase).join(', ')||'нет атаки');
+  $('strike-'+suffix).textContent='Стамина '+Math.ceil(st.current)+' / '+Math.ceil(st.maximum)+' · '+({hold:'стойка',approach:'сближение',retreat:'отход',rest:'восстановление',attack:'атака'}[actor.intent])+' · '+(actor.strikes.map(v=>v.limbId+' '+v.phase).join(', ')||'нет атаки');
   $('attack-'+suffix).disabled=!!actor.fall||s.actors.some(v=>v.id!==actor.id&&v.fall);
  }
  for(const branch of s.branches)for(const p of branch.parts)meshPart('branch:'+branch.id+':'+p.id,p,0x777e76,seen);
@@ -50,7 +51,7 @@ function redraw(){
  segmentOptions(s);view();
 }
 async function load(id){
- if(!cache.has(id)){const entry=catalog.units[id],unit=compileUnitAnatomy(await json(entry.anatomy));if(unit.document.id!==id||unit.document.model!==entry.model)throw Error('Несоответствие каталога');cache.set(id,unit);}
+ if(!cache.has(id)){const entry=catalog.units[id],unit=compileUnitAnatomy(await json(entry.anatomy)),profile=compileUnitCombatProfile(await json(entry.behavior));if(unit.document.id!==id||unit.document.model!==entry.model)throw Error('Несоответствие каталога');cache.set(id,{unit,profile});}
  return cache.get(id);
 }
 function disposeVisuals(){for(const mesh of meshes.values())scene.remove(mesh);meshes.clear();for(const g of geometry.values())g.dispose();geometry.clear();for(const m of materials.values())m.dispose();materials.clear();}
@@ -59,12 +60,12 @@ async function reset(){
  for(const id of ['reset-duel','run-duel','step-duel','attack-a','attack-b','damage-one','damage-cut','unit-a','unit-b','distance'])$(id).disabled=true;
  try{
   const ids=[$('unit-a').value,$('unit-b').value],units=await Promise.all(ids.map(load)),gap=Number($('distance').value);
-  duel?.dispose();disposeVisuals();duel=new UnitDuelWorld(RAPIER,units.map((unit,id)=>({id,unit,offset:[(id-.5)*gap,0]})));
+  duel?.dispose();disposeVisuals();duel=new UnitDuelWorld(RAPIER,units.map(({unit,profile},id)=>({id,unit,profile,offset:[(id-.5)*gap,0],yaw:id===0?Math.PI/2:-Math.PI/2})));
   $('name-a').textContent='A · '+(labels[ids[0]]??ids[0]);$('name-b').textContent='B · '+(labels[ids[1]]??ids[1]);$('duel-feedback').textContent='';
   carry=0;clock=0;redraw();for(const id of ['reset-duel','run-duel','step-duel','unit-a','unit-b','distance'])$(id).disabled=false;
  }catch(e){report(e);}finally{loading=false;}
 }
-function advance(ticks){try{if(!duel||loading)return;duel.step(ticks,$('auto-attack').checked);redraw();}catch(e){report(e);}}
+function advance(ticks){try{if(!duel||loading)return;duel.step(ticks,$('auto-attack').checked,$('auto-attack').checked&&$('auto-move').checked);redraw();}catch(e){report(e);}}
 function animate(now){frame=requestAnimationFrame(animate);if(!running){clock=now;return;}if(!clock)clock=now;carry+=Math.min(.1,(now-clock)/1000);clock=now;const ticks=Math.min(6,Math.floor(carry*60));if(ticks){carry-=ticks/60;advance(ticks);}}
 try{
  await RAPIER.init();catalog=await json('catalog.json');renderer=new T.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(1.5,devicePixelRatio));viewport.append(renderer.domElement);

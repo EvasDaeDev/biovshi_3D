@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "preferredGap": 0.8,
+  "retreatGap": 0.55,
+  "restBelow": 0.24,
+  "resumeAbove": 0.55,
+  "decisionTicks": 12,
+  "maxChannels": 2
+}

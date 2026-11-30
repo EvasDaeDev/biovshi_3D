@@ -3,17 +3,18 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#171c1b;color:#e3ddcf;font:15px system-ui,sans-serif}header{padding:16px 22px;border-bottom:1px solid #52594f}h1{font-size:22px;margin:8px 0}a{color:#d5bb86}main{display:grid;grid-template-columns:minmax(0,1fr) 320px;min-height:75vh}#viewport{min-height:480px;position:relative}canvas{display:block;width:100%;height:100%}aside{padding:18px;border-left:1px solid #52594f}label{display:block;margin:10px 0}select,button{width:100%;padding:8px;background:#303933;color:inherit;border:1px solid #707b6d}button{margin:3px 0}input[type=range]{width:100%}p{line-height:1.4}.hint{color:#aaa99e;font-size:13px}.actor{border-top:1px solid #52594f;padding:10px 0}.actor h2{font-size:16px;margin:0 0 6px}progress{width:100%;accent-color:#79a896}#duel-state[data-state=error]{color:#eab2a6}@media(max-width:720px){main{grid-template-columns:1fr}#viewport{min-height:420px}aside{border-left:0;border-top:1px solid #52594f}}
 </style><script type="importmap">{"imports":{"three":"./vendor/three.module.js","@rapier":"./vendor/rapier.es.js"}}</script></head>
-<body><header><a href="./unit-rig.html">Анатомия боссов</a> · <a href="../">Главное меню</a><h1>Диагностический бой боссов</h1><p class="hint">Фиксированные корни · капсулы · реальные контакты и физическое падение. Не режим Башня.</p></header>
+<body><header><a href="./unit-rig.html">Анатомия боссов</a> · <a href="../">Главное меню</a><h1>Диагностический бой боссов</h1><p class="hint">Капсулы · ходьба вдоль линии боя · реальные контакты и физическое падение. Не режим Башня.</p></header>
 <main><section id="viewport" aria-label="Два существа"></section><aside>
 <p id="duel-state" role="status" data-state="loading">Загрузка…</p>
 <label>Существо A<select id="unit-a" disabled></select></label><label>Существо B<select id="unit-b" disabled></select></label>
 <label>Дистанция корней, м <output id="distance-value">1.1</output><input id="distance" type="range" min=".8" max="3" step=".1" value="1.1"></label>
 <button id="reset-duel" disabled>Новый бой</button><button id="run-duel" disabled>Запустить</button>
 <label><input id="auto-attack" type="checkbox" checked> Автоматические атаки</label>
+<label><input id="auto-move" type="checkbox" checked> Сближение и отход</label>
 <button id="step-duel" disabled>+1 с</button><button id="attack-a" disabled>Атаковать A</button><button id="attack-b" disabled>Атаковать B</button>
 <div class="actor"><h2 id="name-a"></h2><p id="health-a"></p><progress id="stamina-a" max="100" value="100"></progress><p id="strike-a" class="hint"></p></div>
 <div class="actor"><h2 id="name-b"></h2><p id="health-b"></p><progress id="stamina-b" max="100" value="100"></progress><p id="strike-b" class="hint"></p></div>
 <h2>Диагностическое повреждение</h2><label>Существо<select id="damage-actor"><option value="0">A</option><option value="1">B</option></select></label><label>Сегмент<select id="damage-segment"></select></label><button id="damage-one" disabled>1 HP</button><button id="damage-cut" disabled>Разрушить сегмент</button>
 <p id="duel-feedback" role="status"></p><label>Обзор<input id="view" type="range" min="-180" max="180" value="35"></label>
-<p class="hint">A — золотистый, B — голубой. Серый — отделённые части. Автоматические атаки руками выбираются по физической достижимости. Если цель вне досягаемости, уменьшите дистанцию и начните новый бой. Диагностическое повреждение не считается попаданием.</p>
+<p class="hint">A — золотистый, B — голубой. Серый — отделённые части. Автоматические атаки руками выбираются по физической достижимости. При включённом сближении существа идут по начальной линии боя и отдыхают по индивидуальным настройкам стамины. Свободные развороты и обход пока отсутствуют. Диагностическое повреждение не считается попаданием.</p>
 </aside></main><script type="module" src="./unit-duel.js"></script></body></html>

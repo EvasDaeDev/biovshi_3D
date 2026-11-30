@@ -8,7 +8,8 @@ import {UnitWalk,type UnitWalkSnapshot} from '../rig/unit-walk.js';
 import {captureSegmentMotion} from '../animation/handoff-motion.js';
 import {FIXED_DT} from '../fixed-clock.js';
 import type {SegmentMotion} from '../types.js';
-import type {JointFrame} from '../rig/joint-rig.js';
+import {rotateAuthored} from '../rig/authored-upper-body.js';
+import type {JointPose,JointFrame} from '../rig/joint-rig.js';
 import {captureRagdollAngularLimits} from '../rig/ragdoll-angular-limits.js';
 import {captureUnitIKFrames} from '../rig/unit-ik-frames.js';
 import {captureRagdollHinges} from '../rig/ragdoll-hinges.js';
@@ -43,7 +44,8 @@ export class UnitRigState {
  private readonly neutral:readonly PhysicsSegmentPose[];
  private readonly neutralFrames:ReadonlyMap<string,JointFrame>;
  private frames:ReadonlyMap<string,JointFrame>;
- constructor(readonly unit:CompiledUnitAnatomy,seed=1,offset:readonly [number,number]=[0,0]){
+ constructor(readonly unit:CompiledUnitAnatomy,seed=1,offset:readonly [number,number]=[0,0],private readonly yaw=0){
+  if(!Number.isFinite(yaw))throw Error('Invalid diagnostic yaw');
   if(offset.length!==2||!offset.every(Number.isFinite))throw Error('Invalid diagnostic offset');
   if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff)throw Error('Invalid diagnostic seed');
   this.rng=seed;
@@ -51,16 +53,21 @@ export class UnitRigState {
   this.health=new DamageState(this.active,unit.damage);
   this.oil=new OilState(unit.oil);
   const grounded=groundedUnitPose(unit),pivot=grounded.frames.get(unit.transforms.rootId)!.pivot;
-  const neutral=offset[0]||offset[1]?unit.joints.solve([pivot[0]+offset[0],pivot[1],pivot[2]+offset[1]]):grounded;
-  this.origin=neutral.frames.get(unit.transforms.rootId)!.pivot;
+  this.origin=[pivot[0]+offset[0],pivot[1],pivot[2]+offset[1]];
+  const neutral=this.orient(offset[0]||offset[1]?unit.joints.solve(this.origin):grounded);
   this.neutral=neutral.segments;
   this.neutralFrames=neutral.frames;this.frames=neutral.frames;
   this.parts=neutral.segments;
  }
+ private orient(pose:JointPose):JointPose{
+  if(!this.yaw)return pose;
+  const rotate=(v:Vec3)=>rotateAuthored(v,this.yaw),point=(v:Vec3):Vec3=>{const r=rotate([v[0]-this.origin[0],v[1]-this.origin[1],v[2]-this.origin[2]]);return [r[0]+this.origin[0],r[1]+this.origin[1],r[2]+this.origin[2]];};
+  return {segments:pose.segments.map(p=>({...p,a:point(p.a),b:point(p.b)})),frames:new Map([...pose.frames].map(([id,f])=>[id,{...f,pivot:point(f.pivot),x:rotate(f.x),y:rotate(f.y),z:rotate(f.z)}]))};
+ }
  private random=()=>{this.rng=(Math.imul(this.rng,1664525)+1013904223)>>>0;return this.rng/4294967296;};
  setAngles(angles:ReadonlyMap<string,Vec3>):void{
   this.walker=null;this.combatPose=false;this.motion=[];
-  const live=new Set(this.active),pose=this.unit.joints.solve(this.origin,angles);
+  const live=new Set(this.active),pose=this.orient(this.unit.joints.solve(this.origin,angles));
   this.parts=pose.segments.filter(p=>live.has(p.id));
   this.frames=pose.frames;
  }
@@ -100,7 +107,7 @@ export class UnitRigState {
  walk(ticks:number):void{
   if(!Number.isSafeInteger(ticks)||ticks<1||ticks>3600)throw Error('Invalid walking tick count');
   if(this.health.endurance===0)return;
-  this.combatPose=false;this.walker??=new UnitWalk(this.unit,this.neutral);
+  this.combatPose=false;this.walker??=new UnitWalk(this.unit,this.neutral,[Math.sin(this.yaw),-Math.cos(this.yaw)]);
   this.frames=this.neutralFrames;
   for(let i=0;i<ticks;i++){
    if(this.health.endurance===0)break;

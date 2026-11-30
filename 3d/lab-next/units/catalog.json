@@ -3,27 +3,33 @@
   "units": {
     "boss-brute": {
       "anatomy": "boss-brute/anatomy.json",
-      "model": "boss-brute.glb"
+      "model": "boss-brute.glb",
+      "behavior": "boss-brute/behavior.json"
     },
     "boss-long": {
       "anatomy": "boss-long/anatomy.json",
-      "model": "boss-long.glb"
+      "model": "boss-long.glb",
+      "behavior": "boss-long/behavior.json"
     },
     "boss-legs": {
       "anatomy": "boss-legs/anatomy.json",
-      "model": "boss-legs.glb"
+      "model": "boss-legs.glb",
+      "behavior": "boss-legs/behavior.json"
     },
     "boss-arms": {
       "anatomy": "boss-arms/anatomy.json",
-      "model": "boss-arms.glb"
+      "model": "boss-arms.glb",
+      "behavior": "boss-arms/behavior.json"
     },
     "boss-long_legs": {
       "anatomy": "boss-long_legs/anatomy.json",
-      "model": "boss-long_legs.glb"
+      "model": "boss-long_legs.glb",
+      "behavior": "boss-long_legs/behavior.json"
     },
     "boss-long_arms": {
       "anatomy": "boss-long_arms/anatomy.json",
-      "model": "boss-long_arms.glb"
+      "model": "boss-long_arms.glb",
+      "behavior": "boss-long_arms/behavior.json"
     }
   }
 }

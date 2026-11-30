@@ -6,8 +6,9 @@ import {analyzeSupport,type PointXZ} from './support.js';
 const STRIDE=.30,PREPARE_TICKS=12,SWING_TICKS=24,LIFT=.09,DROP=.10;
 const MAX_SHIFT=.26,SHIFT_PER_TICK=.018;
 type Foot={id:string;chain:readonly [string,string,string];rest:Vec3;plant:Vec3;hip:Vec3;upper:number;lower:number;maxFlexion:number};
-interface Swing {id:string;start:Vec3;end:Vec3;tick:number}
-interface Preparation {id:string;tick:number}
+export type UnitWalkDirection=-1|0|1;
+interface Swing {id:string;start:Vec3;end:Vec3;tick:number;direction:Exclude<UnitWalkDirection,0>}
+interface Preparation {id:string;tick:number;direction:Exclude<UnitWalkDirection,0>}
 export interface UnitWalkSnapshot {
  readonly distance:number;readonly swing:string|null;readonly steps:number;readonly stopped:boolean;
  readonly targets:readonly {id:string;point:Vec3;moving:boolean}[];
@@ -16,7 +17,7 @@ export interface UnitWalkSnapshot {
  readonly preparing:string|null;readonly preparationTicks:number;
  readonly preparationStartMargin:number|null;readonly liftMargin:number|null;
 }
-const move=(p:Vec3,distance:number,drop:number,offset:PointXZ=[0,0]):Vec3=>[p[0]+offset[0],p[1]-drop,p[2]-distance+offset[1]];
+const move=(p:Vec3,distance:number,drop:number,heading:PointXZ,offset:PointXZ=[0,0]):Vec3=>[p[0]+distance*heading[0]+offset[0],p[1]-drop,p[2]+distance*heading[1]+offset[1]];
 const mix=(a:Vec3,b:Vec3,t:number):Vec3=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
 const bound=(x:number,z:number,max:number):PointXZ=>{const n=Math.hypot(x,z),k=n>max?max/n:1;return [x*k,z*k];};
 /** Slow sequential stepping on a flat floor. Uses world-space planted feet
@@ -38,7 +39,8 @@ export class UnitWalk {
  private stanceMargin:number|null=null;
  private priorMargin:number|null=null;
  private reachError=0;
- constructor(private readonly unit:CompiledUnitAnatomy,private readonly neutral:readonly PhysicsSegmentPose[]){
+ constructor(private readonly unit:CompiledUnitAnatomy,private readonly neutral:readonly PhysicsSegmentPose[],private readonly heading:PointXZ=[0,-1]){
+  if(!heading.every(Number.isFinite)||Math.abs(Math.hypot(...heading)-1)>1e-6)throw Error('Invalid walking heading');
   const byId=new Map(neutral.map(p=>[p.id,p]));
   for(const limb of unit.limbs.limbs){
    if(limb.role!=='leg')continue;
@@ -52,7 +54,8 @@ export class UnitWalk {
   }
  }
  /** Reconcile capability before every tick; never schedule a severed leg. */
- step(active:readonly string[]):readonly PhysicsSegmentPose[]{
+ step(active:readonly string[],direction:UnitWalkDirection=1):readonly PhysicsSegmentPose[]{
+  if(direction!==-1&&direction!==0&&direction!==1)throw Error('Invalid walking direction');
   const previousLive=this.live;
   this.live=new Set(this.unit.limbs.availability(active).filter(l=>l.role==='leg'&&l.support).map(l=>l.id));
   const changed=previousLive.size!==this.live.size||[...previousLive].some(id=>!this.live.has(id));
@@ -68,10 +71,14 @@ export class UnitWalk {
    return this.balancedPose(active,feet);
   }
   if(!this.swing){
+   // Stop or reverse before lifting, never teleport a planted foot.
+   if(this.preparation&&this.preparation.direction!==direction){this.preparation=null;this.preparationStartMargin=null;this.liftMargin=null;}
+   if(direction===0)return this.balancedPose(active,feet);
    if(!this.preparation){
     let foot=feet[0]!;
-    for(const candidate of feet)if(candidate.plant[2]-candidate.rest[2]>foot.plant[2]-foot.rest[2]+1e-9)foot=candidate;
-    this.preparation={id:foot.id,tick:0};
+    const lag=(f:Foot)=>-direction*((f.plant[0]-f.rest[0])*this.heading[0]+(f.plant[2]-f.rest[2])*this.heading[1]);
+    for(const candidate of feet)if(lag(candidate)>lag(foot)+1e-9)foot=candidate;
+    this.preparation={id:foot.id,tick:0,direction};
     this.preparationStartMargin=null;this.liftMargin=null;
    }
    const prep=this.preparation;
@@ -85,12 +92,12 @@ export class UnitWalk {
    }
    const foot=feet.find(f=>f.id===prep.id)!;
    this.liftMargin=this.stanceMargin;
-   const end=move(foot.rest,this.distance+STRIDE,0);
-   this.swing={id:foot.id,start:[...foot.plant],end,tick:0};
+   const end=move(foot.rest,this.distance+STRIDE*prep.direction,0,this.heading);
+   this.swing={id:foot.id,start:[...foot.plant],end,tick:0,direction:prep.direction};
    this.preparation=null;
   }
   const swing=this.swing,foot=feet.find(f=>f.id===swing.id)!;
-  this.distance+=STRIDE/(SWING_TICKS*feet.length);
+  this.distance+=swing.direction*STRIDE/(SWING_TICKS*feet.length);
   swing.tick++;
   const phase=swing.tick/SWING_TICKS,t=phase*phase*(3-2*phase),p=mix(swing.start,swing.end,t);
   this.targets.set(foot.id,[p[0],p[1]+Math.sin(Math.PI*phase)*LIFT,p[2]]);
@@ -99,7 +106,7 @@ export class UnitWalk {
  }
  private fits(offset:PointXZ,feet:readonly Foot[]):boolean{
   return feet.every(f=>{
-   const hip=move(f.hip,this.distance,DROP,offset),target=this.targets.get(f.id)??f.plant;
+   const hip=move(f.hip,this.distance,DROP,this.heading,offset),target=this.targets.get(f.id)??f.plant;
    const d=Math.hypot(hip[0]-target[0],hip[1]-target[1],hip[2]-target[2]);
    const min=Math.hypot(f.upper-f.lower,2*Math.sqrt(f.upper*f.lower)*Math.cos(f.maxFlexion/2));
    return d<=f.upper+f.lower+1e-9&&d>=min-1e-9;
@@ -141,12 +148,12 @@ export class UnitWalk {
  }
  private pose(active:readonly string[],offset:PointXZ):readonly PhysicsSegmentPose[]{
   const ids=new Set(active),out=new Map<string,PhysicsSegmentPose>();
-  for(const p of this.neutral)if(ids.has(p.id))out.set(p.id,{...p,a:move(p.a,this.distance,DROP,offset),b:move(p.b,this.distance,DROP,offset)});
+  for(const p of this.neutral)if(ids.has(p.id))out.set(p.id,{...p,a:move(p.a,this.distance,DROP,this.heading,offset),b:move(p.b,this.distance,DROP,this.heading,offset)});
   for(const foot of this.feet){
    if(!this.live.has(foot.id))continue;
    const [u,l,f]=foot.chain,upper=out.get(u)!,lower=out.get(l)!,tip=out.get(f)!;
    const target=this.targets.get(foot.id)??foot.plant;
-   const ik=solveLimitedTwoBone(upper.a,target,foot.upper,foot.lower,[0,0,-1],{min:0,max:foot.maxFlexion});
+   const ik=solveLimitedTwoBone(upper.a,target,foot.upper,foot.lower,[this.heading[0],0,this.heading[1]],{min:0,max:foot.maxFlexion});
    out.set(u,{...upper,b:ik.joint});out.set(l,{...lower,a:ik.joint,b:ik.end});out.set(f,{...tip,a:ik.end,b:ik.end});
   }
   return [...out.values()];

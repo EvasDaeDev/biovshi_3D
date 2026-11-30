@@ -85,3 +85,8 @@ export {createUnitStamina,unitStaminaCapacity} from './combat/unit-stamina.js';
 
 export {UnitDuelState} from './session/unit-duel-state.js';
 export type {UnitDuelActorConfig,UnitDuelActorSnapshot,UnitDuelEvent} from './session/unit-duel-state.js';
+
+export {compileUnitCombatProfile,DEFAULT_UNIT_COMBAT_PROFILE} from './combat/unit-combat-profile.js';
+export type {UnitCombatProfile} from './combat/unit-combat-profile.js';
+export type {UnitDuelIntent} from './session/unit-duel-state.js';
+export type {UnitWalkDirection} from './rig/unit-walk.js';

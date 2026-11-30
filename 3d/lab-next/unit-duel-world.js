@@ -23,12 +23,11 @@ export class UnitDuelWorld{
  }
  diagnosticDamage(id,segment,amount){return this.accept(this.core.diagnosticDamage(id,segment,amount));}
  autoAttack(id){return this.core.autoAttack(id);}
- step(ticks=1,auto=false){
+ step(ticks=1,auto=false,mobile=false){
   if(!Number.isSafeInteger(ticks)||ticks<1||ticks>3600)throw Error('Invalid duel tick count');
   for(let i=0;i<ticks;i++){
-   const tick=this.core.snapshot().tick;
-   if(auto&&tick%12===0)for(const id of this.config.keys())this.autoAttack(id);
-   this.accept(this.core.step());
+   if(auto)this.core.autoDecide();
+   this.accept(this.core.step(mobile));
    for(const rag of this.falls.values())rag.prepareStep();
    if(this.detached.active||[...this.falls.values()].some(r=>!r.settled)){
     this.detached.step(1);
