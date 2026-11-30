@@ -78,3 +78,7 @@ export {captureUnitIKFrames} from './rig/unit-ik-frames.js';
 export {unitAttackOptions,unitAttackContact} from './combat/unit-attack-options.js';
 export type {UnitAttackOption,UnitAttackQuery} from './combat/unit-attack-options.js';
 export {firstSourceContactDetail} from './combat/swept-contact.js';
+
+export {UnitStrikeState} from './combat/unit-strike.js';
+export type {UnitStrikeRequest,UnitStrikeSnapshot} from './combat/unit-strike.js';
+export {createUnitStamina,unitStaminaCapacity} from './combat/unit-stamina.js';
