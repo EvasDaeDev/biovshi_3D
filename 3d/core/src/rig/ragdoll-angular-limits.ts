@@ -25,9 +25,9 @@ const unchangedAxis=(p:PhysicsSegmentPose,f:JointFrame)=>{
  const d:Vec3=[p.b[0]-p.a[0],p.b[1]-p.a[1],p.b[2]-p.a[2]],n=Math.hypot(...d);
  return n<1e-8||Math.hypot(d[0]/n-f.y[0],d[1]/n-f.y[1],d[2]/n-f.y[2])<1e-5;
 };
-/** Preserve exact FK bind coordinates. Walking IK lacks full axial frames:
- * skip changed axes and their immediate children instead of guessing roll. */
-export function captureRagdollAngularLimits(unit:CompiledUnitAnatomy,pose:readonly PhysicsSegmentPose[],frames:ReadonlyMap<string,JointFrame>,walking=false):readonly RagdollAngularLimit[]{
+/** Preserve FK bind coordinates. Legacy walking samples without reconstructed
+ * frames omit legs; reconstructed samples still require matching capsule axes. */
+export function captureRagdollAngularLimits(unit:CompiledUnitAnatomy,pose:readonly PhysicsSegmentPose[],frames:ReadonlyMap<string,JointFrame>,walking=false,reconstructed=false):readonly RagdollAngularLimit[]{
  const byId=new Map(pose.map(p=>[p.id,p])),result:RagdollAngularLimit[]=[];
  for(const p of pose){
   const def=unit.joints.get(p.id),parentId=unit.transforms.get(p.id)?.parent;
@@ -35,7 +35,7 @@ export function captureRagdollAngularLimits(unit:CompiledUnitAnatomy,pose:readon
   const parent=byId.get(parentId),f=frames.get(p.id),pf=frames.get(parentId);
   if(!parent||!f||!pf||walking&&(!unchangedAxis(p,f)||!unchangedAxis(parent,pf)))continue;
   // Point feet have no observable roll after IK, including a straight leg.
-  if(walking&&unit.limbs.limbs.some(l=>l.role==='leg'&&l.chain.includes(p.id)))continue;
+  if(walking&&!reconstructed&&unit.limbs.limbs.some(l=>l.role==='leg'&&l.chain.includes(p.id)))continue;
   result.push({id:p.id,parentBind:mul(frameQuaternion(pf),angularXYZ(def.bind)),childFrame:frameQuaternion(f),min:def.min,max:def.max});
  }
  return result;

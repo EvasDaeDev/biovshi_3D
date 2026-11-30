@@ -72,3 +72,5 @@ export type {GradeTriangle,GradeSurface} from './arena/graded-surface.js';
 
 export {captureRagdollAngularLimits,angularLimitError,angularXYZ} from './rig/ragdoll-angular-limits.js';
 export type {RagdollAngularLimit,AngularQuaternion} from './rig/ragdoll-angular-limits.js';
+
+export {captureUnitIKFrames} from './rig/unit-ik-frames.js';

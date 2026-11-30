@@ -10,6 +10,7 @@ import {FIXED_DT} from '../fixed-clock.js';
 import type {SegmentMotion} from '../types.js';
 import type {JointFrame} from '../rig/joint-rig.js';
 import {captureRagdollAngularLimits} from '../rig/ragdoll-angular-limits.js';
+import {captureUnitIKFrames} from '../rig/unit-ik-frames.js';
 import {captureRagdollHinges} from '../rig/ragdoll-hinges.js';
 
 export interface UnitRigSnapshot {
@@ -103,7 +104,8 @@ export class UnitRigState {
  handoff(){
   const support=analyzeSupport(this.parts,()=>0),[x,z]=support.correction,n=Math.hypot(x,z);
   const direction:Vec3=n>1e-8?[-x/n,0,-z/n]:[0,0,-1];
-  return {pose:this.parts.map(p=>({...p,a:[...p.a] as Vec3,b:[...p.b] as Vec3})),motion:this.motion.map(p=>({...p,linear:[...p.linear] as Vec3,angular:[...p.angular] as Vec3})),direction,hinges:captureRagdollHinges(this.unit,this.parts,this.frames,this.walker!==null),angularLimits:captureRagdollAngularLimits(this.unit,this.parts,this.frames,this.walker!==null)};
+  const frames=this.walker?captureUnitIKFrames(this.unit,this.parts,this.neutralFrames):this.frames;
+  return {pose:this.parts.map(p=>({...p,a:[...p.a] as Vec3,b:[...p.b] as Vec3})),motion:this.motion.map(p=>({...p,linear:[...p.linear] as Vec3,angular:[...p.angular] as Vec3})),direction,hinges:captureRagdollHinges(this.unit,this.parts,frames,this.walker!==null),angularLimits:captureRagdollAngularLimits(this.unit,this.parts,frames,this.walker!==null,true)};
  }
  snapshot():UnitRigSnapshot{
   const limbs=this.unit.limbs.availability(this.active),support=analyzeSupport(this.parts,()=>0);
