@@ -12,6 +12,7 @@ import {rotateAuthored} from '../rig/authored-upper-body.js';
 import type {JointPose,JointFrame} from '../rig/joint-rig.js';
 import {captureRagdollAngularLimits} from '../rig/ragdoll-angular-limits.js';
 import {captureUnitIKFrames} from '../rig/unit-ik-frames.js';
+import {unitVisualPose} from '../rig/unit-visual-frame.js';
 import {captureRagdollHinges} from '../rig/ragdoll-hinges.js';
 
 export interface UnitRigSnapshot {
@@ -41,6 +42,7 @@ export class UnitRigState {
  private motion:readonly SegmentMotion[]=[];
  private walker:UnitWalk|null=null;
  private combatPose=false;
+ private visualYaw:number;
  private readonly neutral:readonly PhysicsSegmentPose[];
  private readonly neutralFrames:ReadonlyMap<string,JointFrame>;
  private frames:ReadonlyMap<string,JointFrame>;
@@ -57,7 +59,8 @@ export class UnitRigState {
   const neutral=this.orient(offset[0]||offset[1]?unit.joints.solve(this.origin):grounded);
   this.neutral=neutral.segments;
   this.neutralFrames=neutral.frames;this.frames=neutral.frames;
-  this.parts=neutral.segments;
+  this.visualYaw=yaw;
+  this.parts=unitVisualPose(unit,neutral.segments,this.neutral,this.neutralFrames,[],yaw,0,neutral.frames);
  }
  private orient(pose:JointPose):JointPose{
   if(!this.yaw)return pose;
@@ -68,7 +71,8 @@ export class UnitRigState {
  setAngles(angles:ReadonlyMap<string,Vec3>):void{
   this.walker=null;this.combatPose=false;this.motion=[];
   const live=new Set(this.active),pose=this.orient(this.unit.joints.solve(this.origin,angles));
-  this.parts=pose.segments.filter(p=>live.has(p.id));
+  this.visualYaw=this.yaw;
+  this.parts=unitVisualPose(this.unit,pose.segments.filter(p=>live.has(p.id)),this.neutral,this.neutralFrames,[],this.yaw,0,pose.frames);
   this.frames=pose.frames;
  }
  hit(id:string,amount:number):UnitRigHit|null{
@@ -96,11 +100,11 @@ export class UnitRigState {
  }
  /** Install one fresh, length-preserving combat pose before advancing the
   * damage/leakage clock. Detached segments must never reappear. */
- stepCombatPose(parts:readonly PhysicsSegmentPose[]):void{
+ stepCombatPose(parts:readonly PhysicsSegmentPose[],yaw=this.yaw):void{
   if(this.health.endurance===0)return;
   if(parts.length!==this.parts.length||parts.some((p,i)=>{const old=this.parts[i]!;return p.id!==old.id||p.radius!==old.radius||![...p.a,...p.b].every(Number.isFinite)||Math.abs(Math.hypot(p.b[0]-p.a[0],p.b[1]-p.a[1],p.b[2]-p.a[2])-this.unit.anatomy.get(p.id)!.nominalLength)>1e-6;}))throw Error('Invalid combat pose');
-  const previous=this.parts;this.walker=null;this.combatPose=true;this.frames=this.neutralFrames;this.parts=parts;
-  this.advance(1);this.motion=captureSegmentMotion(previous,parts,FIXED_DT);
+  const previous=this.parts;this.walker=null;this.combatPose=true;this.frames=this.neutralFrames;this.parts=unitVisualPose(this.unit,parts,this.neutral,this.neutralFrames,previous,this.yaw,yaw-this.visualYaw);this.visualYaw=yaw;
+  this.advance(1);this.motion=captureSegmentMotion(previous,this.parts,FIXED_DT);
  }
  /** Manual diagnostic motion, one fixed tick at a time. No autonomous
   * movement is implied by advancing the leakage clock. */
@@ -112,7 +116,7 @@ export class UnitRigState {
   for(let i=0;i<ticks;i++){
    if(this.health.endurance===0)break;
    const previous=this.parts;
-   this.parts=this.walker.step(this.active);
+   this.parts=unitVisualPose(this.unit,this.walker.step(this.active),this.neutral,this.neutralFrames,previous,this.yaw);
    this.advance(1);
    this.motion=captureSegmentMotion(previous,this.parts,FIXED_DT);
   }

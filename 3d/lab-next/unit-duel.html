@@ -12,10 +12,11 @@
 <label><input id="auto-attack" type="checkbox" checked> Автоматические атаки</label>
 <label><input id="auto-move" type="checkbox" checked> Сближение и отход</label>
 <label><input id="auto-maneuver" type="checkbox" checked> Развороты и обход</label>
+<label><input id="duel-models" type="checkbox"> GLB (загрузить при новом бое)</label><p id="duel-model-status" class="hint">Капсулы</p>
 <button id="step-duel" disabled>+1 с</button><button id="attack-a" disabled>Атаковать A</button><button id="attack-b" disabled>Атаковать B</button>
 <div class="actor"><h2 id="name-a"></h2><p id="health-a"></p><progress id="stamina-a" max="100" value="100"></progress><p id="strike-a" class="hint"></p></div>
 <div class="actor"><h2 id="name-b"></h2><p id="health-b"></p><progress id="stamina-b" max="100" value="100"></progress><p id="strike-b" class="hint"></p></div>
 <h2>Диагностическое повреждение</h2><label>Существо<select id="damage-actor"><option value="0">A</option><option value="1">B</option></select></label><label>Сегмент<select id="damage-segment"></select></label><button id="damage-one" disabled>1 HP</button><button id="damage-cut" disabled>Разрушить сегмент</button>
 <p id="duel-feedback" role="status"></p><label>Обзор<input id="view" type="range" min="-180" max="180" value="35"></label>
-<p class="hint">A — золотистый, B — голубой. Серый — отделённые части. Автоматические атаки выбираются по физической достижимости. Пинки требуют переноса веса и устойчивой опоры. При включённом сближении существа идут по начальной линии боя и отдыхают по индивидуальным настройкам стамины. Развороты и обход выполняются шагами; без этой опции используется линейный режим. Ограничение сближения основано на проекции корневых капсул, не на полном контакте тел. Диагностическое повреждение не считается попаданием.</p>
+<p class="hint">A — золотистый, B — голубой. Серый — отделённые части. Автоматические атаки выбираются по физической достижимости. Пинки требуют переноса веса и устойчивой опоры. При включённом сближении существа идут по начальной линии боя и отдыхают по индивидуальным настройкам стамины. Развороты и обход выполняются шагами; без этой опции используется линейный режим. При маневрировании новый шаг проверяется на проникновение капсул корпуса; контакты конечностей и динамические толчки пока отдельная задача. Диагностическое повреждение не считается попаданием.</p>
 </aside></main><script type="module" src="./unit-duel.js"></script></body></html>

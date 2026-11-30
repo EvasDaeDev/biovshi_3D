@@ -12,7 +12,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 300px;min-height:75vh}#vie
 <label>Существо<select id="unit" disabled></select></label>
 <p id="rig-state" role="status" data-state="loading">Загрузка…</p>
 <p id="rig-summary"></p><p id="capability-status" class="hint"></p>
-<details><summary>GLB: проверка и предпросмотр</summary><button id="check-model">Проверить модель из каталога</button><label>Локальный GLB<input id="import-model" type="file" accept=".glb,model/gltf-binary"></label><label><input id="model-preview" type="checkbox" disabled> Показывать совместимую модель</label><p id="model-status" role="status">Капсулы: GLB не проверен</p><p class="hint">Требуются точные segment_id и bone_a_blender, bone_b_blender, bone_length_m, radius_m. Пока только жёсткие сегменты; ragdoll и обломки отображаются капсулами.</p></details>
+<details><summary>GLB: проверка и предпросмотр</summary><button id="check-model">Проверить модель из каталога</button><label>Локальный GLB<input id="import-model" type="file" accept=".glb,model/gltf-binary"></label><label><input id="model-preview" type="checkbox" disabled> Показывать совместимую модель</label><p id="model-status" role="status">Капсулы: GLB не проверен</p><p class="hint">Требуются точные segment_id и bone_a_blender, bone_b_blender, bone_length_m, radius_m. Жёсткие сегменты сохраняют свою ориентацию при падении и отделении. Skinned mesh не поддерживается.</p></details>
 <label>Обзор <output id="view-value">35°</output><input id="view" type="range" min="-180" max="180" value="35"></label>
 <label>Сустав<select id="joint"></select></label>
 <div id="angles"></div><button id="reset-pose" disabled>Нейтральная поза</button>

@@ -40,10 +40,15 @@ export function prepareRigidUnitModel(root,unit){
   }
   return {report,model:{
    create(p,forward,highlight=false){
-    const t=templates.get(p.id),group=new T.Group(),f=boneFrame(p.a,p.b,forward),radial=p.radius/t.radius,axial=t.length>1e-8?f.length/t.length:radial;
-    group.matrix.copy(matrix(f));group.matrixAutoUpdate=false;
-    for(const entry of t.parts){const material=entry.material.clone();if(highlight)material.color?.lerp(new T.Color(0xd25348),.6);const mesh=new T.Mesh(entry.geometry,material);mesh.scale.set(radial,axial,radial);mesh.userData.segmentId=p.id;group.add(mesh);}
-    return group;
+    const t=templates.get(p.id),group=new T.Group();
+    for(const entry of t.parts){const material=entry.material.clone();if(highlight)material.color?.lerp(new T.Color(0xd25348),.6);const mesh=new T.Mesh(entry.geometry,material);mesh.userData.segmentId=p.id;group.add(mesh);}
+    this.update(group,p,forward);return group;
+   },
+   update(group,p,forward){
+    const t=templates.get(p.id),length=Math.hypot(...p.a.map((v,i)=>v-p.b[i])),center=p.a.map((v,i)=>(v+p.b[i])*.5),f=p.orientation?{...boneFrame([0,0,0],p.orientation.up,p.orientation.forward),center}:boneFrame(p.a,p.b,forward);
+    const radial=p.radius/t.radius,axial=t.length>1e-8?length/t.length:radial;
+    group.matrix.copy(matrix(f));group.matrixAutoUpdate=false;group.matrixWorldNeedsUpdate=true;
+    for(const mesh of group.children)mesh.scale.set(radial,axial,radial);
    },
    dispose(){for(const t of templates.values())for(const p of t.parts)p.geometry.dispose();}
   }};

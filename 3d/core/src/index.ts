@@ -102,3 +102,10 @@ export {recoverUnitArm,UNIT_ARM_RECOVERY_TICKS} from './rig/unit-arm-recovery.js
 
 export {unitCapabilities} from './session/unit-capabilities.js';
 export type {UnitCapabilities} from './session/unit-capabilities.js';
+
+export {unitVisualPose} from './rig/unit-visual-frame.js';
+export {planUnitKickRecovery,UNIT_KICK_RECOVERY_TICKS} from './rig/unit-kick-recovery.js';
+export {unitBodyIds,unitBodyPenetration} from './collision/unit-body-contact.js';
+
+export {prepareTowerBossEncounter} from './session/tower.js';
+export type {TowerBossEncounter,TowerBossRosterEntry} from './session/tower.js';

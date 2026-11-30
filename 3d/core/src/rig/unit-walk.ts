@@ -60,6 +60,15 @@ export class UnitWalk {
    this.targets.set(limb.id,[...rest]);
   }
  }
+ /** Transactional walking sample: restore all gait state if the caller's
+  * narrow-phase body contact check rejects the candidate. No foot target
+  * or root translation is committed on rejection. */
+ stepChecked(active:readonly string[],direction:UnitWalkDirection,steering:UnitSteering|undefined,accept:(pose:readonly PhysicsSegmentPose[])=>boolean):readonly PhysicsSegmentPose[]|null{
+  const state={swing:this.swing?{...this.swing}:null,preparation:this.preparation?{...this.preparation}:null,preparationStartMargin:this.preparationStartMargin,liftMargin:this.liftMargin,distance:this.distance,translation:this.translation,turn:this.turn,safeOffset:this.safeOffset,steps:this.steps,stopped:this.stopped,live:this.live,targets:new Map(this.targets),offset:this.offset,stanceMargin:this.stanceMargin,priorMargin:this.priorMargin,reachError:this.reachError};
+  const plants=this.feet.map(f=>f.plant);
+  const pose=this.step(active,direction,steering);if(accept(pose))return pose;
+  Object.assign(this,state);this.feet.forEach((f,i)=>{f.plant=plants[i]!;});return null;
+ }
  /** Reconcile capability before every tick; never schedule a severed leg. */
  step(active:readonly string[],direction:UnitWalkDirection=1,steering?:UnitSteering):readonly PhysicsSegmentPose[]{
   const sideways=steering?.sideways??0,turn=steering?.turn??0;

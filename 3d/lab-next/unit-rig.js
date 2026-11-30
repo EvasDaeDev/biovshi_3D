@@ -84,7 +84,7 @@ function redraw(){
  const remains=detached?.snapshot()??[];
  const detachedIds=new Set(remains.flatMap(b=>b.parts.map(p=>p.id)));
  for(const p of [...parts,...remains.flatMap(b=>b.parts)]){
-  if(rigidModel&&$('model-preview').checked&&!fall&&!detachedIds.has(p.id)){group.add(rigidModel.create(p,[0,0,-1],p.id===joint.value));continue;}
+  if(rigidModel&&$('model-preview').checked){group.add(rigidModel.create(p,[0,0,-1],p.id===joint.value));continue;}
   const a=new T.Vector3(...p.a),b=new T.Vector3(...p.b),axis=b.clone().sub(a),length=axis.length();
   const geometry=length>1e-8?new T.CapsuleGeometry(p.radius,length,6,12):new T.SphereGeometry(p.radius,16,12);
   const material=new T.MeshStandardMaterial({color:detachedIds.has(p.id)?0x777e76:p.id===joint.value?0xd25348:extra.has(p.id)?0x63a48c:0xc2b18a,roughness:.86});
