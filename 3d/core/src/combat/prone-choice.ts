@@ -4,6 +4,21 @@ import { closestAim,type PunchChoice } from './punch-choice.js';
 import { punchPose,usableStrike,strikeOrigin,strikeSource,type Punch } from './strike.js';
 import {reserveTarget} from './reach-reserve.js';
 import { firstStrikeContact } from './swept-contact.js';
+/** Use the same physical sweep as the ground strike preview before applying
+ * optional aim variation. Never replace a reachable choice by an untested aim. */
+export function groundStrikeVariation(pose:readonly PhysicsSegmentPose[],victim:readonly PhysicsSegmentPose[],choice:PunchChoice,yaw:number,kind:'arm'|'head',ground:(x:number,z:number)=>number,offset:number,eligible:(id:string)=>boolean,motion?:AuthoredMotion):PunchChoice{
+ if(!offset)return choice;
+ const aim:[number,number,number]=[choice.aim[0]+Math.cos(yaw)*offset,choice.aim[1],choice.aim[2]+Math.sin(yaw)*offset];
+ const p:Punch={side:choice.side,kind,prone:true,targetId:0,aim,start:0,yaw,targetSegment:choice.id};
+ let before=punchPose(pose,p,19,ground,motion);
+ for(let age=20;age<=31;age++){
+  const after=punchPose(pose,p,age,ground,motion);
+  const contactId=firstStrikeContact(before,after,victim,victim,choice.side,kind);
+  if(contactId&&eligible(contactId))return {...choice,aim,contactId};
+  before=after;
+ }
+ return choice;
+}
 export function chooseProneStrike(pose:readonly PhysicsSegmentPose[],ids:readonly string[],victim:readonly PhysicsSegmentPose[],yaw:number,eligible:(id:string)=>boolean,kind:'arm'|'head',ground:(x:number,z:number)=>number,sequence:number,reserve=false,motion?:AuthoredMotion):PunchChoice|null{
  const choices:PunchChoice[]=[];
  const rangeTarget=reserve?reserveTarget(pose,victim):victim;

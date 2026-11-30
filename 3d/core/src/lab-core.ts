@@ -20,7 +20,7 @@ import { CombatTactics } from './combat/tactics.js';
 import { DISARMED,hasAttackSource,fleeAllAttackers } from './combat/disarmed.js';
 import { pursuitForward,CLOSE_STANDOFF } from './combat/engagement.js';
 import { PatientBehavior } from './combat/patient-profile.js';
-import { chooseProneStrike } from './combat/prone-choice.js';
+import { chooseProneStrike,groundStrikeVariation } from './combat/prone-choice.js';
 import { chooseExtra } from './combat/extra-choice.js';
 import { choosePunch,closestAim } from './combat/punch-choice.js';
 import { StrikeState,punchPose,strikeSource,strikeOrigin,strikeChannels,type StrikeKind,type StrikeChannel,type Punch,type StrikeVisual } from './combat/strike.js';
@@ -412,7 +412,11 @@ export class LabSimulationCore implements SimulationCore {
       if(!choice&&!input){actualKind='head';choice=chooseProneStrike(base,ids,victim,a.yaw,eligible,actualKind,ground,a.id,false,this.authored);}
       if(choice){
         const yaw=a.yaw,offset=(falling?.20:.09)*(this.random()*2-1);
-        const aim=this.scalePoint([choice.aim[0]+Math.cos(yaw)*offset,choice.aim[1],choice.aim[2]+Math.sin(yaw)*offset],this.patientScale);
+        // A settled, manually requested counter should follow its checked aim.
+        // Autonomous variation is accepted only after another physical sweep.
+        // Preserve the established falling path until its moving-base preview is available.
+        const selected=falling?{...choice,aim:[choice.aim[0]+Math.cos(yaw)*offset,choice.aim[1],choice.aim[2]+Math.sin(yaw)*offset] as Vec3}:input?choice:groundStrikeVariation(base,victim,choice,yaw,actualKind,ground,offset,eligible,this.authored);
+        const aim=this.scalePoint(selected.aim,this.patientScale);
         if(a.strike.start(this.tick,choice.side,nearest.id,aim,yaw,choice.id,actualKind,falling?'falling':true)){
           a.groundStrikeUsed=true;
           this.events.push({tick:this.tick,type:'combat-windup',fighterId:a.id,targetId:nearest.id,strikeKind:actualKind,proneStrike:true,segmentId:strikeSource(actualKind,choice.side,ids)});

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {LabSimulationCore,createLabConfig,FIXED_DT,punchPose,firstStrikeContact} from '../dist/index.js';
-import {chooseProneStrike} from '../dist/combat/prone-choice.js';
+import {chooseProneStrike,groundStrikeVariation} from '../dist/combat/prone-choice.js';
 import {LAB_SEGMENTS} from '../dist/rig/anatomy.js';
 const base=createLabConfig(7),ids=base.fighters[0].segmentIds.filter(s=>!/\.(upperLeg|lowerLeg|foot)$/.test(s)),flat=()=>0;
 const f={...base.fighters[0],origin:[0,0,0],yawRad:0,segmentIds:ids};
@@ -46,4 +46,13 @@ test('two legless active patients can attack from ground; no kicks or passive da
  const contacts=events.filter(e=>e.type==='strike-contact');
  assert.ok(contacts.some(e=>e.proneStrike),JSON.stringify({windups:events.filter(e=>e.type==='combat-windup').length,roots:Array.from(c.getSnapshot().roots),hits:c.getSnapshot().damageStats.hits}));
  assert.ok(events.some(e=>e.type==='fighter-damaged'));assert.ok(!contacts.some(e=>e.strikeKind==='leg'));assert.ok(!events.some(e=>e.type==='lab-hit'));
+});
+
+test('ground aim variation cannot replace a reachable preview with a miss',()=>{
+ const pose=pronePose(),u=get(pose,'L.upperArm').a,aim=[u[0],.30,u[2]-.56];
+ const end=punchPose(pose,{kind:'arm',prone:true,side:'L',targetId:1,aim,start:0,yaw:0},31,flat),hand=get(end,'L.hand');
+ const v={id:'L.lowerLeg',a:hand.a,b:hand.a,radius:.10},choice=chooseProneStrike(pose,ids,[v],0,()=>true,'arm',flat,0);
+ assert.ok(choice);
+ assert.equal(groundStrikeVariation(pose,[v],choice,0,'arm',flat,10,()=>false),choice);
+ assert.equal(groundStrikeVariation(pose,[v],choice,0,'arm',flat,0,()=>true),choice);
 });
