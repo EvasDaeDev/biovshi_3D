@@ -155,7 +155,7 @@ export interface TowerBossEncounter {readonly floor:number;readonly arenaId:stri
 export function prepareTowerBossEncounter(progress:TowerProgress,plan:TowerPlan,option:number,owner:string,seed:number):TowerBossEncounter{
  const offer=plan.options[option];
  if(plan.floor!==progress.level||!isBossFloor(progress.level)||offer?.kind!=='boss'||offer.bossVariant!==bossVariant(progress.level)||offer.profiles.length!==3||offer.profiles[0]!=='boss'||offer.profiles.slice(1).some(id=>id==='boss'||!Object.hasOwn(TOWER_PROFILES,id))||!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff)throw Error('Invalid Tower boss offer');
- const participants:TowerBossRosterEntry[]=[{id:0,unitType:'basic',stats:[...progress.stats],player:true},{id:1,unitType:'boss-'+offer.bossVariant,stats:bossStats(progress.level),displayName:bossName(progress.level),player:false}];
+ const participants:TowerBossRosterEntry[]=[{id:0,unitType:'basic',stats:[...progress.stats],player:true},{id:1,unitType:`boss-${offer.bossVariant}`,stats:bossStats(progress.level),displayName:bossName(progress.level),player:false}];
  for(const [i,id] of offer.profiles.slice(1).entries()){if(id==='boss')throw Error('Invalid extra boss');participants.push({id:i+2,unitType:id,stats:[...TOWER_PROFILES[id]],player:false});}
  return {floor:progress.level,arenaId:offer.arenaId,participants,seed,sessionId:towerFloorSession(owner,progress.floorHistoryGeneration)};
 }
