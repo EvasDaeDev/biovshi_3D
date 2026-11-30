@@ -12,7 +12,7 @@ import {attackScore,targetPriority,shouldBackstep,type FightOpportunity} from '.
 import type {PunchChoice} from './combat/punch-choice.js';
 import {horrorTurnRate} from './animation/turn-motion.js';
 import {victoryPose,VICTORY_TICKS} from './animation/victory.js';
-import {headAimPoint,headFrame,withCameraMount} from './rig/head-frame.js';
+import {headAimPoint,headFrame,withCameraMount,withAuthoredHeadOrientation} from './rig/head-frame.js';
 import { PatientPerception,notices,gazeAwareRoute,type VisionBody } from './combat/perception.js';
 import { EscapeState,ESCAPE,type EscapeOpponent } from './combat/escape.js';
 import { usableStrike } from './combat/strike.js';
@@ -1157,8 +1157,9 @@ export class LabSimulationCore implements SimulationCore {
       perception:this.actors.map(a=>a.perception.snapshot(a.yaw)),
       headFrames:this.actors.map((a,i)=>{
         if(a.fixed)return null;
-        const frame=headFrame(rigSegments[i]!,a.playerPitch===null?a.perception.gaze(a.yaw):a.yaw,a.playerPitch??(this.authored?.stalk?a.gazePitch.pitch:undefined));
+        const rawFrame=headFrame(rigSegments[i]!,a.playerPitch===null?a.perception.gaze(a.yaw):a.yaw,a.playerPitch??(this.authored?.stalk?a.gazePitch.pitch:undefined));
         const strike=a.strike.visual(this.tick)?.punch;
+        const frame=!strike&&!a.impact.active&&!a.knockdown.blocked&&!this.fightEnded?withAuthoredHeadOrientation(rawFrame,a.gait.authoredHeadOrientation(a.playerPitch===null?a.perception.gaze(a.yaw):a.yaw)):rawFrame;
         return (strike?.aimedByPlayer||this.authored?.stalk&&strike?.kind==='head')&&!a.knockdown.blocked&&!strike.prone
           ?withCameraMount(frame,this.actorPose(a,false,true)):frame;
       }),

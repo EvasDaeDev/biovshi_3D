@@ -1,7 +1,7 @@
 import {createLightingPreview} from './lighting-preview.js';
 import {LIGHTING_CONTROLS,LIGHTING_DEFAULTS,readSceneLighting,saveSceneLighting} from './scene-lighting.js';
 import {CameraEffects,EFFECT_DEFAULTS,readCameraEffects,saveCameraEffects} from './camera-effects.js';
-import {useSharedAnatomy} from '../core/dist/rig/shared-anatomy.js';
+import {useSharedAnatomy,fitSharedAnatomy} from '../core/dist/rig/shared-anatomy.js';
 import {poseJointAnchor} from '../core/dist/rig/pose-joints.js';
 import {createSegmentVisual} from './segment-visual.js';
 import {loadPatientPortraits} from './patient-portraits.js';
@@ -14,7 +14,8 @@ import {solveTwoBone} from '../core/dist/rig/two-bone.js';
 import {TransformControls} from './vendor/TransformControls.js';
 import * as THREE from 'three';
 import {LAB_SEGMENTS} from '../core/dist/rig/anatomy.js';
-import {compileAuthoredMotion} from '../core/dist/rig/authored-motion.js';
+import {compileAuthoredMotion,compileSlot,compileSharedAnatomy} from '../core/dist/rig/authored-motion.js';
+import {PATIENT_SCALE} from '../core/dist/rig/patient-scale.js';
 import {buildEditedPose,POSE_SLOTS,readPoseDocument,referencePose} from '../core/dist/rig/pose-editor.js';
 
 const element=id=>document.getElementById(id);
@@ -249,6 +250,19 @@ function renderPose(){
   pickable.push(outline);
  }
  actor.updateMatrixWorld(true);
+ // The same T-pose mounts used by the game apply once to every non-T slot.
+ // Keep this translation out of serialized pose offsets and gizmo edits.
+ if(!reference&&poseSelect.value!=='tPose'){
+  const canonical=compileSlot(parts).pose,fit=fitSharedAnatomy([...canonical.values()],compileSharedAnatomy(data.slots.tPose??defaults.tPose));
+  const shifts=new Map(fit.map(p=>[p.id,new THREE.Vector3(...p.a).sub(new THREE.Vector3(...canonical.get(p.id).a)).multiplyScalar(PATIENT_SCALE)]));
+  for(const [id,node] of nodes){
+   const delta=shifts.get(id)?.clone()??new THREE.Vector3();
+   const parentShift=shifts.get(node.parent.userData.id);if(parentShift)delta.sub(parentShift);
+   delta.applyQuaternion(node.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+   node.position.add(delta);node.userData.origin.add(delta);
+  }
+  actor.updateMatrixWorld(true);
+ }
  if(reference)actor.position.y=referenceVisual.position.y;
  else{
   floorBounds.makeEmpty();

@@ -1,3 +1,4 @@
+import {headFrame} from './head-frame.js';
 import {useSharedAnatomy,type SharedAnatomy,type SegmentDimensions} from './shared-anatomy.js';
 import {poseJointAnchor,poseRotation} from './pose-joints.js';
 import type {Vec3} from '../types.js';
@@ -19,6 +20,7 @@ interface StandingAdjustment {
 }
 export type AuthoredMotion=Readonly<Partial<Record<PoseSlot,ReadonlyMap<string,RigPose>>>> & {
  readonly anatomy?:SharedAnatomy;
+ readonly headOrientations?:Readonly<Partial<Record<PoseSlot,{readonly up:Vec3;readonly forward:Vec3}>>>;
  readonly torso?:Readonly<Partial<Record<PoseSlot,Pick<StandingAdjustment,'spine'|'thorax'>>>>;
  readonly standing?:Readonly<Partial<Record<'stance'|'aggressive',StandingAdjustment>>>;
 };
@@ -27,8 +29,9 @@ interface CompiledSlot {
  readonly pose:ReadonlyMap<string,RigPose>;
  readonly spine:number;
  readonly thorax:number;
+ readonly headOrientation?:{readonly up:Vec3;readonly forward:Vec3};
 }
-function compileSlot(parts:readonly PoseSegment[]):CompiledSlot{
+export function compileSlot(parts:readonly PoseSegment[]):CompiledSlot{
  const settings=new Map(parts.map(part=>[part.id,part]));
  const joints=new Map<string,Joint>(),pose=new Map<string,RigPose>();
  const rig=buildEditedPose(parts),byId=new Map(rig.map(part=>[part.id,part]));
@@ -50,7 +53,9 @@ function compileSlot(parts:readonly PoseSegment[]):CompiledSlot{
  // A chest capsule spans the shoulders. Rotation around that axis leaves
  // its endpoints unchanged, so recover its up axis from the editor joint.
  const chestUp=chest?minus(chest.world([0,1,0]),chest.world([0,0,0])):null;
- return {pose,spine:abdomen?pitch(abdomen):0,thorax:chestUp?Math.atan2(-chestUp[2],chestUp[1]):0};
+ const rawHead=headFrame(rig,0),joint=joints.get('head');
+ const headOrientation=rawHead&&joint?{up:minus(joint.world(rawHead.up),joint.world([0,0,0])),forward:minus(joint.world(rawHead.forward),joint.world([0,0,0]))}:undefined;
+ return {pose,spine:abdomen?pitch(abdomen):0,thorax:chestUp?Math.atan2(-chestUp[2],chestUp[1]):0,...(headOrientation?{headOrientation}:{})};
 }
 
 const standingSlots=['stance','aggressive'] as const;
@@ -62,12 +67,14 @@ const pitch=(part:RigPose)=>Math.atan2(part.a[2]-part.b[2],part.b[1]-part.a[1]);
  * Apply edits relative to the calibrated standing targets and retain IK. */
 export function compileAuthoredMotion(doc:PoseDocument):AuthoredMotion{
  const result:Partial<Record<PoseSlot,ReadonlyMap<string,RigPose>>>={};
+ const headOrientations:Partial<Record<PoseSlot,{readonly up:Vec3;readonly forward:Vec3}>>={};
  const torso:Partial<Record<PoseSlot,Pick<StandingAdjustment,'spine'|'thorax'>>>={};
  const standing:Partial<Record<typeof standingSlots[number],StandingAdjustment>>={};
  const delta=(value:number,reference:number)=>Math.atan2(Math.sin(value-reference),Math.cos(value-reference));
  for(const [name,parts] of Object.entries(doc.slots)){
   const slot=name as PoseSlot;
   const compiled=compileSlot(useSharedAnatomy(parts,doc.slots.tPose));
+  if(compiled.headOrientation)headOrientations[slot]=compiled.headOrientation;
   // The authored guard is an absolute target, not a delta from a generated preview.
   if(slot==='combatGuard'){result[slot]=compiled.pose;continue;}
   const defaults=doc.slots.tPose?compileSlot(useSharedAnatomy(referencePose(slot),doc.slots.tPose)):baseline.get(slot)??compileSlot(referencePose(slot));
@@ -83,8 +90,12 @@ export function compileAuthoredMotion(doc:PoseDocument):AuthoredMotion{
   };
   standing[slot]={...torso[slot],neck:neck&&referenceNeck?limit(delta(pitch(neck),pitch(referenceNeck)),Math.PI/3):0,feet:[foot('L.foot'),foot('R.foot')]};
  }
+ return {...result,standing,torso,headOrientations,anatomy:compileSharedAnatomy(doc.slots.tPose)};
+}
+/** T-pose is the sole owner of shared dimensions and mounting offsets. */
+export function compileSharedAnatomy(parts:readonly PoseSegment[]|undefined):SharedAnatomy{
  const anatomy=new Map<string,SegmentDimensions>();
- for(const part of doc.slots.tPose??[]){
+ for(const part of parts??[]){
   const nominal=LAB_SEGMENTS.find(segment=>segment.id===part.id)!;
   const length=part.length/PATIENT_SCALE,radius=part.radius/PATIENT_SCALE;
   const collider=part.collider?{
@@ -95,7 +106,7 @@ export function compileAuthoredMotion(doc:PoseDocument):AuthoredMotion{
   if(offset||collider||Math.abs(length-nominal.nominalLength)>1e-7||Math.abs(radius-nominal.radius)>1e-7)
    anatomy.set(part.id,{length,radius,...(offset?{offset}:{}),...(collider?{collider}:{})});
  }
- return {...result,standing,torso,anatomy};
+ return anatomy;
 }
 
 /** Body turn shared by strike preview and the live collision pose. The IK

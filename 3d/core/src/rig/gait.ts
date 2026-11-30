@@ -1,3 +1,4 @@
+import {applyAuthoredNeck,rotateAuthored} from './authored-upper-body.js';
 import {physicalCapsule} from './shared-anatomy.js';
 import {braceFall,type FallBrace} from '../animation/fall-brace.js';
 import {compensateHead} from '../animation/body-compensation.js';
@@ -90,6 +91,16 @@ export class PatientGait {
     this.expressive=mixed;
   }
   private motion:LocomotionMotion;
+  /** Static artist orientation is presentation-only; the camera and attack
+   * ray keep the existing independent gaze frame. */
+  authoredHeadOrientation(yaw:number):{up:Vec3;forward:Vec3;weight:number}|null{
+    if(!this.organic||!this.authored?.combatGuard||this.mobility.mode!=='biped'||this.proneAmount!==0||this.hopSample.phase!=='idle')return null;
+    const guard=this.carriage.guardAmount,idle=this.expression.weights[0]!*(1-guard),weight=(guard+idle)*(1-this.moveAmount);
+    const a=this.authored.headOrientations?.stance,b=this.authored.headOrientations?.combatGuard;
+    if(weight<=1e-6||!a||!b)return null;
+    const t=guard/(guard+idle);
+    return {up:rotateAuthored(mix(a.up,b.up,t),yaw),forward:rotateAuthored(mix(a.forward,b.forward,t),yaw),weight};
+  }
   private get organic():boolean{return this.groundedStride&&!!this.authored?.stalk;}
   private restingFoot(side:number):readonly [number,number]{
     const guard=this.carriage.guardAmount,lead=side*this.motionProfile.asymmetry;
@@ -516,7 +527,7 @@ export class PatientGait {
       const idleHand=add(handBias??[side*.06,-.59,.015],[0,preload+suspended*.16,swing*(.28+.07*this.runAmount)-launchSwing*.23]);
       const guardArm=guardPose?.get(key+'upperArm'),guardForearm=guardPose?.get(key+'lowerArm');
       const target=guardArm&&guardForearm?{elbow:between(guardArm.a,guardArm.b),hand:add(between(guardArm.a,guardArm.b),between(guardForearm.a,guardForearm.b))}:undefined;
-      const carried=this.organic&&this.mobility.mode==='biped'?this.carriage.offsets(side,idleElbow,idleHand,swing,.8*idle,target):{elbow:idleElbow,hand:idleHand};
+      const carried=this.organic&&this.mobility.mode==='biped'?this.carriage.offsets(side,idleElbow,idleHand,swing,this.authored?.combatGuard?0:.8*idle,target):{elbow:idleElbow,hand:idleHand};
       const elbow=add(shoulder,add(carried.elbow,[armHit[0]*.45,0,armHit[2]*.45]));
       const hand=add(shoulder,add(carried.hand,[armHit[0],0,armHit[2]]));
       put(key+'upperArm',shoulder,elbow);put(key+'lowerArm',elbow,hand);put(key+'hand',hand);
@@ -539,6 +550,16 @@ export class PatientGait {
       // deliberate lean/look and impacts; compensate the alternating sway.
       const steadyHead=world([looking[0]+lateral*.65,looking[1]-bob*.75,looking[2]]);
       const steady=(pose:readonly RigPose[],height=0)=>this.organic?compensateHead(pose,add(steadyHead,[0,height,0]),(1-neckFollow)*(1-postureWeight)*this.motionProfile.compensation*(reactive?.55:1)):pose;
+      if(guardPose){
+       // Do not discard the authored neck/point-head offsets during a settled
+       // stance. Movement, injury, gaze and strikes still own dynamic poses.
+       const neckWeight=clamp(guard+idle)*(1-clamp(Math.abs(look)/.7));
+       if(neckWeight>1e-6){
+        const t=guard/(guard+idle),ref=new Map<string,RigPose>();
+        for(const key of ['chest','neck','head']){const a=base?.get(key),b=guardPose.get(key);if(a&&b)ref.set(key,{...a,a:mix(a.a,b.a,t),b:mix(a.b,b.b,t)});}
+        fixed=applyAuthoredNeck(fixed,ref,yaw,neckWeight);
+       }
+      }
       const single=this.mobility.mode==='single-support';
       if(single){const i=this.mobility.support[0]?0:1;fixed=balanceSingleSupport(fixed,this.active,i===0?'L':'R',this.feet[i]!.plant,this.ground);}
       if(!single&&lift>0&&this.authored?.jump&&this.hopSample.phase==='flight'){
