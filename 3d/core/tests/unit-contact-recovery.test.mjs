@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {compileUnitAnatomy,UnitRigState,UnitWalk,unitBodyIds,unitBodyPenetration,planUnitKick,unitKickBase,planUnitKickRecovery,prepareTowerBossEncounter,createTowerPlan} from '../dist/index.js';
+import {compileUnitAnatomy,UnitRigState,UnitWalk,unitBodyIds,unitBodyPenetration,planUnitKick,unitKickBase,planUnitKickRecovery} from '../dist/index.js';
+import {prepareTowerBossEncounter,createTowerPlan} from '../dist/session/tower.js';
 const unit=compileUnitAnatomy(JSON.parse(await readFile(new URL('../../lab-next/units/boss-legs/anatomy.json',import.meta.url),'utf8')));
 const d=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
 test('rejected locomotion sample restores entire gait transaction',()=>{
