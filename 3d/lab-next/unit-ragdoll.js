@@ -1,5 +1,6 @@
 import {createRagdoll,ragdollPose,ragdollMotion,removeRagdoll,nudgeCollapse} from './ragdoll.js';
 import {physicalCapsule} from '../core/dist/rig/shared-anatomy.js';
+import {correctRagdollAngularLimits} from './ragdoll-angular.js';
 import {UnitDetachedWorld} from './unit-detached.js';
 import {remainsDeadline} from '../core/dist/collision/physics-lifetime.js';
 
@@ -13,7 +14,7 @@ export class UnitRagdollWorld{
   this.unit=unit;this.age=0;this.quiet=0;this.attempts=0;this.reference=null;this.settled=null;this.settleReason=null;this.world=null;this.detached=detached??new UnitDetachedWorld(R);this.ownsWorld=!detached;
   try{
    this.world=this.detached.world;
-   this.rag=createRagdoll(R,this.world,handoff.pose,handoff.direction,0,handoff.motion,unit.transforms,handoff.hinges??[]);
+   this.rag=createRagdoll(R,this.world,handoff.pose,handoff.direction,0,handoff.motion,unit.transforms,handoff.hinges??[],handoff.angularLimits??[]);
   }catch(error){this.dispose();throw error;}
  }
  step(ticks){
@@ -21,6 +22,7 @@ export class UnitRagdollWorld{
   if(!this.world)throw Error('Ragdoll world disposed');
   for(let i=0;i<ticks;i++){
    if(this.settled&&!this.detached.active)break;
+   if(this.rag)correctRagdollAngularLimits(this.rag);
    this.detached.step(1);
    if(this.settled)continue;
    this.age++;
@@ -42,7 +44,7 @@ export class UnitRagdollWorld{
  freeze(pose,reason){this.settled=pose;this.settleReason=reason;removeRagdoll(this.world,this.rag);this.rag=null;}
  snapshot(){
   if(!this.world)throw Error('Ragdoll world disposed');
-  return {parts:this.settled??ragdollPose(this.rag),settled:!!this.settled,settleReason:this.settleReason,age:this.age,dynamicBodies:this.rag?.nodes.length??0,joints:this.rag?.joints.length??0,hinges:this.rag?.joints.filter(j=>j.hinge).length??0,speed:this.rag?ragdollMotion(this.rag).speed:0};
+  return {parts:this.settled??ragdollPose(this.rag),settled:!!this.settled,settleReason:this.settleReason,age:this.age,dynamicBodies:this.rag?.nodes.length??0,joints:this.rag?.joints.length??0,hinges:this.rag?.joints.filter(j=>j.hinge).length??0,angularLimits:this.rag?.joints.filter(j=>j.angularLimit).length??0,speed:this.rag?ragdollMotion(this.rag).speed:0};
  }
  dispose(){if(this.ownsWorld)this.detached.dispose();else if(this.world&&this.rag)removeRagdoll(this.world,this.rag);this.world=null;this.rag=null;this.settled=null;}
 }

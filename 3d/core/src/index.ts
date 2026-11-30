@@ -69,3 +69,6 @@ export {PolygonNavigation} from './arena/polygon-navigation.js';
 
 export {validateGradeSurface,gradeHeight,lowHill} from './arena/graded-surface.js';
 export type {GradeTriangle,GradeSurface} from './arena/graded-surface.js';
+
+export {captureRagdollAngularLimits,angularLimitError,angularXYZ} from './rig/ragdoll-angular-limits.js';
+export type {RagdollAngularLimit,AngularQuaternion} from './rig/ragdoll-angular-limits.js';

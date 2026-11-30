@@ -32,9 +32,10 @@ export function relaxRagdoll(rag){
  * independent inertial bodies. Joint anchors are expressed in each body's
  * initial local frame (all bodies begin with identity rotation).
  * No animation or kinematic motor drives the falling patient. */
-export function createRagdoll(R,world,pose,direction,slot=-1,motion=[],layout=null,configuredHinges=[]){
+export function createRagdoll(R,world,pose,direction,slot=-1,motion=[],layout=null,configuredHinges=[],configuredAngularLimits=[]){
  const parts=new Map(pose.map(p=>[p.id,p])),order=pose.map(p=>p.id),nodes=[],byPart=new Map(),joints=[];
  const hinges=new Map(configuredHinges.map(h=>[h.id,h]));
+ const angularLimits=new Map(configuredAngularLimits.map(h=>[h.id,h]));
  const groups=layout?pose.map(p=>[p]):[pose.filter(p=>torsoIds.has(p.id)),...pose.filter(p=>!torsoIds.has(p.id)).map(p=>[p])].filter(g=>g.length);
  for(const group of groups){
   const node=createCompound(R,world,group,{groups:ragdollCollisionGroups(slot,!layout),linearDamping:.85,angularDamping:1.35,friction:.9});
@@ -69,7 +70,7 @@ export function createRagdoll(R,world,pose,direction,slot=-1,motion=[],layout=nu
   // Limits relative to the captured pose, not final animation tuning.
   if(configured)joint.setLimits(configured.min,configured.max);
   else if(hinge)joint.setLimits(-1.5,1.5);
-  joints.push({joint,a,b,parentId:parent.id,childId:child.id,...(configured?{hinge:configured}:{})});
+  joints.push({joint,a,b,parentId:parent.id,childId:child.id,...(configured?{hinge:configured}:layout&&angularLimits.has(child.id)?{angularLimit:angularLimits.get(child.id)}:{})});
  }
  const torso=(layout?byPart.get(layout.rootId):byPart.get('pelvis')??byPart.get('chest'))??nodes[0],origin=center(torso.rb);
  const inherited=new Map(motion.filter(m=>Array.isArray(m.linear)&&m.linear.length===3&&Array.isArray(m.angular)&&m.angular.length===3&&[...m.linear,...m.angular].every(Number.isFinite)).map(m=>[m.id,m]));
