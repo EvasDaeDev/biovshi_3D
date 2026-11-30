@@ -1,3 +1,4 @@
+import type {StaminaState} from './stamina.js';
 import {fitSharedAnatomy} from '../rig/shared-anatomy.js';
 import {crouchPunchBase} from './crouch-punch.js';
 import {clampStrikeAim,strikeBearing} from './strike-sector.js';
@@ -61,14 +62,13 @@ export function strikeAge(p:Punch,tick:number):number{
  return age<W+fast?W+(age-W)*T/fast:age+(T-fast);
 }
 const sourcesUsable=(p:Punch,ids:readonly string[])=>strikeChannels(p).every(c=>usableStrike(ids,c.kind??'arm',c.side))&&(!p.pounce||usableStrike(ids,'leg','L')&&usableStrike(ids,'leg','R'));
-import type {StaminaState} from './stamina.js';
 export class StrikeState{
  private current:Punch|null=null;private last=-Infinity;private done=false;private sequence=0;
  private contacted=new Set<number>();
  private anatomy:readonly string[]|undefined;
  private cancelled:{punch:Punch;tick:number}|null=null;
- private committedTempo=1;
- constructor(private readonly tempo=1,private readonly fastThrust=false,private readonly stamina?:StaminaState){}
+ private committedTempo:number;
+ constructor(private readonly tempo=1,private readonly fastThrust=false,private readonly stamina?:StaminaState){this.committedTempo=tempo;}
  get cooldownTicks():number{return Math.ceil(C*Math.max(this.tempo,this.committedTempo)-1e-9);}
  get attempts():number{return this.sequence;}
  ready(tick:number):boolean{return !this.current&&tick-this.last>=this.cooldownTicks&&(!this.cancelled||tick>=this.cancelled.tick+CANCEL_TICKS);}

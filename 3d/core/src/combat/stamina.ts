@@ -13,20 +13,21 @@ export function staminaCapacity(ids:readonly string[]):number{
 }
 /** Fixed-step physiological reserve, independent of irreversible endurance. */
 export class StaminaState{
- private current:number;private maximum:number;private recoveryAt=0;
+ private current:number;private maximum:number;private recoveryAt=0;private sprintExhausted=false;
  constructor(ids:readonly string[]){this.maximum=staminaCapacity(ids);this.current=this.maximum;}
  get fraction():number{return this.current/this.maximum;}
  get attackTempo():number{return 1+Math.max(0, .75-this.fraction)*.8;}
- get sprintScale():number{return this.fraction>=.75?1:this.fraction<=.01?0:.5+.5*this.fraction/.75;}
+ get sprintScale():number{return this.fraction>=.75?1:this.sprintExhausted||this.fraction<=.01?0:.5+.5*this.fraction/.75;}
  snapshot():StaminaSnapshot{return {current:this.current,maximum:this.maximum,base:STAMINA.base};}
  anatomy(ids:readonly string[]):void{this.maximum=staminaCapacity(ids);this.current=Math.min(this.current,this.maximum);}
- spend(amount:number,tick:number):void{this.current=clamp(this.current-amount,0,this.maximum);this.delay(tick);}
+ spend(amount:number,tick:number):void{this.current=clamp(this.current-amount,0,this.maximum);if(this.fraction<=.01)this.sprintExhausted=true;this.delay(tick);}
  delay(tick:number):void{this.recoveryAt=Math.max(this.recoveryAt,tick+Math.ceil(STAMINA.delay/FIXED_DT));}
  attack(kind:StrikeKind,dual:boolean,pounce:boolean,tick:number):void{this.spend(pounce?STAMINA.pounce:dual?STAMINA.dual:STAMINA[kind],tick);}
  advance(tick:number,active:boolean,running:boolean,moving:boolean,backward:boolean):void{
+  if(running){this.spend(STAMINA.run*FIXED_DT,tick);if(this.fraction<=.01)this.sprintExhausted=true;return;}
   if(active){this.delay(tick);return;}
-  if(running){this.current=Math.max(0,this.current-STAMINA.run*FIXED_DT);this.delay(tick);return;}
   if(tick<this.recoveryAt)return;
   this.current=Math.min(this.maximum,this.current+(moving?(backward?STAMINA.backward:STAMINA.walk):STAMINA.rest)*FIXED_DT);
+  if(this.fraction>=.15)this.sprintExhausted=false;
  }
 }

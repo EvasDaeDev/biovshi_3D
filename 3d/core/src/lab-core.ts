@@ -1,3 +1,4 @@
+import {StaminaState,STAMINA} from './combat/stamina.js';
 import {fitSharedAnatomy,physicalCapsule} from './rig/shared-anatomy.js';
 import {compileAuthoredMotion,type AuthoredMotion} from './rig/authored-motion.js';
 import type {Vec3} from './types.js';
@@ -56,7 +57,6 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 const wrap = (v: number) => Math.atan2(Math.sin(v), Math.cos(v));
 const damp = (a: number, b: number, k: number) => a + (b - a) * (1 - Math.exp(-k * FIXED_DT));
 
-import {StaminaState,STAMINA} from './combat/stamina.js';
 interface Actor {
   id: number; x: number; y: number; z: number; yaw: number; baseY:number;
   speed: number; velocity:Vec3; playerPitch:number|null; playerTravelOffset:number; playerFlightYaw:number|null; distress:DistressState; throwing:ThrowDecision; crouchAmount:number;crouchUntil:number; wanderTimer: number; wanderAngle: number; wanderSpeed: number;
@@ -1116,7 +1116,7 @@ export class LabSimulationCore implements SimulationCore {
     if(!this.fightEnded)for(const a of this.actors){
       if(a.fixed||!a.staminaEnabled)continue;
       const c=commands.get(a.id),moving=Math.hypot(a.velocity[0],a.velocity[2])>.08;
-      const running=!!c?.sprint&&a.stamina.sprintScale>0&&mobilityFor(a.segments).canSprint&&moving&&(c.forward>0||!!c.player?.strafe);
+      const running=!!c?.sprint&&a.stamina.sprintScale>0&&mobilityFor(a.segments).canSprint&&moving&&(c.forward>0||c.forward===0&&!!c.player?.strafe);
       a.stamina.advance(this.tick,!!a.strike.punch||!!a.throwing.plan||a.gait.hopPhase==='prepare'||a.gait.hopPhase==='flight',running,moving,(c?.forward??0)<0);
     }
     // v1 game/loop.js stops round damage and oil-loss deadlines after

@@ -6,7 +6,7 @@ import {FIXED_DT} from '../fixed-clock.js';
 export type RaidPhase='search'|'observe'|'flank'|'rush'|'attack'|'withdraw'|'reassess';
 export interface RaidProfile {readonly patience:number;readonly risk:number;readonly safeDistance:number;readonly drive:number;readonly initiative:number;readonly openingTicks:number;readonly searchPace:number;readonly counterTicks:number;readonly preferredStrike:StrikeKind;readonly side:1|-1}
 export interface RaidOpponent extends PointXZ {readonly id:number;readonly yaw:number;readonly threatening:boolean;readonly grounded:boolean;readonly offBalance?:boolean;readonly recovering?:boolean;readonly closing?:boolean}
-export interface RaidSnapshot {readonly phase:RaidPhase;readonly targetId:number|null;readonly goal:PointXZ|null;readonly attempts:number;readonly hits:number;readonly rush:number;readonly profile:RaidProfile}
+export interface RaidSnapshot {readonly phase:RaidPhase;readonly targetId:number|null;readonly goal:PointXZ|null;readonly attempts:number;readonly hits:number;readonly rush:number;readonly profile:RaidProfile;readonly pressure?:number;readonly resting?:boolean}
 export interface RaidInput {readonly tick:number;readonly here:PointXZ;readonly target:RaidOpponent|null;readonly visible:readonly RaidOpponent[];readonly strike:StrikePhase;readonly interrupted:boolean;readonly ready:boolean;readonly clear:(goal:PointXZ)=>boolean;readonly defiant?:boolean;readonly hysterical?:boolean;readonly stamina?:number}
 export interface RaidIntent {readonly phase:RaidPhase;readonly goal:PointXZ|null;readonly pace:number;readonly sprint:boolean;readonly attack:boolean}
 const ticks=(s:number)=>Math.ceil(s/FIXED_DT-1e-9);
@@ -184,7 +184,7 @@ export class RaidState{
    if(tick>=this.retry||this.goal&&!clear(this.goal)){
     this.goal=withdrawalLane(here,threats,this.profile,clear);this.retry=tick+12;
    }
-   return this.intent(this.goal,1,true,false);
+   return this.intent(this.goal,1,i.stamina===undefined||!this.resting,false);
   }
   if(this.phase==='reassess'){
    if(active||tick<this.deadline)return this.intent(null,0,false,false);
@@ -229,7 +229,7 @@ export class RaidState{
    // Re-evaluation still occurs when a real threat appears.
    if(target.grounded&&d>1.05&&tick>=this.deadline&&tick-this.since<ticks(4.0))this.deadline=tick+ticks(.65);
    if(tick>=this.deadline||target.threatening&&d<1.15&&this.profile.risk<.4&&!ready){this.finish(tick,counter);return this.advance(i);}
-   return this.intent(target,.86+.14*this.profile.searchPace,d>1.05,true);
+   return this.intent(target,.86+.14*this.profile.searchPace,d>1.05&&(i.stamina===undefined||!this.resting),true);
   }
   if(this.phase==='attack'){
    if(tick>=this.deadline||d>1.45){this.finish(tick,counter);return this.advance(i);}
@@ -237,5 +237,5 @@ export class RaidState{
   }
   return this.intent(null,0,false,false);
  }
- snapshot():RaidSnapshot{return {phase:this.phase,targetId:this.targetId,goal:this.goal?{...this.goal}:null,attempts:this.attempts,hits:this.hits,rush:this.rush,profile:this.profile};}
+ snapshot():RaidSnapshot{return {phase:this.phase,targetId:this.targetId,goal:this.goal?{...this.goal}:null,attempts:this.attempts,hits:this.hits,rush:this.rush,profile:this.profile,pressure:this.pressure.snapshot().value,resting:this.resting};}
 }

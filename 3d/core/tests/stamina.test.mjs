@@ -23,3 +23,10 @@ test('pressure rises during repeated withdrawal, bounded counter and no double t
  for(let t=240;t<600;t++)p.advance(t,null,false,false);
  assert.equal(p.snapshot().value,0);
 });
+
+test('exhausted sprint cannot flicker on while regenerating and simultaneous attack still spends running reserve',()=>{
+ const s=new StaminaState(ids);s.spend(100,0);assert.equal(s.sprintScale,0);
+ for(let t=42;t<80;t++)s.advance(t,false,false,true,false);assert.equal(s.sprintScale,0);
+ for(let t=80;t<300;t++)s.advance(t,false,false,true,false);assert.ok(s.sprintScale>0);
+ const before=s.snapshot().current;s.advance(300,true,true,true,false);assert.ok(s.snapshot().current<before);
+});
