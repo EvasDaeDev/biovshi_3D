@@ -12,7 +12,7 @@ import RAPIER from '../node_modules/@dimforge/rapier3d-compat/rapier.es.js';
 
 const ids=LAB_SEGMENTS.map(p=>p.id),zero=[0,0,0];
 test('integer native segment HP, one seeded distress decision, finite flee window',()=>{
- assert.deepEqual([DAMAGE.segmentHP,DAMAGE.headHP,DAMAGE.pelvisHP],[4,8,5]);
+ assert.deepEqual([DAMAGE.segmentHP,DAMAGE.headHP,DAMAGE.pelvisHP],[3,7,4]);
  let count=0;
  for(let seed=0;seed<4096;seed++){
   const a=new DistressState(seed,1),b=new DistressState(seed,1),mode=a.advance(0,true,true,true);
@@ -45,11 +45,11 @@ test('sacrifice preserves mobility, another usable arm and endurance; applies sa
  const preview=health.snapshot(),result=health.apply('L.upperArm',DAMAGE.segmentHP,0);
  assert.deepEqual(result.detached,severingChain('L.upperArm'));
  const remaining=ids.filter(id=>!result.detached.includes(id)),after=health.snapshot();
- assert.equal(after.trauma,4);assert.equal(after.lostSegments,3);
+ assert.equal(after.trauma,3);assert.equal(after.lostSegments,3);
  assert.ok(after.endurance<preview.endurance&&after.endurance>after.maxEndurance*.25);
  assert.equal(sacrificeArm(remaining,after,'R'),null);
  assert.equal(sacrificeArm(ids.filter(id=>id!=='R.foot'),preview,'L'),null);
- const weak=new DamageState(ids);weak.apply('chest',4,0);weak.apply('abdomen',4,0);weak.apply('head',1,0);
+ const weak=new DamageState(ids);weak.apply('chest',3,0);weak.apply('abdomen',2,0);weak.apply('head',3,0);
  assert.equal(sacrificeArm(ids,weak.snapshot(),'L'),null);
 });
 test('seeded accuracy is approximately 80%; lead and gravity meet a moving target, no synthetic hit',()=>{
@@ -96,7 +96,11 @@ test('authored AI can sacrifice a real arm to throw at a visible low-endurance p
  const config=createAuthoredCombatConfig(seed,ring,2),core=new LabSimulationCore(),events=[];
  core.initialize({...config,fighters:[{...config.fighters[0],origin:[0,0,1.5],yawRad:0},{...config.fighters[1],origin:[0,0,-1.5],yawRad:Math.PI}]});
  try{
-  for(const [segmentId,amount] of [['chest',4],['abdomen',3],['pelvis',4],['head',7],['neck',3],['L.upperLeg',2]])assert.ok(core.applyDamage({fighterId:1,segmentId,amount}));
+  for(const [segmentId,amount] of [['chest',3],['abdomen',2],['pelvis',3],['head',6],['neck',2],['L.upperLeg',2],['R.upperLeg',2],['L.lowerLeg',2],['R.lowerLeg',2]])assert.ok(core.applyDamage({fighterId:1,segmentId,amount}));
+  const wounded=core.getSnapshot();
+  assert.equal(wounded.mobilityModes[1],'biped');
+  assert.equal(wounded.lifeStates[1],'active');
+  assert.ok(wounded.health[1].endurance<=wounded.health[1].maxEndurance*.25);
   core.drainEvents();
   core.step(FIXED_DT,{commands:[]});events.push(...core.drainEvents());
   assert.equal(core.getSnapshot().distress[1].mode,'prey');

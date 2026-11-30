@@ -17,7 +17,7 @@ function setupFall(opponentOrigin,missing=[],opponentYaw=0){
  ]});
  assert.ok(core.applyDamage({fighterId:0,attackerId:1,segmentId:'chest',amount:DAMAGE.criticalDamage}));
  core.step(FIXED_DT,commands());
- assert.ok(core.applyDamage({fighterId:0,attackerId:1,segmentId:'abdomen',amount:DAMAGE.criticalDamage}));
+ assert.ok(core.applyDamage({fighterId:0,attackerId:1,segmentId:'pelvis',amount:DAMAGE.criticalDamage}));
  assert.equal(core.getSnapshot().balanceStates[0],'falling');
  return core;
 }

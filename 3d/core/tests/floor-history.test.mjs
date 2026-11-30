@@ -131,11 +131,12 @@ test('destroying the pelvis or spine drops one physical lower body and preserves
     .filter(id=>target!=='abdomen'||id!=='L.foot')}]});
    const damage=amount=>core.applyDamage({fighterId:0,segmentId:target,amount});
    const advance=()=>{core.step(FIXED_DT,{commands:[{fighterId:0,forward:0,turn:0,sprint:false}]});world.step(FIXED_DT);};
-   assert.ok(damage(3));
+   const hp=core.getSnapshot().health[0].segments.find(part=>part.id===target).maxHp;
+   assert.ok(damage(hp-1));
    assert.ok(!core.drainEvents().some(event=>event.type==='segment-detached'));
    assert.ok(core.getSnapshot().segmentIds[0].includes('pelvis'));
    for(let i=0;i<17;i++)advance();
-   assert.ok(damage(2));
+   assert.ok(damage(1));
    const cuts=core.drainEvents().filter(event=>event.type==='segment-detached');
    assert.equal(cuts.length,1);
    assert.equal(cuts[0].segmentId,'pelvis');

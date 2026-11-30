@@ -48,7 +48,7 @@ test('a second impact during a catch step can bring the patient down; a planted 
   try{
    assert.ok(core.applyDamage({fighterId:0,attackerId:1,segmentId:'chest',amount:DAMAGE.criticalDamage}));
    core.step(FIXED_DT,idle);
-   assert.ok(core.applyDamage({fighterId:0,attackerId:1,segmentId:'abdomen',amount:DAMAGE.criticalDamage}));
+   assert.ok(core.applyDamage({fighterId:0,attackerId:1,segmentId:'pelvis',amount:DAMAGE.criticalDamage}));
    const events=core.drainEvents(),lengths=new Map(core.getSnapshot().rigSegments[0].map(p=>[p.id,Math.hypot(...p.a.map((v,i)=>v-p.b[i]))]));
    for(let i=0;i<140;i++){
     core.step(FIXED_DT,idle);
