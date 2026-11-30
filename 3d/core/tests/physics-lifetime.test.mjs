@@ -26,14 +26,21 @@ test('P4 body, compound branch and single bake at tick 300 even without floor co
   const branch=pose.filter(p=>/^R\.(upperLeg|lowerLeg|foot)$/.test(p.id)).map(p=>elevate(p,3));
   w.accept({type:'segment-detached',fighterId:2,tick:0,detachedParts:branch});
   freezeInAir(w.branches[0].rb);
-  for(let i=0;i<120;i++)w.step(FIXED_DT);
+  // A motionless single can naturally sleep even in mid-air. Keep
+  // singles spinning above the early-settle speed threshold to exercise
+  // the hard deadline rather than the independent quiet/sleep path.
+  const step=()=>{
+   for(const d of w.items)d.rb.setAngvel({x:0,y:3,z:0},true);
+   w.step(FIXED_DT);
+  };
+  for(let i=0;i<120;i++)step();
   w.accept({type:'segment-detached',fighterId:3,tick:120,detachedPose:{...single,a:[-3,5,3],b:[-3,5,3]}});
   freezeInAir(w.items.find(d=>d.fighterId===3).rb);
-  for(let i=120;i<limit-1;i++)w.step(FIXED_DT);
+  for(let i=120;i<limit-1;i++)step();
   assert.equal(w.bodySnapshot()[0].settled,false);
   assert.equal(w.branchSnapshot()[0].settled,false);
   assert.equal(w.snapshot().find(p=>p.fighterId===1).settled,false);
-  w.step(FIXED_DT);
+  step();
   const body=w.bodySnapshot()[0];
   assert.ok(body.settled);assert.equal(body.motion.age,limit);assert.equal(body.motion.settleReason,'deadline');
   assert.equal(body.dynamicBodies,0);assert.equal(body.joints,0);
@@ -43,7 +50,9 @@ test('P4 body, compound branch and single bake at tick 300 even without floor co
   assert.equal(w.isFloorSettled(),false);
   assert.throws(()=>w.exportSettledFloor('ward'),/while physics bodies are falling/);
   const first=w.snapshot().filter(p=>p.fighterId!==3);
-  for(let i=0;i<120;i++)w.step(FIXED_DT);
+  for(let i=0;i<119;i++)step();
+  assert.equal(w.snapshot().find(p=>p.fighterId===3).settled,false);
+  step();
   assert.equal(w.isFloorSettled(),true);
   assert.deepEqual(w.snapshot().filter(p=>p.fighterId!==3),first);
   assert.deepEqual(w.bodySnapshot()[0].parts,body.parts);
