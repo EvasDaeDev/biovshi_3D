@@ -17,7 +17,7 @@ export type UnitDuelEvent=
  | {readonly type:'damage';readonly tick:number;readonly attackerId:number|null;readonly fighterId:number;readonly hit:UnitRigHit}
  | {readonly type:'fall';readonly tick:number;readonly fighterId:number;readonly reason:UnitFallReason;readonly handoff:ReturnType<UnitRigState['handoff']>};
 interface Actor {
- id:number;rig:UnitRigState;base:readonly PhysicsSegmentPose[];stamina:StaminaState;strike:UnitStrikeState;monitor:UnitFallMonitor;damage:number;fall:UnitFallReason|null;
+ id:number;rig:UnitRigState;base:readonly PhysicsSegmentPose[];stamina:StaminaState;strike:UnitStrikeState;monitor:UnitFallMonitor;damage:number;fall:UnitFallReason|null;sequence:number;
 }
 /** Fixed-root, flat-floor diagnostic encounter. Commands choose a limb
  * and aim, the shared sweep alone authorizes combat damage. The caller
@@ -30,7 +30,7 @@ export class UnitDuelState{
   this.actors=[...config].sort((a,b)=>a.id-b.id).map(c=>{
    const rig=new UnitRigState(c.unit,c.seed??1,c.offset??[0,0]),s=rig.snapshot(),stamina=createUnitStamina(c.unit,s.segments.map(p=>p.id)),monitor=new UnitFallMonitor();
    monitor.observe(s);
-   return {id:c.id,rig,base:s.segments,stamina,strike:new UnitStrikeState(c.unit,stamina),monitor,damage:c.damage??1,fall:null};
+   return {id:c.id,rig,base:s.segments,stamina,strike:new UnitStrikeState(c.unit,stamina),monitor,damage:c.damage??1,fall:null,sequence:0};
   });
  }
  private actor(id:number):Actor{const a=this.actors.find(a=>a.id===id);if(!a)throw Error('Unknown duel fighter');return a;}
@@ -39,6 +39,16 @@ export class UnitDuelState{
   if(a===b||a.fall||b.fall)return false;
   const s=a.rig.snapshot(),live=new Set(s.segments.map(p=>p.id));
   return a.strike.start(this.tick,a.base.filter(p=>live.has(p.id)),s.planted,request);
+ }
+ /** One optional automatic decision per fighter, separate from step(). */
+ autoAttack(fighterId:number):boolean{
+  const a=this.actor(fighterId),b=this.actors.find(b=>b!==a)!;
+  if(a.fall||b.fall)return false;
+  const s=a.rig.snapshot(),target=b.rig.snapshot(),live=new Set(s.segments.map(p=>p.id));
+  const eligible=new Set(target.health.segments.filter(p=>p.attached&&p.hp>0).map(p=>p.id));
+  const request=a.strike.choose(this.tick,a.base.filter(p=>live.has(p.id)),s.planted,b.id,target.segments,id=>eligible.has(id),a.sequence);
+  if(!request||!this.start(a.id,request))return false;
+  a.sequence++;return true;
  }
  private cancelLost(a:Actor):void{const s=a.rig.snapshot();a.strike.advance(this.tick,s.segments,s.planted,!a.fall&&!s.health.cause);}
  private observe(a:Actor,events:UnitDuelEvent[]):void{

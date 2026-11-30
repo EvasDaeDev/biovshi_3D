@@ -9,12 +9,12 @@ const drift=(a,b)=>Math.max(...a.flatMap((p,i)=>['a','b'].map(k=>Math.hypot(...p
 /** Independent diagnostic Rapier world. No write-back into the active P4
  * simulation. On settlement retain exact geometry and release dynamics. */
 export class UnitRagdollWorld{
- constructor(R,unit,handoff,detached=null){
+ constructor(R,unit,handoff,detached=null,slot=0){
   if(!handoff.pose.length)throw Error('Empty ragdoll handoff');
   this.unit=unit;this.age=0;this.quiet=0;this.attempts=0;this.reference=null;this.settled=null;this.settleReason=null;this.world=null;this.detached=detached??new UnitDetachedWorld(R);this.ownsWorld=!detached;
   try{
    this.world=this.detached.world;
-   this.rag=createRagdoll(R,this.world,handoff.pose,handoff.direction,0,handoff.motion,unit.transforms,handoff.hinges??[],handoff.angularLimits??[]);
+   this.rag=createRagdoll(R,this.world,handoff.pose,handoff.direction,slot,handoff.motion,unit.transforms,handoff.hinges??[],handoff.angularLimits??[]);
   }catch(error){this.dispose();throw error;}
  }
  step(ticks){
@@ -22,24 +22,29 @@ export class UnitRagdollWorld{
   if(!this.world)throw Error('Ragdoll world disposed');
   for(let i=0;i<ticks;i++){
    if(this.settled&&!this.detached.active)break;
-   if(this.rag)correctRagdollAngularLimits(this.rag);
-   this.detached.step(1);
-   if(this.settled)continue;
+   this.prepareStep();this.detached.step(1);this.finishStep();
+  }
+ }
+ /** Multi-rig callers run all preparations, one shared world step, then
+  * all settlements. Do not call step() on each rig in a shared world. */
+ prepareStep(){if(!this.world)throw Error('Ragdoll world disposed');if(this.rag)correctRagdollAngularLimits(this.rag);}
+ finishStep(){
+   if(!this.world)throw Error('Ragdoll world disposed');
+   if(this.settled)return;
    this.age++;
    const pose=ragdollPose(this.rag);
-   if(remainsDeadline(this.age)){this.freeze(pose,'deadline');continue;}
+   if(remainsDeadline(this.age)){this.freeze(pose,'deadline');return;}
    const byId=new Map(pose.map(p=>[p.id,p]));
    const root=byId.get(this.unit.transforms.rootId),tip=byId.get(this.unit.document.eyes);
    const axis=root&&tip?midpoint(tip).map((v,i)=>v-midpoint(root)[i]):null;
    const caps=pose.map(physicalCapsule),bottom=Math.min(...caps.map(p=>Math.min(p.a[1],p.b[1])-p.radius));
    const top=Math.max(...caps.map(p=>Math.max(p.a[1],p.b[1])+p.radius));
    const near=bottom<.08,lying=axis&&Math.hypot(...axis)>.05?Math.abs(axis[1])<Math.hypot(...axis)*.5:top-bottom<.9;
-   if(near&&!lying&&this.age>=120&&(this.age-120)%90===0){nudgeCollapse(this.rag,axis,this.attempts++);this.reference=null;this.quiet=0;continue;}
+   if(near&&!lying&&this.age>=120&&(this.age-120)%90===0){nudgeCollapse(this.rag,axis,this.attempts++);this.reference=null;this.quiet=0;return;}
    if(near&&lying&&this.age>=180)for(const n of this.rag.nodes){n.rb.setLinearDamping(6);n.rb.setAngularDamping(8);}
-   if(!near||!lying){this.reference=null;this.quiet=0;continue;}
+   if(!near||!lying){this.reference=null;this.quiet=0;return;}
    if(!this.reference||drift(pose,this.reference)>.03){this.reference=pose;this.quiet=0;}else this.quiet++;
    if(this.quiet>=60)this.freeze(pose,'quiet');
-  }
  }
  freeze(pose,reason){this.settled=pose;this.settleReason=reason;removeRagdoll(this.world,this.rag);this.rag=null;}
  snapshot(){

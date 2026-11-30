@@ -1,0 +1,44 @@
+import {UnitDuelState} from '../core/dist/session/unit-duel-state.js';
+import {UnitDetachedWorld} from './unit-detached.js';
+import {UnitRagdollWorld} from './unit-ragdoll.js';
+/** A single physics clock owns both ragdolls and all cut branches. */
+export class UnitDuelWorld{
+ constructor(R,config){
+  this.R=R;this.config=new Map(config.map(c=>[c.id,c.unit]));this.core=new UnitDuelState(config);
+  this.detached=new UnitDetachedWorld(R);this.falls=new Map();this.branchOwners=new Map();this.contacts=0;this.hits=0;this.last=null;
+ }
+ accept(events){
+  for(const e of events){
+   if(e.type==='contact'){this.contacts++;this.last=e;}
+   if(e.type==='damage'){
+    if(e.attackerId!==null)this.hits++;
+    if(e.hit.detached.length){const id=this.detached.add(e.hit.detached,e.hit.detachedMotion);this.branchOwners.set(id,e.fighterId);}
+   }
+   if(e.type==='fall'&&!this.falls.has(e.fighterId)&&e.handoff.pose.length){
+    const slot=[...this.config.keys()].sort((a,b)=>a-b).indexOf(e.fighterId);
+    this.falls.set(e.fighterId,new UnitRagdollWorld(this.R,this.config.get(e.fighterId),e.handoff,this.detached,slot));
+   }
+  }
+  return events;
+ }
+ diagnosticDamage(id,segment,amount){return this.accept(this.core.diagnosticDamage(id,segment,amount));}
+ autoAttack(id){return this.core.autoAttack(id);}
+ step(ticks=1,auto=false){
+  if(!Number.isSafeInteger(ticks)||ticks<1||ticks>3600)throw Error('Invalid duel tick count');
+  for(let i=0;i<ticks;i++){
+   const tick=this.core.snapshot().tick;
+   if(auto&&tick%12===0)for(const id of this.config.keys())this.autoAttack(id);
+   this.accept(this.core.step());
+   for(const rag of this.falls.values())rag.prepareStep();
+   if(this.detached.active||[...this.falls.values()].some(r=>!r.settled)){
+    this.detached.step(1);
+    for(const rag of this.falls.values())rag.finishStep();
+   }
+  }
+ }
+ snapshot(){
+  const s=this.core.snapshot();
+  return {...s,actors:s.actors.map(a=>({...a,physical:this.falls.get(a.id)?.snapshot()??null})),branches:this.detached.snapshot().map(b=>({...b,fighterId:this.branchOwners.get(b.id)})),contacts:this.contacts,hits:this.hits,last:this.last};
+ }
+ dispose(){for(const rag of this.falls.values())rag.dispose();this.falls.clear();this.detached.dispose();}
+}

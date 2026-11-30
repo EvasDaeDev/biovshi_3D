@@ -121,6 +121,23 @@ try{
  assert.equal(await page.locator('#rig-state').getAttribute('data-detached-segments'),'9');
  await page.locator('#restore-unit').click();
  assert.equal(await page.locator('#rig-state').getAttribute('data-fall-reason'),'');
+ await page.goto(base+'/3d/lab-next/unit-duel.html',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>document.getElementById('duel-state')?.dataset.state==='ready');
+ assert.equal(await page.locator('#unit-a option').count(),6);
+ assert.equal(await page.locator('#unit-b option').count(),6);
+ assert.equal(await page.locator('canvas').count(),1);
+ await page.locator('#auto-attack').uncheck();
+ await page.locator('#damage-segment').selectOption('head');await page.locator('#damage-cut').click();
+ assert.equal(await page.locator('#duel-state').getAttribute('data-falls'),'1');
+ await page.locator('#damage-actor').selectOption('1');await page.locator('#damage-segment').selectOption('head');await page.locator('#damage-cut').click();
+ assert.equal(await page.locator('#duel-state').getAttribute('data-falls'),'2');
+ assert.equal(await page.locator('#duel-state').getAttribute('data-branches'),'2');
+ for(let i=0;i<5;i++)await page.locator('#step-duel').click();
+ assert.equal(await page.locator('#duel-state').getAttribute('data-tick'),'300');
+ assert.equal(await page.locator('#duel-state').getAttribute('data-dynamic-bodies'),'0');
+ assert.equal(await page.locator('#duel-state').getAttribute('data-detached-dynamic'),'0');
+ await page.locator('#reset-duel').click();await page.waitForFunction(()=>document.getElementById('duel-state')?.dataset.state==='ready'&&document.getElementById('duel-state')?.dataset.tick==='0');
+ assert.equal(await page.locator('#duel-state').getAttribute('data-falls'),'0');
  await page.goto(base+'/3d/lab-next/rig.html',{waitUntil:'domcontentloaded'});
  try{
   await page.waitForFunction(()=>document.getElementById('stats')?.dataset.state==='running'&&Number(document.getElementById('stats')?.dataset.tick)>2,{},{timeout:45000});

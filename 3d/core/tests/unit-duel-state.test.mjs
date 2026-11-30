@@ -47,3 +47,8 @@ test('diagnostic cut cancels committed limb, then vital damage emits a single su
  assert.equal(fall.reason,'incapacitated');assert.ok(fall.handoff.pose.every(p=>p.id!=='head'&&!limb.chain.includes(p.id)));
  assert.equal(duel.start(0,request),false);assert.ok(!tick(duel,120).some(e=>e.type==='fall'||e.type==='contact'));
 });
+
+test('automatic selection cannot commit a strike against distant anatomy',async()=>{
+ const {config}=await fixture(),duel=new UnitDuelState([config[0],{...config[1],offset:[8,8]}]);
+ assert.equal(duel.autoAttack(0),false);assert.equal(duel.snapshot().actors[0].stamina.current,100);
+});

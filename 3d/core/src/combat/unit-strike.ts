@@ -5,6 +5,7 @@ import {STRIKE,type StrikePhase} from './strike.js';
 import type {StaminaState} from './stamina.js';
 import {unitAttackOptions,unitAttackContact,type UnitAttackOption,type UnitAttackQuery} from './unit-attack-options.js';
 import type {StrikeContactDetail} from './swept-contact.js';
+import {closestAim} from './punch-choice.js';
 import {solveLimitedTwoBone} from '../rig/two-bone.js';
 const ticks=(s:number)=>Math.ceil(s/FIXED_DT-1e-9);
 const W=ticks(STRIKE.windup),T=ticks(STRIKE.thrust),R=ticks(STRIKE.recover),C=ticks(STRIKE.cooldown);
@@ -59,6 +60,40 @@ export class UnitStrikeState {
   if(!Number.isSafeInteger(maxChannels)||maxChannels<1||maxChannels>8)throw Error('Invalid channel count');
  }
  get reserved():readonly string[]{return this.active.map(a=>a.option.limbId);}
+ /** Bounded static preview for the fixed-root diagnostic duel. This is
+  * not damage, and a moving target may still evade the actual strike.
+  * Arms only until a COM-aware kick preparation is available. */
+ choose(tick:number,base:readonly PhysicsSegmentPose[],planted:readonly string[],targetId:number,victim:readonly PhysicsSegmentPose[],eligible:(id:string)=>boolean,sequence=0):UnitStrikeRequest|null{
+  if(this.active.length>=this.maxChannels||this.stamina.fraction<.20)return null;
+  const options: {option:UnitAttackOption;request:UnitStrikeRequest;score:number}[]=[];
+  for(const part of victim){
+   if(!eligible(part.id))continue;
+   const middle:Vec3=mul(add(part.a,part.b),.5);
+   for(const option of unitAttackOptions(this.unit,base,{target:middle,targetRadius:part.radius+Math.hypot(...sub(part.b,part.a))*.5,planted,staminaFraction:this.stamina.fraction,reserved:this.reserved})){
+    if(option.role!=='arm'||option.gap>1e-6||tick<(this.last.get(option.limbId)??-Infinity)||!supported(this.unit,option))continue;
+    const aim=closestAim(option.origin,part),distance=Math.hypot(...sub(aim,option.origin));
+    if(distance>option.reach+part.radius+1e-6)continue;
+    const request={limbId:option.limbId,targetId,aim,targetRadius:part.radius};
+    options.push({option,request,score:distance/Math.max(.01,option.reach)+(option.stump?.2:0)});
+   }
+  }
+  options.sort((a,b)=>a.score-b.score);
+  const choices:UnitStrikeRequest[]=[],seen=new Set<string>(),tempo=this.stamina.attackTempo;
+  // At most eight candidate sweeps per decision; choose a different limb
+  // on consecutive decisions where multiple valid candidates exist.
+  for(const {option,request} of options.slice(0,8)){
+   if(seen.has(option.limbId))continue;
+   const a:ActiveStrike={option,targetId,aim:request.aim,start:tick,tempo,resolved:false};
+   const begin=Math.ceil(W*tempo),end=Math.ceil((W+T)*tempo);
+   let previous=strikeChain(this.unit,base,a,tick+begin-1);
+   for(let age=begin;age<end;age++){
+    const current=strikeChain(this.unit,base,a,tick+age),contact=unitAttackContact(this.unit,option,previous,current,victim,victim);
+    if(contact&&eligible(contact.id)){choices.push(request);seen.add(option.limbId);break;}
+    previous=current;
+   }
+  }
+  return choices[sequence%choices.length]??null;
+ }
  start(tick:number,pose:readonly PhysicsSegmentPose[],planted:readonly string[],request:UnitStrikeRequest):boolean{
   if(!Number.isSafeInteger(tick)||tick<0||!Number.isSafeInteger(request.targetId)||!request.aim.every(Number.isFinite)||!Number.isFinite(request.targetRadius)||request.targetRadius<0)return false;
   if(this.active.length>=this.maxChannels||this.reserved.includes(request.limbId)||tick<(this.last.get(request.limbId)??-Infinity))return false;
