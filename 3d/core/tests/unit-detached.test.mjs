@@ -36,7 +36,7 @@ test('ragdoll handoff shares the debris world without double stepping or resurre
   assert.equal(rag.world,world.world);
   assert.equal(rag.snapshot().dynamicBodies,23);assert.equal(rag.snapshot().joints,22);
   assert.ok(rag.snapshot().parts.every(p=>!hit.damage.detached.includes(p.id)));
-  rag.step(60);assert.equal(world.snapshot()[0].age,72);
+  rag.step(1);assert.equal(world.snapshot()[0].age,13);
   rag.step(300);assert.equal(world.active,false);assert.equal(rag.snapshot().settled,true);
   rag.dispose();rag=null;assert.ok(world.world);
  }finally{rag?.dispose();world.dispose();}
