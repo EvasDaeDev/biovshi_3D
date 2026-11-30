@@ -41,7 +41,7 @@ function redraw(){
   const h=actor.rig.health,st=actor.stamina;
   $('health-'+suffix).textContent='Выносливость '+Math.ceil(h.endurance)+' / '+Math.ceil(h.maxEndurance)+' · потеряно '+h.lostSegments+' · '+(actor.fall?'выбыл: '+actor.fall:'активен');
   $('stamina-'+suffix).max=st.maximum;$('stamina-'+suffix).value=st.current;
-  $('strike-'+suffix).textContent='Стамина '+Math.ceil(st.current)+' / '+Math.ceil(st.maximum)+' · '+({hold:'стойка',approach:'сближение',retreat:'отход',rest:'восстановление',attack:'атака'}[actor.intent])+' · давление '+Math.round(actor.pressure)+(actor.countering?' · контратака':'')+' · '+(actor.strikes.map(v=>v.limbId+' '+v.phase).join(', ')||'нет атаки');
+  $('strike-'+suffix).textContent='Стамина '+Math.ceil(st.current)+' / '+Math.ceil(st.maximum)+' · '+({hold:'стойка',approach:'сближение',retreat:'отход',rest:'восстановление',attack:'атака',turn:'разворот',circle:'обход'}[actor.intent])+' · давление '+Math.round(actor.pressure)+(actor.countering?' · контратака':'')+' · '+(actor.strikes.map(v=>v.limbId+' '+v.phase).join(', ')||'нет атаки');
   $('attack-'+suffix).disabled=!!actor.fall||s.actors.some(v=>v.id!==actor.id&&v.fall);
  }
  for(const branch of s.branches)for(const p of branch.parts)meshPart('branch:'+branch.id+':'+p.id,p,0x777e76,seen);
@@ -65,7 +65,7 @@ async function reset(){
   carry=0;clock=0;redraw();for(const id of ['reset-duel','run-duel','step-duel','unit-a','unit-b','distance'])$(id).disabled=false;
  }catch(e){report(e);}finally{loading=false;}
 }
-function advance(ticks){try{if(!duel||loading)return;duel.step(ticks,$('auto-attack').checked,$('auto-attack').checked&&$('auto-move').checked);redraw();}catch(e){report(e);}}
+function advance(ticks){try{if(!duel||loading)return;duel.step(ticks,$('auto-attack').checked,$('auto-attack').checked&&$('auto-move').checked,$('auto-maneuver').checked);redraw();}catch(e){report(e);}}
 function animate(now){frame=requestAnimationFrame(animate);if(!running){clock=now;return;}if(!clock)clock=now;carry+=Math.min(.1,(now-clock)/1000);clock=now;const ticks=Math.min(6,Math.floor(carry*60));if(ticks){carry-=ticks/60;advance(ticks);}}
 try{
  await RAPIER.init();catalog=await json('catalog.json');renderer=new T.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(1.5,devicePixelRatio));viewport.append(renderer.domElement);

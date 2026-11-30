@@ -7,17 +7,19 @@ const STRIDE=.30,PREPARE_TICKS=12,SWING_TICKS=24,LIFT=.09,DROP=.10;
 const MAX_SHIFT=.26,SHIFT_PER_TICK=.018;
 type Foot={id:string;chain:readonly [string,string,string];rest:Vec3;plant:Vec3;hip:Vec3;upper:number;lower:number;maxFlexion:number};
 export type UnitWalkDirection=-1|0|1;
-interface Swing {id:string;start:Vec3;end:Vec3;tick:number;direction:Exclude<UnitWalkDirection,0>}
-interface Preparation {id:string;tick:number;direction:Exclude<UnitWalkDirection,0>}
+export interface UnitSteering {readonly sideways:UnitWalkDirection;readonly turn:number}
+interface StepPlan {direction:UnitWalkDirection;sideways:UnitWalkDirection;turn:number;delta:PointXZ;steered:boolean}
+interface Swing extends StepPlan {id:string;start:Vec3;end:Vec3;tick:number;safeOffset:PointXZ}
+interface Preparation extends StepPlan {id:string;tick:number}
 export interface UnitWalkSnapshot {
- readonly distance:number;readonly swing:string|null;readonly steps:number;readonly stopped:boolean;
+ readonly distance:number;readonly translation:PointXZ;readonly turn:number;readonly swing:string|null;readonly steps:number;readonly stopped:boolean;
  readonly targets:readonly {id:string;point:Vec3;moving:boolean}[];
  readonly balanceOffset:PointXZ;readonly stanceMargin:number|null;readonly priorMargin:number|null;readonly reachError:number;
  /** During preparation stanceMargin is projected onto the future support feet. */
  readonly preparing:string|null;readonly preparationTicks:number;
  readonly preparationStartMargin:number|null;readonly liftMargin:number|null;
 }
-const move=(p:Vec3,distance:number,drop:number,heading:PointXZ,offset:PointXZ=[0,0]):Vec3=>[p[0]+distance*heading[0]+offset[0],p[1]-drop,p[2]+distance*heading[1]+offset[1]];
+const rotate=(p:PointXZ,yaw:number):PointXZ=>[Math.cos(yaw)*p[0]-Math.sin(yaw)*p[1],Math.sin(yaw)*p[0]+Math.cos(yaw)*p[1]];
 const mix=(a:Vec3,b:Vec3,t:number):Vec3=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
 const bound=(x:number,z:number,max:number):PointXZ=>{const n=Math.hypot(x,z),k=n>max?max/n:1;return [x*k,z*k];};
 /** Slow sequential stepping on a flat floor. Uses world-space planted feet
@@ -31,6 +33,10 @@ export class UnitWalk {
  private preparationStartMargin:number|null=null;
  private liftMargin:number|null=null;
  private distance=0;
+ private translation:PointXZ=[0,0];
+ private turn=0;
+ private readonly pivot:PointXZ;
+ private safeOffset:PointXZ=[0,0];
  private steps=0;
  private stopped=false;
  private live=new Set<string>();
@@ -41,7 +47,8 @@ export class UnitWalk {
  private reachError=0;
  constructor(private readonly unit:CompiledUnitAnatomy,private readonly neutral:readonly PhysicsSegmentPose[],private readonly heading:PointXZ=[0,-1]){
   if(!heading.every(Number.isFinite)||Math.abs(Math.hypot(...heading)-1)>1e-6)throw Error('Invalid walking heading');
-  const byId=new Map(neutral.map(p=>[p.id,p]));
+  const byId=new Map(neutral.map(p=>[p.id,p])),root=byId.get(unit.transforms.rootId)!;
+  this.pivot=[(root.a[0]+root.b[0])/2,(root.a[2]+root.b[2])/2];
   for(const limb of unit.limbs.limbs){
    if(limb.role!=='leg')continue;
    if(limb.chain.length!==3||limb.supportMin!==3)throw Error('Unsupported walking chain: '+limb.id);
@@ -54,8 +61,10 @@ export class UnitWalk {
   }
  }
  /** Reconcile capability before every tick; never schedule a severed leg. */
- step(active:readonly string[],direction:UnitWalkDirection=1):readonly PhysicsSegmentPose[]{
-  if(direction!==-1&&direction!==0&&direction!==1)throw Error('Invalid walking direction');
+ step(active:readonly string[],direction:UnitWalkDirection=1,steering?:UnitSteering):readonly PhysicsSegmentPose[]{
+  const sideways=steering?.sideways??0,turn=steering?.turn??0;
+  if(![-1,0,1].includes(direction)||![-1,0,1].includes(sideways)||!Number.isFinite(turn)||Math.abs(turn)>.35)throw Error('Invalid walking command');
+  const moving=direction!==0||sideways!==0||Math.abs(turn)>1e-5;
   const previousLive=this.live;
   this.live=new Set(this.unit.limbs.availability(active).filter(l=>l.role==='leg'&&l.support).map(l=>l.id));
   const changed=previousLive.size!==this.live.size||[...previousLive].some(id=>!this.live.has(id));
@@ -72,13 +81,15 @@ export class UnitWalk {
   }
   if(!this.swing){
    // Stop or reverse before lifting, never teleport a planted foot.
-   if(this.preparation&&this.preparation.direction!==direction){this.preparation=null;this.preparationStartMargin=null;this.liftMargin=null;}
-   if(direction===0)return this.balancedPose(active,feet);
+   if(this.preparation&&(!moving||this.preparation.direction!==direction||this.preparation.sideways!==sideways||Math.sign(this.preparation.turn)!==Math.sign(turn))){this.preparation=null;this.preparationStartMargin=null;this.liftMargin=null;}
+   if(!moving)return this.balancedPose(active,feet);
    if(!this.preparation){
     let foot=feet[0]!;
-    const lag=(f:Foot)=>-direction*((f.plant[0]-f.rest[0])*this.heading[0]+(f.plant[2]-f.rest[2])*this.heading[1]);
+    const h=rotate(this.heading,this.turn),scale=STRIDE/Math.max(1,Math.hypot(direction,sideways)),delta:PointXZ=[(h[0]*direction-h[1]*sideways)*scale,(h[1]*direction+h[0]*sideways)*scale];
+    const steered=!!steering||Math.abs(this.turn)>1e-8;
+    const lag=(f:Foot)=>{if(!steered)return -direction*((f.plant[0]-f.rest[0])*this.heading[0]+(f.plant[2]-f.rest[2])*this.heading[1]);const end=this.position(f.rest,0,[0,0],[this.translation[0]+delta[0],this.translation[1]+delta[1]],this.turn+turn);return Math.hypot(end[0]-f.plant[0],end[2]-f.plant[2]);};
     for(const candidate of feet)if(lag(candidate)>lag(foot)+1e-9)foot=candidate;
-    this.preparation={id:foot.id,tick:0,direction};
+    this.preparation={id:foot.id,tick:0,direction,sideways,turn,delta,steered};
     this.preparationStartMargin=null;this.liftMargin=null;
    }
    const prep=this.preparation;
@@ -92,21 +103,46 @@ export class UnitWalk {
    }
    const foot=feet.find(f=>f.id===prep.id)!;
    this.liftMargin=this.stanceMargin;
-   const end=move(foot.rest,this.distance+STRIDE*prep.direction,0,this.heading);
-   this.swing={id:foot.id,start:[...foot.plant],end,tick:0,direction:prep.direction};
+   const plan=prep.steered?this.planSwing(foot,feet,prep):this.makeSwing(foot,prep,1);
    this.preparation=null;
+   if(!plan)return this.balancedPose(active,feet);
+   this.swing=plan;this.safeOffset=plan.safeOffset;
   }
   const swing=this.swing,foot=feet.find(f=>f.id===swing.id)!;
-  this.distance+=swing.direction*STRIDE/(SWING_TICKS*feet.length);
+  const increment=1/(SWING_TICKS*feet.length);
+  this.distance+=swing.direction*Math.hypot(...swing.delta)*increment;
+  this.translation=[this.translation[0]+swing.delta[0]*increment,this.translation[1]+swing.delta[1]*increment];this.turn+=swing.turn*increment;
   swing.tick++;
   const phase=swing.tick/SWING_TICKS,t=phase*phase*(3-2*phase),p=mix(swing.start,swing.end,t);
   this.targets.set(foot.id,[p[0],p[1]+Math.sin(Math.PI*phase)*LIFT,p[2]]);
   if(swing.tick>=SWING_TICKS){foot.plant=swing.end;this.targets.set(foot.id,foot.plant);this.swing=null;this.steps++;}
   return this.balancedPose(active,feet);
  }
- private fits(offset:PointXZ,feet:readonly Foot[]):boolean{
+ private position(p:Vec3,drop:number,offset:PointXZ,translation=this.translation,turn=this.turn):Vec3{
+  if(Math.abs(turn)<1e-12)return [p[0]+translation[0]+offset[0],p[1]-drop,p[2]+translation[1]+offset[1]];
+  const r=rotate([p[0]-this.pivot[0],p[2]-this.pivot[1]],turn);return [this.pivot[0]+r[0]+translation[0]+offset[0],p[1]-drop,this.pivot[1]+r[1]+translation[1]+offset[1]];
+ }
+ private makeSwing(foot:Foot,plan:StepPlan,scale:number):Swing{
+  const delta:PointXZ=[plan.delta[0]*scale,plan.delta[1]*scale],turn=plan.turn*scale;
+  return {...plan,delta,turn,id:foot.id,start:[...foot.plant],end:this.position(foot.rest,0,[0,0],[this.translation[0]+delta[0],this.translation[1]+delta[1]],this.turn+turn),tick:0,safeOffset:[...this.offset]};
+ }
+ /** Preflight the complete swing against a fixed reachable body offset.
+  * Shorten a turn or sidestep rather than sliding a planted foot. */
+ private planSwing(foot:Foot,feet:readonly Foot[],plan:StepPlan):Swing|null{
+  for(const scale of [1,.5,.25,.125]){
+   const swing=this.makeSwing(foot,plan,scale);let valid=true;
+   for(let i=1;i<=SWING_TICKS;i++){
+    const phase=i/SWING_TICKS,t=phase*phase*(3-2*phase),p=mix(swing.start,swing.end,t),fraction=phase/feet.length;
+    const translation:PointXZ=[this.translation[0]+swing.delta[0]*fraction,this.translation[1]+swing.delta[1]*fraction];
+    if(!this.fits(swing.safeOffset,feet,translation,this.turn+swing.turn*fraction,foot.id,[p[0],p[1]+Math.sin(Math.PI*phase)*LIFT,p[2]])){valid=false;break;}
+   }
+   if(valid)return swing;
+  }
+  return null;
+ }
+ private fits(offset:PointXZ,feet:readonly Foot[],translation=this.translation,turn=this.turn,movingId?:string,movingTarget?:Vec3):boolean{
   return feet.every(f=>{
-   const hip=move(f.hip,this.distance,DROP,this.heading,offset),target=this.targets.get(f.id)??f.plant;
+   const hip=this.position(f.hip,DROP,offset,translation,turn),target=f.id===movingId&&movingTarget?movingTarget:this.targets.get(f.id)??f.plant;
    const d=Math.hypot(hip[0]-target[0],hip[1]-target[1],hip[2]-target[2]);
    const min=Math.hypot(f.upper-f.lower,2*Math.sqrt(f.upper*f.lower)*Math.cos(f.maxFlexion/2));
    return d<=f.upper+f.lower+1e-9&&d>=min-1e-9;
@@ -126,7 +162,8 @@ export class UnitWalk {
  }
  private balancedPose(active:readonly string[],feet:readonly Foot[],excluded=this.swing?.id):readonly PhysicsSegmentPose[]{
   const zero:PointXZ=[0,0];
-  const base=this.fitOffset(this.offset,zero,feet);
+  const reference=this.fits(this.safeOffset,feet)?this.safeOffset:zero;
+  const base=this.fitOffset(this.offset,reference,feet);
   const eligible=new Set(feet.filter(f=>f.id!==excluded).map(f=>f.chain[2]));
   let result=this.pose(active,base),support=analyzeSupport(result,()=>0,eligible);
   this.priorMargin=support.margin;
@@ -148,17 +185,17 @@ export class UnitWalk {
  }
  private pose(active:readonly string[],offset:PointXZ):readonly PhysicsSegmentPose[]{
   const ids=new Set(active),out=new Map<string,PhysicsSegmentPose>();
-  for(const p of this.neutral)if(ids.has(p.id))out.set(p.id,{...p,a:move(p.a,this.distance,DROP,this.heading,offset),b:move(p.b,this.distance,DROP,this.heading,offset)});
+  for(const p of this.neutral)if(ids.has(p.id))out.set(p.id,{...p,a:this.position(p.a,DROP,offset),b:this.position(p.b,DROP,offset)});
   for(const foot of this.feet){
    if(!this.live.has(foot.id))continue;
    const [u,l,f]=foot.chain,upper=out.get(u)!,lower=out.get(l)!,tip=out.get(f)!;
    const target=this.targets.get(foot.id)??foot.plant;
-   const ik=solveLimitedTwoBone(upper.a,target,foot.upper,foot.lower,[this.heading[0],0,this.heading[1]],{min:0,max:foot.maxFlexion});
+   const h=rotate(this.heading,this.turn),ik=solveLimitedTwoBone(upper.a,target,foot.upper,foot.lower,[h[0],0,h[1]],{min:0,max:foot.maxFlexion});
    out.set(u,{...upper,b:ik.joint});out.set(l,{...lower,a:ik.joint,b:ik.end});out.set(f,{...tip,a:ik.end,b:ik.end});
   }
   return [...out.values()];
  }
  snapshot():UnitWalkSnapshot{
-  return {distance:this.distance,swing:this.swing?.id??null,steps:this.steps,stopped:this.stopped,targets:[...this.targets].map(([id,point])=>({id,point:[...point] as Vec3,moving:id===this.swing?.id})),balanceOffset:[...this.offset],stanceMargin:this.stanceMargin,priorMargin:this.priorMargin,reachError:this.reachError,preparing:this.preparation?.id??null,preparationTicks:this.preparation?.tick??0,preparationStartMargin:this.preparationStartMargin,liftMargin:this.liftMargin};
+  return {distance:this.distance,translation:[...this.translation],turn:this.turn,swing:this.swing?.id??null,steps:this.steps,stopped:this.stopped,targets:[...this.targets].map(([id,point])=>({id,point:[...point] as Vec3,moving:id===this.swing?.id})),balanceOffset:[...this.offset],stanceMargin:this.stanceMargin,priorMargin:this.priorMargin,reachError:this.reachError,preparing:this.preparation?.id??null,preparationTicks:this.preparation?.tick??0,preparationStartMargin:this.preparationStartMargin,liftMargin:this.liftMargin};
  }
 }

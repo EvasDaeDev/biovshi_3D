@@ -7,9 +7,10 @@ import {CombatPressure} from '../combat/combat-pressure.js';
 import {STAMINA,type StaminaState,type StaminaSnapshot} from '../combat/stamina.js';
 import {UnitFallMonitor,type UnitFallReason} from '../rig/unit-fall-monitor.js';
 import type {StrikeContactDetail} from '../combat/swept-contact.js';
+import {angleDelta,unitRootClearance,unitManeuverCommand,UNIT_MANEUVER,type UnitManeuverCommand} from '../combat/unit-maneuver.js';
 import {UnitWalk,type UnitWalkDirection,type UnitWalkSnapshot} from '../rig/unit-walk.js';
 import {compileUnitCombatProfile,DEFAULT_UNIT_COMBAT_PROFILE,type UnitCombatProfile} from '../combat/unit-combat-profile.js';
-export type UnitDuelIntent='hold'|'approach'|'retreat'|'rest'|'attack';
+export type UnitDuelIntent='hold'|'approach'|'retreat'|'rest'|'attack'|'turn'|'circle';
 export interface UnitDuelActorConfig {
  readonly id:number;readonly unit:CompiledUnitAnatomy;readonly offset?:readonly [number,number];readonly seed?:number;readonly damage?:number;readonly yaw?:number;readonly profile?:UnitCombatProfile;
 }
@@ -22,7 +23,7 @@ export type UnitDuelEvent=
  | {readonly type:'damage';readonly tick:number;readonly attackerId:number|null;readonly fighterId:number;readonly hit:UnitRigHit}
  | {readonly type:'fall';readonly tick:number;readonly fighterId:number;readonly reason:UnitFallReason;readonly handoff:ReturnType<UnitRigState['handoff']>};
 interface Actor {
- id:number;rig:UnitRigState;base:readonly PhysicsSegmentPose[];stamina:StaminaState;strike:UnitStrikeState;monitor:UnitFallMonitor;damage:number;fall:UnitFallReason|null;sequence:number;profile:UnitCombatProfile;neutral:readonly PhysicsSegmentPose[];walker:UnitWalk|null;yaw:number;resting:boolean;intent:UnitDuelIntent;nextDecision:number;pressure:CombatPressure;countering:boolean;
+ id:number;rig:UnitRigState;base:readonly PhysicsSegmentPose[];stamina:StaminaState;strike:UnitStrikeState;monitor:UnitFallMonitor;damage:number;fall:UnitFallReason|null;sequence:number;profile:UnitCombatProfile;neutral:readonly PhysicsSegmentPose[];walker:UnitWalk|null;spawnYaw:number;yaw:number;resting:boolean;intent:UnitDuelIntent;nextDecision:number;pressure:CombatPressure;countering:boolean;
 }
 /** Flat-floor diagnostic encounter, optionally moving on its initial lane. Commands choose a limb
  * and aim, the shared sweep alone authorizes combat damage. The caller
@@ -36,7 +37,7 @@ export class UnitDuelState{
    const yaw=c.yaw??0,profile=c.profile?compileUnitCombatProfile(c.profile):DEFAULT_UNIT_COMBAT_PROFILE;
    const rig=new UnitRigState(c.unit,c.seed??1,c.offset??[0,0],yaw),s=rig.snapshot(),stamina=createUnitStamina(c.unit,s.segments.map(p=>p.id)),monitor=new UnitFallMonitor();
    monitor.observe(s);
-   return {id:c.id,rig,base:s.segments,stamina,strike:new UnitStrikeState(c.unit,stamina,profile.maxChannels),monitor,damage:c.damage??1,fall:null,sequence:0,profile,neutral:s.segments,walker:null,yaw,resting:false,intent:'hold' as UnitDuelIntent,nextDecision:0,pressure:new CombatPressure(),countering:false};
+   return {id:c.id,rig,base:s.segments,stamina,strike:new UnitStrikeState(c.unit,stamina,profile.maxChannels),monitor,damage:c.damage??1,fall:null,sequence:0,profile,neutral:s.segments,walker:null,spawnYaw:yaw,yaw,resting:false,intent:'hold' as UnitDuelIntent,nextDecision:0,pressure:new CombatPressure(),countering:false};
   });
  }
  get currentTick():number{return this.tick;}
@@ -55,6 +56,14 @@ export class UnitDuelState{
   if(a.resting){if(a.countering){a.intent='hold';return 0;}a.intent=gap<a.profile.retreatGap?'retreat':'rest';return gap<a.profile.retreatGap?-1:0;}
   if(gap>a.profile.preferredGap+.10){a.intent='approach';return 1;}
   a.intent='hold';return 0;
+ }
+ private maneuver(a:Actor,b:Actor,s:UnitRigSnapshot,target:UnitRigSnapshot):UnitManeuverCommand{
+  this.reserve(a);const origin=this.root(a,s),goal=this.root(b,target);
+  if(!origin||!goal||b.fall||a.strike.reserved.length)return {direction:0,sideways:0,turn:0,intent:'hold'};
+  const ar=s.segments.find(p=>p.id===a.rig.unit.transforms.rootId)!,br=target.segments.find(p=>p.id===b.rig.unit.transforms.rootId)!;
+  const clearance=unitRootClearance(ar)+unitRootClearance(br)+UNIT_MANEUVER.rootPadding;
+  const orbit=(this.tick+a.id*53)%UNIT_MANEUVER.orbitPeriod<UNIT_MANEUVER.orbitTicks;
+  return unitManeuverCommand(origin,goal,a.yaw,clearance,a.profile.preferredGap,a.profile.retreatGap,a.resting,a.countering,orbit,a.id%2===0?1:-1);
  }
  private actor(id:number):Actor{const a=this.actors.find(a=>a.id===id);if(!a)throw Error('Unknown duel fighter');return a;}
  start(fighterId:number,request:UnitStrikeRequest):boolean{
@@ -76,8 +85,9 @@ export class UnitDuelState{
  }
  /** Retry on the first stationary tick after a step, rather than wasting
   * decisions while the support foot is in flight. */
- autoDecide():void{
+ autoDecide(maneuver=false):void{
   for(const a of this.actors){if(a.fall||this.moving(a)||this.tick<a.nextDecision)continue;
+   if(maneuver){const b=this.actors.find(b=>b!==a)!,o=this.root(a,a.rig.snapshot()),g=this.root(b,b.rig.snapshot());if(!o||!g||Math.abs(angleDelta(Math.atan2(g[0]-o[0],o[2]-g[2]),a.yaw))>.45)continue;}
    a.nextDecision=this.tick+a.profile.decisionTicks;this.autoAttack(a.id);
   }
  }
@@ -102,7 +112,7 @@ export class UnitDuelState{
   const a=this.actor(fighterId),events:UnitDuelEvent[]=[];
   this.damage(a,segmentId,amount,null,events);this.observe(a,events);return events;
  }
- step(mobile=false):readonly UnitDuelEvent[]{
+ step(mobile=false,maneuver=false):readonly UnitDuelEvent[]{
   const events:UnitDuelEvent[]=[],previous=this.actors.map(a=>a.rig.snapshot());
   this.tick++;
   // Observe both previous poses and committed attack phases before updating
@@ -118,15 +128,18 @@ export class UnitDuelState{
    const old=previous[i]!,live=new Set(old.segments.map(p=>p.id)),other=this.actors[1-i]!,target=previous[1-i]!;
    a.base=a.base.filter(p=>live.has(p.id));
    a.strike.advance(this.tick,a.base,old.planted,!old.health.cause);
-   const direction=this.direction(a,other,old,target,mobile),walking=direction!==0||this.moving(a);
-   const before=a.walker?.snapshot().distance??0;
+   const command=mobile&&maneuver&&!a.strike.reserved.length?this.maneuver(a,other,old,target):null;
+   const direction=command?command.direction:this.direction(a,other,old,target,mobile),walking=direction!==0||!!command&&(command.sideways!==0||Math.abs(command.turn)>1e-5)||this.moving(a);
+   if(command)a.intent=command.intent;
+   const before=a.walker?.snapshot();
    if(!a.strike.reserved.length&&walking){
-    a.walker??=new UnitWalk(a.rig.unit,a.neutral,[Math.sin(a.yaw),-Math.cos(a.yaw)]);
-    a.base=a.walker.step([...live],direction);
+    a.walker??=new UnitWalk(a.rig.unit,a.neutral,[Math.sin(a.spawnYaw),-Math.cos(a.spawnYaw)]);
+    a.base=a.walker.step([...live],direction,command??undefined);
    }
-   const travel=(a.walker?.snapshot().distance??0)-before;
+   const after=a.walker?.snapshot(),travel=(after?.distance??0)-(before?.distance??0),moved=after&&Math.hypot(after.translation[0]-(before?.translation[0]??0),after.translation[1]-(before?.translation[1]??0))>1e-8;
+   a.yaw=a.spawnYaw+(after?.turn??0);
    a.rig.stepCombatPose(a.strike.pose(this.tick,a.base));
-   a.stamina.advance(this.tick,a.strike.reserved.length>0,false,Math.abs(travel)>1e-8,travel<0);
+   a.stamina.advance(this.tick,a.strike.reserved.length>0,false,!!moved||Math.abs((after?.turn??0)-(before?.turn??0))>1e-8,travel<0);
   }
   // Both moving geometries are captured before any damage changes anatomy.
   const current=this.actors.map(a=>a.rig.snapshot());
