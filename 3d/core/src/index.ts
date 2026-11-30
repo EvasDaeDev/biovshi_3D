@@ -97,3 +97,5 @@ export type {UnitKickBalance} from './rig/unit-kick-balance.js';
 export type {UnitSteering} from './rig/unit-walk.js';
 export {angleDelta,unitRootClearance,unitManeuverCommand,UNIT_MANEUVER} from './combat/unit-maneuver.js';
 export type {UnitManeuverCommand} from './combat/unit-maneuver.js';
+
+export {recoverUnitArm,UNIT_ARM_RECOVERY_TICKS} from './rig/unit-arm-recovery.js';

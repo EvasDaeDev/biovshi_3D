@@ -4,7 +4,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#171c1b;color:#e3ddcf;font:15px system-ui,sans-serif}
 header{padding:16px 22px;border-bottom:1px solid #52594f}h1{font-size:22px;margin:8px 0}a{color:#d5bb86}
-main{display:grid;grid-template-columns:minmax(0,1fr) 300px;min-height:75vh}#viewport{min-height:500px;position:relative}canvas{display:block;width:100%;height:100%}aside{padding:20px;border-left:1px solid #52594f}label{display:block;margin:10px 0}select,button{width:100%;padding:8px;background:#303933;color:inherit;border:1px solid #707b6d}input[type=range]{width:100%}output{font-variant-numeric:tabular-nums}p{line-height:1.4}.hint{color:#aaa99e;font-size:13px}#rig-state[data-state=error]{color:#eab2a6}@media(max-width:720px){main{grid-template-columns:1fr}#viewport{min-height:420px}aside{border-left:0;border-top:1px solid #52594f}}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;min-height:75vh}#viewport{min-height:500px;position:relative}canvas{display:block;width:100%;height:100%}aside{padding:20px;border-left:1px solid #52594f}label{display:block;margin:10px 0}select,button{width:100%;padding:8px;background:#303933;color:inherit;border:1px solid #707b6d}input[type=range]{width:100%}details input:not([type=checkbox]),textarea{width:100%;background:#242d28;color:inherit;border:1px solid #707b6d;padding:5px}textarea{font:12px monospace;resize:vertical}summary{cursor:pointer;color:#d5bb86}output{font-variant-numeric:tabular-nums}p{line-height:1.4}.hint{color:#aaa99e;font-size:13px}#rig-state[data-state=error]{color:#eab2a6}@media(max-width:720px){main{grid-template-columns:1fr}#viewport{min-height:420px}aside{border-left:0;border-top:1px solid #52594f}}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","@rapier":"./vendor/rapier.es.js"}}</script></head>
 <body><header><a href="../">Главное меню</a> · <a href="./unit-duel.html">Диагностический бой боссов</a><h1>Стенд анатомии существ</h1><p class="hint">Диагностические капсулы · не финальные GLB и не боевая симуляция</p></header>
@@ -15,6 +15,15 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 300px;min-height:75vh}#vie
 <label>Обзор <output id="view-value">35°</output><input id="view" type="range" min="-180" max="180" value="35"></label>
 <label>Сустав<select id="joint"></select></label>
 <div id="angles"></div><button id="reset-pose" disabled>Нейтральная поза</button>
+<details id="authoring"><summary>Редактор анатомии и поведения</summary>
+<p class="hint">Изменения применяются к текущему стенду и сбрасывают бой/повреждения. Для нового существа смените id и model в JSON. Экспортируйте файлы рядом с моделью; каталог репозитория не перезаписывается браузером.</p>
+<label>Радиус, м<input id="author-radius" type="number" min=".001" max="1" step="any"></label><label>Длина, м<input id="author-length" type="number" min="0" max="3" step="any"></label><label>HP<input id="author-hp" type="number" min="1" step="1"></label>
+<label><input id="author-protected" type="checkbox"> Защищён от отделения</label>
+<label>Смещение XYZ, м<input id="author-offset" type="text"></label><label>Bind XYZ, градусы<input id="author-bind" type="text"></label><label>Min XYZ, градусы<input id="author-min" type="text"></label><label>Max XYZ, градусы<input id="author-max" type="text"></label><button id="apply-segment">Применить сегмент</button>
+<label>Копировать конечность<select id="clone-source"></select></label><label>Новый ID<input id="clone-id" type="text" placeholder="L.arm.3"></label><label>Доп. смещение XYZ, м<input id="clone-offset" value="0, 0, 0.25"></label><button id="clone-limb">Добавить копию цепи</button>
+<label>Анатомия (JSON, углы в радианах)<textarea id="anatomy-json" rows="12" spellcheck="false"></textarea></label><label>Поведение (JSON)<textarea id="behavior-json" rows="8" spellcheck="false"></textarea></label>
+<button id="apply-anatomy">Проверить и применить JSON</button><label>Импорт anatomy.json или пакета<input id="import-unit" type="file" accept=".json,application/json"></label><button id="export-anatomy">Экспорт anatomy.json</button><button id="export-behavior">Экспорт behavior.json</button><button id="export-bundle">Экспорт пакета</button><p id="author-status" role="status"></p>
+<p class="hint">Связи, цепочки, добавление и удаление произвольных сегментов доступны через JSON. Валидная анатомия не гарантирует поддержку произвольной топологии текущим IK ходьбы или атак.</p></details>
 <h2>Опоры и повреждения</h2>
 <label><input type="checkbox" id="show-support" checked> Центр массы и область опоры</label>
 <p id="support-summary"></p><p id="unit-health"></p><p id="segment-health"></p>

@@ -35,6 +35,16 @@ try{
  await page.goto(base+'/3d/lab-next/unit-rig.html',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>document.getElementById('rig-state')?.dataset.state==='ready');
  assert.equal(await page.locator('#unit option').count(),6);
+ await page.locator('#authoring summary').click();
+ await page.locator('#joint').selectOption('head');
+ await page.locator('#author-hp').fill('13');await page.locator('#apply-segment').click();
+ assert.match(await page.locator('#segment-health').textContent(),/13 \/ 13 HP/);
+ const validDraft=await page.locator('#anatomy-json').inputValue();
+ await page.locator('#anatomy-json').fill('{');await page.locator('#apply-anatomy').click();
+ assert.match(await page.locator('#author-status').textContent(),/Ошибка/);
+ assert.equal(await page.locator('#rig-state').getAttribute('data-state'),'ready');
+ await page.locator('#anatomy-json').fill(validDraft);await page.locator('#apply-anatomy').click();
+ await page.locator('#authoring summary').click();
  assert.equal(await page.locator('#rig-state').getAttribute('data-segments'),'18');
  assert.ok(await page.locator('#auto-fall').isChecked());
  await page.locator('#auto-fall').uncheck();
