@@ -109,3 +109,8 @@ export {unitBodyIds,unitBodyPenetration} from './collision/unit-body-contact.js'
 
 export {prepareTowerBossEncounter} from './session/tower.js';
 export type {TowerBossEncounter,TowerBossRosterEntry} from './session/tower.js';
+
+export {standardUnit} from './session/standard-unit.js';
+export {towerBossActors} from './session/tower-boss-runtime.js';
+export type {TowerBossResource,TowerBossSpawn} from './session/tower-boss-runtime.js';
+export type {UnitMoveCommand} from './session/unit-duel-state.js';

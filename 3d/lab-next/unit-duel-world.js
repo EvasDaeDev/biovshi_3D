@@ -1,7 +1,7 @@
 import {UnitDuelState} from '../core/dist/session/unit-duel-state.js';
 import {UnitDetachedWorld} from './unit-detached.js';
 import {UnitRagdollWorld} from './unit-ragdoll.js';
-/** A single physics clock owns both ragdolls and all cut branches. */
+/** A single physics clock owns all ragdolls and all cut branches. */
 export class UnitDuelWorld{
  constructor(R,config){
   this.R=R;this.config=new Map(config.map(c=>[c.id,c.unit]));this.core=new UnitDuelState(config);
@@ -23,11 +23,12 @@ export class UnitDuelWorld{
  }
  diagnosticDamage(id,segment,amount){return this.accept(this.core.diagnosticDamage(id,segment,amount));}
  autoAttack(id){return this.core.autoAttack(id);}
- step(ticks=1,auto=false,mobile=false,maneuver=false){
+ start(id,request){return this.core.start(id,request);}
+ step(ticks=1,auto=false,mobile=false,maneuver=false,manualMoves=new Map()){
   if(!Number.isSafeInteger(ticks)||ticks<1||ticks>3600)throw Error('Invalid duel tick count');
   for(let i=0;i<ticks;i++){
    if(auto)this.core.autoDecide(mobile&&maneuver);
-   this.accept(this.core.step(mobile,maneuver));
+   this.accept(this.core.step(mobile,maneuver,manualMoves));
    for(const rag of this.falls.values())rag.prepareStep();
    if(this.detached.active||[...this.falls.values()].some(r=>!r.settled)){
     this.detached.step(1);
