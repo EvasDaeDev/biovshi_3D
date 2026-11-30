@@ -18,3 +18,12 @@ export function towerBossActors(encounter:TowerBossEncounter,spawns:readonly Tow
   return {id:p.id,unit:isBoss?boss.unit:standardUnit(p.unitType as TowerProfileId),...(isBoss?{profile:boss.profile}:{}),offset:spawn.offset,yaw:spawn.yaw,manual:p.player,seed:encounter.seed,patientProfile:nativeProfile(p.stats)};
  });
 }
+
+/** Use actual ordered native spawn slots, facing the other fighters' mean.
+ * No resampling or invented spawn points when an arena is incompatible. */
+export function towerBossSpawns(encounter:TowerBossEncounter,location:import('../arena/location-adapter.js').NativeLocation):readonly TowerBossSpawn[]{
+ if(location.id!==encounter.arenaId||location.capacity<4||location.spawnSlots.length<4||encounter.participants.length!==4)throw Error('Invalid boss arena');
+ const slots=location.spawnSlots.slice(0,4);
+ if(slots.some(p=>p.length!==3||!p.every(Number.isFinite)||Math.abs(p[1])>1e-6))throw Error('Invalid flat boss spawn');
+ return encounter.participants.map((p,i)=>{const [x,,z]=slots[i]!,others=slots.filter((_,j)=>j!==i),gx=others.reduce((sum,v)=>sum+v[0],0)/3,gz=others.reduce((sum,v)=>sum+v[2],0)/3;return {id:p.id,offset:[x,z],yaw:Math.atan2(gx-x,z-gz)};});
+}

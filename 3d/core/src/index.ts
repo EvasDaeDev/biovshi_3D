@@ -114,3 +114,9 @@ export {standardUnit} from './session/standard-unit.js';
 export {towerBossActors} from './session/tower-boss-runtime.js';
 export type {TowerBossResource,TowerBossSpawn} from './session/tower-boss-runtime.js';
 export type {UnitMoveCommand} from './session/unit-duel-state.js';
+
+export {UnitArena} from './arena/unit-arena.js';
+export {unitViewDirection,unitAimHit,UNIT_VIEW_REACH} from './combat/unit-manual-aim.js';
+export type {UnitAim,UnitAimTarget,UnitAimHit} from './combat/unit-manual-aim.js';
+export type {UnitDuelOptions} from './session/unit-duel-state.js';
+export {towerBossSpawns} from './session/tower-boss-runtime.js';

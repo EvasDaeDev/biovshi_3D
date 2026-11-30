@@ -3,8 +3,8 @@ import {UnitDetachedWorld} from './unit-detached.js';
 import {UnitRagdollWorld} from './unit-ragdoll.js';
 /** A single physics clock owns all ragdolls and all cut branches. */
 export class UnitDuelWorld{
- constructor(R,config){
-  this.R=R;this.config=new Map(config.map(c=>[c.id,c.unit]));this.core=new UnitDuelState(config);
+ constructor(R,config,options={}){
+  this.R=R;this.config=new Map(config.map(c=>[c.id,c.unit]));this.core=new UnitDuelState(config,options);
   this.detached=new UnitDetachedWorld(R);this.falls=new Map();this.branchOwners=new Map();this.contacts=0;this.hits=0;this.last=null;
  }
  accept(events){
@@ -24,6 +24,8 @@ export class UnitDuelWorld{
  diagnosticDamage(id,segment,amount){return this.accept(this.core.diagnosticDamage(id,segment,amount));}
  autoAttack(id){return this.core.autoAttack(id);}
  start(id,request){return this.core.start(id,request);}
+ aimAttack(id,aim){return this.core.aimAttack(id,aim);}
+ matchResult(){return this.core.matchResult();}
  step(ticks=1,auto=false,mobile=false,maneuver=false,manualMoves=new Map()){
   if(!Number.isSafeInteger(ticks)||ticks<1||ticks>3600)throw Error('Invalid duel tick count');
   for(let i=0;i<ticks;i++){
