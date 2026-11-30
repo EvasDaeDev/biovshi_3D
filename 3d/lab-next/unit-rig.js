@@ -3,22 +3,24 @@ import {compileUnitAnatomy} from '../core/dist/session/unit-anatomy.js';
 import {UnitRigState} from '../core/dist/session/unit-rig-state.js';
 import RAPIER from '@rapier';
 import {UnitRagdollWorld} from './unit-ragdoll.js';
+import {UnitDetachedWorld} from './unit-detached.js';
 import {UnitFallMonitor} from '../core/dist/rig/unit-fall-monitor.js';
 const $=id=>document.getElementById(id);
 const root=new URL('./units/',import.meta.url);
 const state=$('rig-state'),select=$('unit'),joint=$('joint'),viewport=$('viewport'),angles=new Map(),cache=new Map();
 const labels={'boss-brute':'Громила','boss-long':'Длинный','boss-legs':'Многоногий','boss-arms':'Многорукий','boss-long_legs':'Длинный многоногий','boss-long_arms':'Длинный многорукий'};
 const json=async path=>{const response=await fetch(new URL(path,root));if(!response.ok)throw Error('HTTP '+response.status);return response.json();};
-let unit=null,simulation=null,renderer,scene,camera,group,height=2.5,fall=null;
+let unit=null,simulation=null,renderer,scene,camera,group,height=2.5,fall=null,detached=null;
 const monitor=new UnitFallMonitor();
 let fallReason='';
 const fallLabels={'manual':'ручной запуск','incapacitated':'потеря сознания','insufficient-legs':'недостаточно рабочих ног','no-contact':'нет контакта с полом','unstable':'потеря равновесия'};
-function clearFall(){fall?.dispose();fall=null;fallReason='';monitor.reset();$('fall-status').textContent='';}
+function clearFall(){fall?.dispose();fall=null;detached?.dispose();detached=null;fallReason='';monitor.reset();$('fall-status').textContent='';}
 function startFall(reason){
  if(fall||!simulation)return;
  const handoff=simulation.handoff();
  if(!handoff.pose.length)return;
- fall=new UnitRagdollWorld(RAPIER,unit,handoff);fallReason=reason;
+ detached??=new UnitDetachedWorld(RAPIER);
+ fall=new UnitRagdollWorld(RAPIER,unit,handoff,detached);fallReason=reason;
 }
 function checkFall(){
  if(!fall&&simulation&&$('auto-fall').checked){
@@ -31,6 +33,7 @@ function advanceDiagnostic(ticks,walking){
  if(!simulation||fall)return;
  if(!$('auto-fall').checked){
   if(walking)simulation.walk(ticks);else simulation.advance(ticks);
+  if(detached?.active)detached.step(ticks);
   return;
  }
  checkFall();
@@ -39,6 +42,7 @@ function advanceDiagnostic(ticks,walking){
   // requested time belongs to Rapier, not to the old kinematic pose.
   if(fall){fall.step(ticks-i);break;}
   if(walking)simulation.walk(1);else simulation.advance(1);
+  if(detached?.active)detached.step(1);
   checkFall();
  }
 }
@@ -63,10 +67,12 @@ function redraw(){
  for(const child of [...group.children]){group.remove(child);child.geometry.dispose();child.material.dispose();}
  height=Math.max(1,...parts.map(p=>Math.max(p.a[1],p.b[1])+p.radius));
  const extra=new Set(unit.limbs.limbs.filter(l=>l.id.endsWith('.2')).flatMap(l=>l.chain));
- for(const p of parts){
+ const remains=detached?.snapshot()??[];
+ const detachedIds=new Set(remains.flatMap(b=>b.parts.map(p=>p.id)));
+ for(const p of [...parts,...remains.flatMap(b=>b.parts)]){
   const a=new T.Vector3(...p.a),b=new T.Vector3(...p.b),axis=b.clone().sub(a),length=axis.length();
   const geometry=length>1e-8?new T.CapsuleGeometry(p.radius,length,6,12):new T.SphereGeometry(p.radius,16,12);
-  const material=new T.MeshStandardMaterial({color:p.id===joint.value?0xd25348:extra.has(p.id)?0x63a48c:0xc2b18a,roughness:.86});
+  const material=new T.MeshStandardMaterial({color:detachedIds.has(p.id)?0x777e76:p.id===joint.value?0xd25348:extra.has(p.id)?0x63a48c:0xc2b18a,roughness:.86});
   const mesh=new T.Mesh(geometry,material);mesh.position.copy(a).add(b).multiplyScalar(.5);
   if(length>1e-8)mesh.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis.normalize());
   group.add(mesh);
@@ -85,9 +91,11 @@ function redraw(){
  $('segment-health').textContent=part?part.id+' · '+part.hp+' / '+part.maxHp+' HP'+(part.attached?'':' · отделён'):'';
  for(const id of ['hit-one','hit-five'])$(id).disabled=!!fall||!part?.attached||part.hp===0||health.cause!==null;
  $('advance-time').disabled=!!fall;$('restore-unit').disabled=false;
- $('fall-unit').disabled=!!fall||!parts.length;$('fall-step').disabled=!fall||!!physical?.settled;
+ $('fall-unit').disabled=!!fall||!parts.length;$('fall-step').disabled=!fall||!!physical?.settled&&!detached?.active;
  $('reset-pose').disabled=!!fall;
  for(const slider of $('angles').querySelectorAll('input'))if(fall)slider.disabled=true;
+ state.dataset.detachedBranches=String(remains.length);state.dataset.detachedSegments=String(detachedIds.size);state.dataset.detachedDynamic=String(remains.filter(b=>!b.settled).length);
+ $('detached-status').textContent='Отделённые ветви: '+remains.length+' · сегментов '+detachedIds.size+' · динамических '+remains.filter(b=>!b.settled).length;
  state.dataset.fall=physical?(physical.settled?'settled':'dynamic'):'idle';
  state.dataset.fallBodies=String(physical?.dynamicBodies??0);state.dataset.fallJoints=String(physical?.joints??0);state.dataset.fallHinges=String(physical?.hinges??0);state.dataset.fallTicks=String(physical?.age??0);
  const warning=monitor.snapshot();
@@ -140,7 +148,7 @@ try{
  const walk=ticks=>{try{advanceDiagnostic(ticks,true);redraw();}catch(error){report(error);}};
  $('walk-step').onclick=()=>walk(6);$('walk-second').onclick=()=>walk(60);
  $('show-support').onchange=redraw;
- const hit=amount=>{try{if(!simulation||fall)return;const result=simulation.hit(joint.value,amount);$('damage-feedback').textContent=result?'Урон '+result.damage.amount+' · отделено '+result.detached.length:'Удар отклонён (HP, состояние или интервал)';checkFall();redraw();}catch(error){report(error);}};
+ const hit=amount=>{try{if(!simulation||fall)return;const result=simulation.hit(joint.value,amount);if(result?.detached.length){detached??=new UnitDetachedWorld(RAPIER);detached.add(result.detached,result.detachedMotion);}$('damage-feedback').textContent=result?'Урон '+result.damage.amount+' · отделено '+result.detached.length:'Удар отклонён (HP, состояние или интервал)';checkFall();redraw();}catch(error){report(error);}};
  $('hit-one').onclick=()=>hit(1);$('hit-five').onclick=()=>hit(5);
  $('advance-time').onclick=()=>{try{advanceDiagnostic(60,false);$('damage-feedback').textContent='';redraw();}catch(error){report(error);}};
  $('fall-unit').onclick=()=>{try{startFall('manual');redraw();}catch(error){report(error);}};

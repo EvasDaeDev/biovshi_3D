@@ -22,7 +22,7 @@ export interface UnitRigSnapshot {
  readonly emitted:number;
  readonly walk:UnitWalkSnapshot|null;
 }
-export interface UnitRigHit {readonly damage:DamageResult;readonly detached:readonly PhysicsSegmentPose[]}
+export interface UnitRigHit {readonly damage:DamageResult;readonly detached:readonly PhysicsSegmentPose[];readonly detachedMotion:readonly SegmentMotion[]}
 /** Diagnostic state with real damage and fixed-tick leakage. A fixed root
  * exposes support loss instead of hiding it by re-grounding after a cut.
  * This is not locomotion or a rigid body solver. */
@@ -65,10 +65,11 @@ export class UnitRigState {
   const removed=new Set(damage.detached),detached=this.parts.filter(p=>removed.has(p.id));
   this.active=this.active.filter(id=>!removed.has(id));
   this.parts=this.parts.filter(p=>!removed.has(p.id));
+  const detachedMotion=this.motion.filter(p=>removed.has(p.id));
   this.motion=this.motion.filter(p=>!removed.has(p.id));
   for(const id of removed)this.oil.cut(id,damage.detached,this.active,this.tick,this.random);
   if(damage.cause)this.oil.clear();
-  return {damage,detached};
+  return {damage,detached,detachedMotion};
  }
  advance(ticks:number):void{
   if(!Number.isSafeInteger(ticks)||ticks<0||ticks>3600)throw Error('Invalid diagnostic tick count');

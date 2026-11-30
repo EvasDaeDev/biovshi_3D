@@ -54,10 +54,17 @@ try{
  assert.equal(await page.locator('#rig-state').getAttribute('data-segments'),'23');
  assert.equal(await page.locator('#rig-state').getAttribute('data-planted'),'3');
  assert.equal(await page.locator('#rig-state').getAttribute('data-lost'),'3');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-detached-branches'),'1');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-detached-segments'),'3');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-detached-dynamic'),'1');
  assert.match(await page.locator('#segment-health').textContent(),/0 \/ 5 HP.*отделён/);
  await page.locator('#advance-time').click();
  assert.equal(await page.locator('#rig-state').getAttribute('data-tick'),'60');
+ for(let i=0;i<4;i++)await page.locator('#advance-time').click();
+ assert.equal(await page.locator('#rig-state').getAttribute('data-detached-dynamic'),'0');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-detached-segments'),'3');
  await page.locator('#restore-unit').click();
+ assert.equal(await page.locator('#rig-state').getAttribute('data-detached-branches'),'0');
  assert.equal(await page.locator('#rig-state').getAttribute('data-segments'),'26');
  assert.equal(await page.locator('#rig-state').getAttribute('data-planted'),'4');
  await page.locator('#walk-step').click();
@@ -110,6 +117,8 @@ try{
  assert.equal(await page.locator('#rig-state').getAttribute('data-fall-ticks'),'48');
  assert.equal(await page.locator('#rig-state').getAttribute('data-fall-bodies'),'17');
  assert.equal(await page.locator('#rig-state').getAttribute('data-fall-joints'),'16');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-detached-branches'),'3');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-detached-segments'),'9');
  await page.locator('#restore-unit').click();
  assert.equal(await page.locator('#rig-state').getAttribute('data-fall-reason'),'');
  await page.goto(base+'/3d/lab-next/rig.html',{waitUntil:'domcontentloaded'});
