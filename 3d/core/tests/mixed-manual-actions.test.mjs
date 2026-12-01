@@ -7,27 +7,39 @@ import {UnitDuelState} from '../dist/session/unit-duel-state.js';
 import {MixedAttackBuffer} from '../dist/session/mixed-match-view.js';
 import {compileAuthoredMotion} from '../dist/rig/authored-motion.js';
 import {readPoseDocument} from '../dist/rig/pose-editor.js';
+import {STAMINA} from '../dist/combat/stamina.js';
 const json=async path=>JSON.parse(await readFile(new URL(path,import.meta.url),'utf8'));
 const boss=compileUnitAnatomy(await json('../../lab-next/units/boss-arms/anatomy.json'));
 const patient=standardUnit('basic'),authored=standardUnit('basic',compileAuthoredMotion(readPoseDocument(await json('../../lab-next/patient-poses.json'))));
 const move=(direction=0,sprint=false)=>new Map([[0,{direction,sideways:0,turn:0,sprint}]]);
 function walk(sprint,direction=1){
  const d=new UnitDuelState([{id:0,unit:authored,manual:true},{id:1,unit:boss,offset:[4,0]}]);
+ let spent=0,recovered=0,previous=d.snapshot().actors[0].stamina.current,lastSpend=-Infinity,previousDistance=0;
  for(let i=0;i<360;i++){
   d.step(false,false,move(direction,sprint));
   const a=d.snapshot().actors[0];assert.equal(a.fall,null);assert.ok(a.walk.reachError<1e-6);
   for(const p of a.rig.segments)assert.ok(Math.abs(Math.hypot(...p.a.map((v,j)=>v-p.b[j]))-authored.anatomy.get(p.id).nominalLength)<1e-6,p.id);
+  // Measure actual locomotion expenditure independently of the shorter
+  // recovery delay between sequential support steps.
+  const travel=a.walk.distance-previousDistance,delta=a.stamina.current-previous;
+  if(sprint&&direction===1&&travel>1e-8){
+   assert.ok(Math.abs(delta+STAMINA.run/60)<1e-8);spent-=delta;lastSpend=d.currentTick;
+  }else if(d.currentTick-lastSpend>=Math.ceil(STAMINA.delay*60)&&Math.abs(travel)<1e-8){
+   assert.ok(Math.abs(delta-Math.min(100-previous,STAMINA.rest/60))<1e-8);recovered+=delta;
+  }else assert.ok(Math.abs(delta)<1e-8);
+  previous=a.stamina.current;previousDistance=a.walk.distance;
  }
- return d;
+ return {d,spent,recovered};
 }
 test('accelerated manual steps preserve IK and consume stamina only for forward travel',()=>{
- const normal=walk(false),fast=walk(true),a=normal.snapshot().actors[0],b=fast.snapshot().actors[0];
- assert.ok(b.walk.distance>a.walk.distance*1.2);assert.ok(b.stamina.current<a.stamina.current-15);
+ const normal=walk(false),fast=walk(true),a=normal.d.snapshot().actors[0],b=fast.d.snapshot().actors[0];
+ assert.ok(b.walk.distance>a.walk.distance*1.2);assert.ok(fast.spent>15);assert.ok(fast.recovered>0);assert.ok(b.stamina.current<a.stamina.current);
+ assert.ok(Math.abs(b.stamina.current-(100-fast.spent+fast.recovered))<1e-8);
  assert.equal(a.stamina.current,100);
- assert.deepEqual(walk(true,-1).snapshot(),walk(false,-1).snapshot(),'backward movement does not sprint');
- const before=b.stamina.current;for(let i=0;i<240;i++)fast.step(false,false,move());
- const rested=fast.snapshot().actors[0];assert.ok(rested.stamina.current>before);assert.equal(rested.fall,null);assert.equal(rested.walk.swing,null);
- assert.throws(()=>fast.step(false,false,new Map([[0,{direction:1,sideways:0,turn:0,sprint:'yes'}]])),/manual move/);
+ assert.deepEqual(walk(true,-1).d.snapshot(),walk(false,-1).d.snapshot(),'backward movement does not sprint');
+ const before=b.stamina.current;for(let i=0;i<240;i++)fast.d.step(false,false,move());
+ const rested=fast.d.snapshot().actors[0];assert.ok(rested.stamina.current>before);assert.equal(rested.fall,null);assert.equal(rested.walk.swing,null);
+ assert.throws(()=>fast.d.step(false,false,new Map([[0,{direction:1,sideways:0,turn:0,sprint:'yes'}]])),/manual move/);
 });
 test('tap during a committed step waits for planted feet and produces one real contact',()=>{
  for(const role of ['arm','leg']){

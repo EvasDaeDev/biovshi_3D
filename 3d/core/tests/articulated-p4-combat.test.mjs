@@ -32,9 +32,11 @@ test('existing AI, gait and actual damage handoff work on biped boss resources',
   const c=new LabSimulationCore(),doc=docs.get(name);
   try{
    c.initialize(fixture(name));const events=[];
-   for(let i=0;i<600;i++){c.step(FIXED_DT,{commands:[]});events.push(...c.drainEvents());}
-   assert.ok(events.some(e=>e.type==='combat-windup'&&e.fighterId===1));
-   assert.ok(events.some(e=>e.type==='strike-contact'&&e.attackerId===1));
+   // The new global stamina rates change the time to the first real
+   // contact. Keep both original resources and seed; bound the search.
+   for(let i=0;i<1200;i++){c.step(FIXED_DT,{commands:[]});events.push(...c.drainEvents());if(events.some(e=>e.type==='strike-contact'&&e.attackerId===1))break;}
+   assert.ok(events.some(e=>e.type==='combat-windup'&&e.fighterId===1),name);
+   assert.ok(events.some(e=>e.type==='strike-contact'&&e.attackerId===1),name);
    c.initialize(fixture(name,4));let flight=0;
    for(let i=0;i<300;i++){
     c.step(FIXED_DT,{commands:[cmd(0),cmd(1,{forward:i<40?1:i>=200?-.5:0,sprint:i<40,jump:i===70,player:{yawDelta:i>=130&&i<170?.015:0,pitch:-.2,crouch:i>=100&&i<130}})]});
