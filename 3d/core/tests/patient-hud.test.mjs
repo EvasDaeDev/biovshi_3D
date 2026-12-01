@@ -28,3 +28,22 @@ test('HUD reuses round identity names when IDs are reused',()=>{
  hud.draw(snapshot,new Map([[0,{label:'A',color:'#65eeff'}]]));assert.equal(title.textContent,'A');
  hud.draw(snapshot,new Map([[0,{label:'Костолом',color:'#ff3636'}]]));assert.equal(title.textContent,'Костолом');
 });
+
+test('HUD retains custom anatomy on identity-only updates and replaces it on a real roster change',()=>{
+ const node=()=>({children:[],textContent:'',style:{},dataset:{},attributes:new Map(),
+  append(child){this.children.push(child);child.parent=this;},
+  remove(){this.parent.children=this.parent.children.filter(c=>c!==this);this.parent=null;},
+  getAttribute(k){return this.attributes.get(k);},setAttribute(k,v){this.attributes.set(k,v);}});
+ const root=node();root.ownerDocument={createElement:node,createElementNS:node};const hud=new PatientHud(root);
+ const standard=BODY_MAP.map(p=>p[0]),boss=['head','neck',...Array.from({length:16},(_,i)=>'boss-segment-'+i)];
+ const snapshot=ids=>({fighterIds:[0],lifeStates:['active'],health:[{segments:ids.map(id=>({id,hp:5,maxHp:5,attached:true})),endurance:70,maxEndurance:70,baseEndurance:70,lostSegments:0}]});
+ hud.draw(snapshot(standard));const original=hud.cards.get(0);assert.equal(original.segments.size,17);
+ hud.draw(snapshot(boss));const custom=hud.cards.get(0);assert.notEqual(custom,original);assert.equal(custom.segments.size,18);assert.equal(root.children.length,1);assert.deepEqual([...custom.segments.keys()],boss);
+ assert.equal(custom.segments.get('boss-segment-0').rect.getAttribute('data-state'),'healthy');
+ hud.draw({fighterIds:[0]},new Map([[0,{label:'Boss'}]]));assert.equal(hud.cards.get(0),custom);assert.equal(custom.title.textContent,'Boss');assert.equal(custom.segments.get('boss-segment-0').rect.getAttribute('data-state'),'healthy');
+ assert.equal(custom.losses.textContent,'Утрачено: 0 / 18');
+ const damaged=snapshot(boss);damaged.health[0].segments[2].hp=0;damaged.health[0].segments[2].attached=false;damaged.health[0].lostSegments=1;
+ hud.draw(damaged);assert.equal(hud.cards.get(0),custom);assert.equal(custom.segments.get('boss-segment-0').rect.getAttribute('data-state'),'destroyed');assert.equal(custom.losses.textContent,'Утрачено: 1 / 18');
+ hud.draw(snapshot(standard));assert.equal(hud.cards.get(0).segments.size,17);assert.equal(root.children.length,1);assert.equal(custom.card.parent,null);
+ hud.draw({fighterIds:[]});assert.equal(root.children.length,0);assert.equal(hud.cards.size,0);
+});

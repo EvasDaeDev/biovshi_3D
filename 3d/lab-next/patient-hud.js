@@ -55,13 +55,16 @@ export class PatientHud{
   const ids=Array.from(snapshot.fighterIds??[]);
   for(const [id,c] of this.cards)if(!ids.includes(id)){c.card.remove();this.cards.delete(id);}
   ids.forEach((id,i)=>{
-   const health=snapshot.health?.[i],oil=snapshot.oil?.[i],life=snapshot.lifeStates?.[i],ids=(health?.segments??[]).map(p=>p.id),custom=ids.some(key=>!BODY_MAP.some(p=>p[0]===key))?ids:[];
-   let c=this.cards.get(id);if(c&&c.custom!==custom.join('|')){c.card.remove();this.cards.delete(id);c=undefined;}c=c??this.card(id,custom);
+   const health=snapshot.health?.[i],oil=snapshot.oil?.[i],life=snapshot.lifeStates?.[i],segmentIds=health?.segments?.map(p=>p.id);
+   const custom=segmentIds?.some(key=>!BODY_MAP.some(p=>p[0]===key))?segmentIds:[];
+   // Identity-only snapshots cannot establish a different anatomy.
+   let c=this.cards.get(id);if(c&&segmentIds&&c.custom!==custom.join('|')){c.card.remove();this.cards.delete(id);c=undefined;}c=c??this.card(id,custom);
    const identity=identities?.get(id);txt(c.title,identity?.label??'Пациент №'+id);
    if(identity?.color&&c.dot.style.background!==identity.color)c.dot.style.background=identity.color;
+   if(!health)return;
    const p=patientPresentation(health,oil,life,snapshot.fight,id,snapshot.distress?.[i]);
    const parts=new Map((health?.segments??[]).map(v=>[v.id,v]));
-   for(const [key,node] of c.segments){
+   if(segmentIds)for(const [key,node] of c.segments){
     const part=parts.get(key);
     if(node.previous&&node.previous.hp===part?.hp&&node.previous.maxHp===part?.maxHp&&node.previous.attached===part?.attached)continue;
     node.previous={hp:part?.hp,maxHp:part?.maxHp,attached:part?.attached};
