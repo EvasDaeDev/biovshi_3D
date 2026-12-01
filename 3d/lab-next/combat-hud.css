@@ -35,3 +35,7 @@ body[data-combat-hud] #player-stamina[data-critical=true]::after{top:auto;bottom
 #combat-settings-controls a{display:block;color:#f1e3c4}
 #combat-settings-controls [hidden]{display:none!important}
 @media(max-width:600px){#combat-hud{font-size:12px;--inset:9px}.combat-body,.combat-endurance{bottom:25px;gap:5px}.combat-body-info{padding-left:5px}.combat-body-info strong{font-size:8px}.combat-endurance output{font-size:24px}.combat-top,.combat-camera{gap:4px}body[data-combat-hud] #player-stamina{bottom:9px;width:40vw}}
+
+.combat-endurance[data-critical=true]{color:#ff3939;border-color:#ff3939;text-shadow:0 0 7px #ff393955,0 1px 3px #000}
+.combat-endurance[data-critical=true]::before,.combat-endurance[data-critical=true]::after{content:"";position:absolute;left:1em;right:0;height:3px;top:-7px;background:repeating-linear-gradient(130deg,transparent 0 5px,#ff3939 5px 10px)}
+.combat-endurance[data-critical=true]::after{top:auto;bottom:-7px}

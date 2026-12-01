@@ -8,6 +8,7 @@ export function combatPresentation(health,stamina,oil){
  return {parts,attached:parts.filter(p=>p.attached).length,total:parts.length,
   damaged:parts.some(p=>!p.attached||p.hp<p.maxHp)||Boolean(oil?.wounds?.length),
   endurance:Math.ceil(Math.max(0,health?.endurance??0)),maxEndurance:Math.ceil(Math.max(0,health?.maxEndurance??0)),
+  enduranceCritical:!!health&&resourceFraction(health.endurance,health.maxEndurance)<.11,
   staminaFraction:resourceFraction(stamina?.current,stamina?.maximum),
   staminaFill:resourceFraction(stamina?.current,stamina?.base),
   staminaCapacity:resourceFraction(stamina?.maximum,stamina?.base),
@@ -78,7 +79,7 @@ export class CombatHud{
   for(const part of p.parts){
    const n=this.nodes.get(part.id);attr(n.rect,'data-state',bodyPartState(part));text(n.title,n.label+': '+Math.ceil(part.hp)+' / '+Math.ceil(part.maxHp));
   }
-  text(this.count,p.attached+' / '+p.total);this.damage.hidden=!p.damaged;text(this.endurance,p.endurance+' / '+p.maxEndurance);
+  text(this.count,p.attached+' / '+p.total);this.damage.hidden=!p.damaged;text(this.endurance,p.endurance+' / '+p.maxEndurance);attr(this.endurance.parentElement,'data-critical',p.enduranceCritical);
   attr(this.stamina,'data-critical',p.critical);width(this.fill,p.staminaFill);width(this.capacity,p.staminaCapacity);
   attr(this.stamina,'aria-valuenow',Math.round(p.staminaFraction*100));
  }
