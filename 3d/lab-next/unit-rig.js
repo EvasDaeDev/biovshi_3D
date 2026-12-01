@@ -102,7 +102,7 @@ function redraw(){
  state.dataset.state='ready';state.dataset.unit=unit.document.id;state.dataset.segments=String(pose.segments.length);
  state.dataset.planted=String(pose.planted.length);state.dataset.tick=String(pose.tick);state.dataset.lost=String(health.lostSegments);
  $('support-summary').textContent=fall?'Физический режим: опоры ходьбы отключены':'Опоры: '+pose.planted.length+' · запас: '+(support.margin===null?'нет контакта':(support.margin*100).toFixed(1)+' см');
- $('unit-health').textContent='Выносливость '+Math.ceil(health.endurance)+' / '+Math.ceil(health.maxEndurance)+' · '+(health.cause?'выбыл ('+health.cause+')':'активен')+' · '+(pose.tick/60).toFixed(1)+' с · утечки '+pose.oil.wounds.length+' / капли '+pose.emitted;
+ $('unit-health').textContent='Выносливость '+Math.ceil(health.endurance)+' / '+Math.ceil(health.maxEndurance)+' · '+(health.cause?'выбыл ('+health.cause+')':'активен')+' · '+(pose.tick/60).toFixed(1)+' с · повреждения '+pose.oil.wounds.length+' / капли '+pose.emitted;
  $('segment-health').textContent=part?part.id+' · '+part.hp+' / '+part.maxHp+' HP'+(part.attached?'':' · отделён'):'';
  for(const id of ['hit-one','hit-five'])$(id).disabled=!!fall||!part?.attached||part.hp===0||health.cause!==null;
  $('advance-time').disabled=!!fall;$('restore-unit').disabled=false;

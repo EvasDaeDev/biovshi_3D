@@ -771,6 +771,19 @@ try{
  const currentArena=await page.locator('#stats').getAttribute('data-location');
  assert.ok(locationCatalog[currentArena]?.name,'Tower arena must exist in the gameplay location catalog: '+currentArena);
  assert.equal(towerHint,'Башня · этаж 1 · '+locationCatalog[currentArena].name+' · рост пациента 1,65 м','Tower HUD retains the actual arena name');
+ await page.locator('#combat-hud').waitFor({state:'visible'});
+ assert.equal(await page.locator('#combat-hud [data-segment]').count(),17);
+ assert.equal(await page.locator('#patient-overlay').isVisible(),false);
+ await page.keyboard.press('Escape');
+ await page.locator('#audio-settings').waitFor({state:'visible'});
+ await page.locator('#camera-mode').selectOption('third-person');
+ await page.locator('#audio-settings-close').click();
+ await page.waitForFunction(()=>document.querySelector('#combat-hud [data-camera]')?.textContent==='CAM 02');
+ await page.locator('#audio-settings-open').click();
+ await page.locator('#camera-mode').selectOption('gopro');
+ await page.locator('#audio-settings-close').click();
+ await page.waitForFunction(()=>document.querySelector('#combat-hud [data-camera]')?.textContent==='CAM 01');
+ await page.locator('#audio-settings-open').click();
  await page.locator('#match-exit').click();
  await page.locator('#tower-abandon').waitFor({state:'visible'});
  await page.locator('#tower-abandon').click();
@@ -893,6 +906,8 @@ try{
  try{
   await page.waitForFunction(z=>Math.abs(Number(document.getElementById('stats').dataset.controlledZ)-z)>.05,replayStart);
  }finally{await page.keyboard.up('KeyW');}
+ await page.locator('#combat-hud').waitFor({state:'visible'});
+ await page.locator('#audio-settings-open').click();
  await page.locator('#match-main-menu').click();
  await page.locator('#launch-game').waitFor({state:'visible'});
  assert.equal(await page.locator('canvas').count(),0);

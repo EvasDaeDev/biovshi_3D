@@ -94,7 +94,7 @@ const unitDuel=await readFile(resolve(lab,'unit-duel.html'),'utf8');
 const play=await readFile(resolve(lab,'play.html'),'utf8');
 const tower=await readFile(resolve(lab,'tower.html'),'utf8');
 const map=await readFile(resolve(lab,'index.html'),'utf8');
-await writeFile(resolve(lab,'rig.html'),rig.replaceAll('./vendor/',prefix+'vendor/').replace('href="./audio-settings.css"','href="'+prefix+'audio-settings.css"').replace("import('./rig.js')","import('"+prefix+"rig.js')").replace('data-build="dev"','data-build="'+release+'"'));
+await writeFile(resolve(lab,'rig.html'),rig.replaceAll('./vendor/',prefix+'vendor/').replace('href="./audio-settings.css"','href="'+prefix+'audio-settings.css"').replace('href="./combat-hud.css"','href="'+prefix+'combat-hud.css"').replace("import('./rig.js')","import('"+prefix+"rig.js')").replace('data-build="dev"','data-build="'+release+'"'));
 await writeFile(resolve(lab,'pose-editor.html'),editor.replaceAll('./vendor/',prefix+'vendor/').replace('src="./pose-editor.js"','src="'+prefix+'pose-editor.js"'));
 await writeFile(resolve(lab,'unit-rig.html'),unitRig.replaceAll('./vendor/',prefix+'vendor/').replace('src="./unit-rig.js"','src="'+prefix+'unit-rig.js"'));
 await writeFile(resolve(lab,'unit-duel.html'),unitDuel.replaceAll('./vendor/',prefix+'vendor/').replace('src="./unit-duel.js"','src="'+prefix+'unit-duel.js"'));

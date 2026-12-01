@@ -1,0 +1,37 @@
+/* Player telemetry, isolated from observer/lab overlays. */
+#combat-hud[hidden]{display:none}
+body[data-combat-hud] #hud:not(:has(#stats[data-state=error])),body[data-combat-hud] #patient-overlay{display:none}
+#combat-hud{position:fixed;inset:0;pointer-events:none;z-index:2;color:#ffa947;font:600 clamp(13px,1.42vw,25px)/1.15 "Arial Narrow","Roboto Condensed",system-ui,sans-serif;font-stretch:condensed;font-variant-numeric:tabular-nums;letter-spacing:.035em;text-shadow:0 1px 3px #000,0 0 7px #000;--inset:clamp(12px,2.4vw,48px)}
+#combat-hud i{width:1px;height:1.55em;background:#ffa947;display:block;flex:none;margin:0 .45em}
+.combat-camera,.combat-top{position:absolute;top:clamp(12px,3.2vh,34px);display:flex;align-items:center;gap:.45em}
+.combat-camera{left:var(--inset)}.combat-top{right:var(--inset)}
+.combat-camera b{background:#ffa947;color:#16130f;padding:.12em .25em;text-shadow:none}
+.combat-top output{font-size:1.45em;font-weight:800}
+#combat-hud #audio-settings-open{pointer-events:auto;color:inherit;background:#14120db3;border:1px solid #ffa947;padding:.28em .45em;font:inherit;cursor:pointer}
+.combat-body,.combat-endurance{position:absolute;bottom:clamp(16px,6.5vh,68px);display:flex;align-items:center;gap:clamp(8px,1.2vw,24px)}
+.combat-body{left:var(--inset)}.combat-endurance{right:var(--inset);border-left:1px solid #ffa947;padding-left:.8em}
+.combat-body svg{height:clamp(66px,14vh,132px);width:auto;max-width:13vw;overflow:visible;filter:drop-shadow(0 1px 2px #000)}
+.combat-body svg rect{fill:#ffa947;stroke:#271c0b;stroke-width:.7}
+.combat-body svg rect[data-state=damaged]{fill:#ffda8b}
+.combat-body svg rect[data-state=critical]{fill:#ff4939}
+.combat-body svg rect[data-state=missing]{fill:none;stroke:#ffa947;stroke-dasharray:1.6 1.6;opacity:.7}
+.combat-body-info{border-left:1px solid #ffa947;padding-left:.65em;display:flex;flex-direction:column;gap:.35em}
+.combat-body-info output{font-size:1.55em;font-weight:800}
+.combat-body-info strong{font-size:.64em;color:#ff5447;border:1px solid currentColor;padding:.25em .35em;font-weight:700}
+.combat-body-info strong[hidden]{display:none}
+.combat-endurance output{font-size:clamp(26px,4vw,65px);font-weight:800;white-space:nowrap}
+body[data-combat-hud] #player-stamina{bottom:clamp(14px,6vh,62px);width:min(28vw,460px);height:clamp(7px,1.45vh,15px);border:1px solid #ffa947;border-radius:0;background:#20180dbb;box-shadow:0 0 0 2px #0e0a07;overflow:visible}
+body[data-combat-hud] #player-stamina-capacity{background:#6d4426}
+body[data-combat-hud] #player-stamina-fill{background:repeating-linear-gradient(90deg,#ffa947 0,#ffa947 16px,#7b4a1f 16px,#7b4a1f 18px)}
+body[data-combat-hud] #player-stamina[data-critical=true]{border-color:#ff3939;animation:combat-stamina-alert .9s ease-in-out infinite alternate}
+body[data-combat-hud] #player-stamina[data-critical=true] #player-stamina-fill{background:#ff3939}
+body[data-combat-hud] #player-stamina[data-critical=true]::before,body[data-combat-hud] #player-stamina[data-critical=true]::after{content:"";position:absolute;height:3px;left:8%;right:8%;background:repeating-linear-gradient(130deg,transparent 0 5px,#ff3939 5px 10px);top:-7px}
+body[data-combat-hud] #player-stamina[data-critical=true]::after{top:auto;bottom:-7px}
+@keyframes combat-stamina-alert{from{opacity:1}to{opacity:.42}}
+@media(prefers-reduced-motion:reduce){body[data-combat-hud] #player-stamina[data-critical=true]{animation:none}}
+#combat-settings-controls{border-top:1px solid #817153;margin:12px 0;padding-top:8px;display:grid;gap:8px}
+#combat-settings-controls p{margin:0;display:grid;gap:7px}
+#combat-settings-controls select{max-width:100%}
+#combat-settings-controls a{display:block;color:#f1e3c4}
+#combat-settings-controls [hidden]{display:none!important}
+@media(max-width:600px){#combat-hud{font-size:12px;--inset:9px}.combat-body,.combat-endurance{bottom:25px;gap:5px}.combat-body-info{padding-left:5px}.combat-body-info strong{font-size:8px}.combat-endurance output{font-size:24px}.combat-top,.combat-camera{gap:4px}body[data-combat-hud] #player-stamina{bottom:9px;width:40vw}}

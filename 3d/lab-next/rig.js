@@ -26,6 +26,7 @@ import {StaticRemains} from './static-remains.js';
 import {RemainsCooling,COOLED_SATURATION} from './remains-cooling.js';
 import {HitParticles} from './hit-particles.js';
 import {PatientHud} from './patient-hud.js';
+import {CombatHud} from './combat-hud.js';
 import {manualInput,capturesTextInput} from './manual-control.js';
 import {Playback} from './playback.js';
 import {reviewInput,measureMotion} from './motion-review.js';
@@ -138,6 +139,7 @@ visionGeometry.rotateX(Math.PI/2);
 const visionMaterial=new THREE.MeshBasicMaterial({color:0xffca62,transparent:true,opacity:.12,side:THREE.DoubleSide,depthWrite:false});
 const meshes=new Map(),sphere=new THREE.SphereGeometry(1,12,8),materials=[new THREE.MeshStandardMaterial({color:0xa6efba}),new THREE.MeshStandardMaterial({color:0xa58c83})];
 const patientHud=new PatientHud(document.getElementById('patient-hud'));
+const combatHud=new CombatHud(document);
 const nameplates=new UnitNameplates(THREE,scene);
 const hitParticles=new HitParticles(THREE,scene),segmentTints=new SegmentTints(),red=new THREE.Color(1,0,0);
 const cooling=new RemainsCooling(),colorSpace=THREE.SRGBColorSpace;
@@ -205,11 +207,13 @@ const battlefieldAudio=new BattlefieldAudio();
 const audioForward=new THREE.Vector3(),audioUp=new THREE.Vector3();
 let settingsWasPaused=false,settingsPausedRound=false;
 const audioSettings=mountAudioSettings({effects:battlefieldAudio,onOpen:()=>{
+ combatHud.openSettings();
  settingsWasPaused=paused;
  // The completed round must keep its physical settling and archive alive.
  settingsPausedRound=!currentFrame?.state.fight.ended;
  if(settingsPausedRound){setPaused(true);battlefieldAudio.clear();last=null;clearPlayerInput(true);}
 },onClose:()=>{
+ combatHud.closeSettings();
  if(settingsPausedRound){setPaused(settingsWasPaused);last=null;clearPlayerInput(true);}
 }});
 const captureFrame=()=>({state:core.getSnapshot(),debris:debris.roundSnapshot(staticDebris)});
@@ -443,6 +447,7 @@ function reset(savedFloor=null,surface=null){try{if(frameRequest)cancelAnimation
   floorStatus.textContent=savedFloor?'Пол сохранён: '+debris.archiveFloor.visuals.length+' сегментов, '+debris.archiveFloor.mounds.length+' конусов.':'Новый чистый пол.';
   scheduleFrame();}catch(e){window.labStartup.fail(e);}}
 let mouseYaw=0,mousePitch=-.14,queuedAttack=null,jumpPressed=false;
+let hadPointerLock=false,suppressUnlockMenu=false;
 const heldButtons=new Set();
 const manualActive=()=>!controlPatient.disabled&&controlPatient.value!==''&&currentFrame?.state.lifeStates[currentFrame.state.fighterIds.indexOf(Number(controlPatient.value))]==='active'&&!currentFrame.state.fight.ended;
 function clearMouseInput(){
@@ -450,10 +455,12 @@ function clearMouseInput(){
 }
 function clearPlayerInput(release=false){
  keys.clear();jumpPressed=false;clearMouseInput();
- if(release){mousePitch=-.14;if(document.pointerLockElement)document.exitPointerLock();}
+ if(release){mousePitch=-.14;if(document.pointerLockElement){suppressUnlockMenu=true;document.exitPointerLock();}}
 }
 const controls=new Set(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','ShiftRight','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyJ','KeyK','KeyL','ControlLeft','ControlRight','AltLeft','AltRight']);
 addEventListener('keydown',e=>{
+ if(document.getElementById('audio-settings')?.open)return;
+ if(e.code==='Escape'&&combatHud.active&&!e.repeat){e.preventDefault();combatHud.trigger.click();return;}
  if(capturesTextInput(document.activeElement)||document.activeElement?.tagName==='SELECT')return;
  if((e.code.startsWith('Control')||e.code.startsWith('Alt'))&&!manualActive())return;
  if(e.metaKey)return;
@@ -500,7 +507,13 @@ view.addEventListener('pointerdown',e=>{
  cameraPointer=e.pointerId;view.setPointerCapture(e.pointerId);
 });
 addEventListener('mouseup',event=>heldButtons.delete(event.button));
-document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement)clearMouseInput();});
+document.addEventListener('pointerlockchange',()=>{
+ if(document.pointerLockElement===view){hadPointerLock=true;suppressUnlockMenu=false;return;}
+ clearMouseInput();
+ const open=hadPointerLock&&!suppressUnlockMenu&&combatHud.active&&manualActive()&&document.hasFocus()&&!document.hidden;
+ hadPointerLock=false;suppressUnlockMenu=false;
+ if(open&&!document.getElementById('audio-settings')?.open)combatHud.trigger.click();
+});
 view.addEventListener('pointermove',e=>{
  if(manualActive()){
   mouseYaw+=e.movementX*.0025;
@@ -671,7 +684,7 @@ pauseButton.onclick=()=>{
 addEventListener('resize',()=>{cameraControl.resize(innerWidth/innerHeight);renderer.setSize(innerWidth,innerHeight);});
 const v=a=>new THREE.Vector3(...a),basis=new THREE.Matrix4(),priorRotation=new THREE.Quaternion();
 function frameRotation(f,out){return out.setFromRotationMatrix(basis.makeBasis(v(f.x),v(f.y),v(f.z)));}
-function frame(now){frameRequest=0;const cpuStart=performance.now();try{const dt=last===null?0:(now-last)/1000;last=now;playback.advance(match?match.advance(dt,document.hidden||paused):dt,tickFrame,document.hidden);const s=currentFrame.state,prior=previousFrame.state,alpha=playback.alpha;patientHud.draw(s,roundIdentities);const time=roundClock.sample(s);match?.showResult(s,time);audioSettings.selectMusic(match&&!s.fight.ended&&match.remaining<=0?'music':'menuMusic');if(time!==clockOutput.textContent)clockOutput.textContent=time;if(checkSnapshot){assertSnapshot(s);checkSnapshot=false;}
+function frame(now){frameRequest=0;const cpuStart=performance.now();try{const dt=last===null?0:(now-last)/1000;last=now;playback.advance(match?match.advance(dt,document.hidden||paused):dt,tickFrame,document.hidden);const s=currentFrame.state,prior=previousFrame.state,alpha=playback.alpha;const time=roundClock.sample(s);match?.showResult(s,time);audioSettings.selectMusic(match&&!s.fight.ended&&match.remaining<=0?'music':'menuMusic');if(time!==clockOutput.textContent)clockOutput.textContent=time;if(checkSnapshot){assertSnapshot(s);checkSnapshot=false;}
  for(const mesh of meshes.values())mesh.visible=false;
  const tinted=[],renderTick=prior.tick+(s.tick-prior.tick)*alpha;
  s.rigSegments.forEach((parts,i)=>{
@@ -708,7 +721,11 @@ function frame(now){frameRequest=0;const cpuStart=performance.now();try{const dt
  const playerActive=manualActive();
  const listenerId=playerActive?Number(controlPatient.value):null;
  cameraControl.update(s,prior,alpha,meshes,dt,listenerId);
- nameplates.update(s,meshes);
+ const compact=!!match&&playerActive&&cameraControl.mounted&&cameraPatient.value===controlPatient.value;
+ combatHud.setActive(compact);
+ if(compact)combatHud.draw(s,s.fighterIds.indexOf(listenerId),roundIdentities.get(listenerId),cameraControl.mode,time);
+ else patientHud.draw(s,roundIdentities);
+ nameplates.update(s,meshes,compact?listenerId:null);
  stats.dataset.nameplates=String(nameplates.visibleCount);
  const listener=listenerId===null?null:s.headFrames[s.fighterIds.indexOf(listenerId)];
  updateReticle(playerActive,listener);
@@ -798,7 +815,7 @@ function frame(now){frameRequest=0;const cpuStart=performance.now();try{const dt
  const controlled=controlPatient.value===''?-1:s.fighterIds.indexOf(Number(controlPatient.value));
  const stamina=s.stamina?.[controlled],staminaBar=document.getElementById('player-stamina');
  staminaBar.hidden=!stamina||!selectedLocation()||s.fight.ended||s.lifeStates[controlled]!=='active';
- if(!staminaBar.hidden){document.getElementById('player-stamina-capacity').style.width=stamina.maximum+'%';document.getElementById('player-stamina-fill').style.width=stamina.current+'%';staminaBar.setAttribute('aria-valuenow',String(Math.round(stamina.current)));}
+ if(!staminaBar.hidden&&!compact){document.getElementById('player-stamina-capacity').style.width=stamina.maximum+'%';document.getElementById('player-stamina-fill').style.width=stamina.current+'%';staminaBar.setAttribute('aria-valuenow',String(Math.round(stamina.current)));}
  stats.dataset.stamina=(s.stamina??[]).map(v=>Math.round(v.current)+'/'+v.maximum).join('/');
  stats.dataset.controlled=controlled>=0?String(s.fighterIds[controlled]):'';
  stats.dataset.controlledX=controlled>=0?String(s.roots[4*controlled]):'';
