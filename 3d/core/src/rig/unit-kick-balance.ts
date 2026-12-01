@@ -1,7 +1,7 @@
 import type {PhysicsSegmentPose,Vec3} from '../types.js';
 import type {CompiledUnitAnatomy} from '../session/unit-anatomy.js';
 import {analyzeSupport,type PointXZ} from './support.js';
-import {solveLimitedTwoBone} from './two-bone.js';
+import {replantSupportChain} from './support-chain.js';
 export const KICK_PREP_TICKS=12;
 export const KICK_RETURN_TICKS=12;
 export interface UnitKickBalance {
@@ -20,9 +20,9 @@ export function unitKickBase(unit:CompiledUnitAnatomy,base:readonly PhysicsSegme
  for(const [u,l,f] of plan.legs){
   const upper=out.get(u),lower=out.get(l),foot=byId.get(f);
   if(!upper||!lower||!foot)return null;
-  const ik=solveLimitedTwoBone(upper.a,foot.a,unit.anatomy.get(u)!.nominalLength,unit.anatomy.get(l)!.nominalLength,plan.pole,{min:0,max:unit.joints.get(l)!.max[0]});
-  if(distance(ik.end,foot.a)>1e-6)return null;
-  out.set(u,{...upper,b:ik.joint});out.set(l,{...lower,a:ik.joint,b:ik.end});out.set(f,foot);
+  const leg=replantSupportChain(upper,lower,undefined,upper.a,foot.a,unit.anatomy.get(u)!.nominalLength,unit.anatomy.get(l)!.nominalLength,plan.pole,undefined,{min:0,max:unit.joints.get(l)!.max[0]});
+  if(distance(leg.end,foot.a)>1e-6)return null;
+  out.set(u,leg.upper);out.set(l,leg.lower);out.set(f,foot);
  }
  return [...out.values()];
 }

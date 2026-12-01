@@ -1,13 +1,14 @@
 import type { Vec3 } from '../types.js';
 import type { RigPose } from './gait.js';
 import { analyzeSupport,rigCenterOfMass } from './support.js';
-import { solveTwoBone } from './two-bone.js';
+import {replantSupportChain,verticalSupportReach} from './support-chain.js';
+import {STANDARD_P4_LIMBS,type P4LimbLayout} from './p4-limb-layout.js';
 const add=(a:Vec3,b:Vec3):Vec3=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
 const sub=(a:Vec3,b:Vec3):Vec3=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
 /** Small quasi-static weight transfer toward the current stance patch.
  * The original world-space ankle targets are retained, and leg IK is solved
  * again after moving the torso. No impulse or dynamic fall decision here. */
-export function balanceStandingPose(pose:readonly RigPose[],active:readonly string[],stance:readonly string[],ground:(x:number,z:number)=>number,continuous?:{points:readonly [Vec3,Vec3];weight:number;yaw?:number}):readonly RigPose[]{
+export function balanceStandingPose(pose:readonly RigPose[],active:readonly string[],stance:readonly string[],ground:(x:number,z:number)=>number,continuous?:{points:readonly [Vec3,Vec3];weight:number;yaw?:number},layout:P4LimbLayout=STANDARD_P4_LIMBS):readonly RigPose[]{
  if(!stance.length&&!continuous)return pose;
  let x=0,z=0;
  if(continuous){
@@ -32,7 +33,7 @@ export function balanceStandingPose(pose:readonly RigPose[],active:readonly stri
   for(let i=0;i<2;i++){
    const origin=add(i===0?hip.a:hip.b,shift),ankle=add(continuous.points[i]!,ankleOffset);
    const h=Math.hypot(origin[0]-ankle[0],origin[2]-ankle[2]);
-   const allowed=Math.sqrt(Math.max(0,.982**2-h*h));
+   const allowed=verticalSupportReach(.982,h*h);
    drop=Math.max(drop,origin[1]-ankle[1]-allowed);
   }
   shift[1]=-Math.min(.25,drop);
@@ -40,8 +41,8 @@ export function balanceStandingPose(pose:readonly RigPose[],active:readonly stri
  const moved=pose.map(p=>({...p,a:add(p.a,shift),b:add(p.b,shift)}));
  const index=new Map(moved.map((p,i)=>[p.id,i])),raw=new Map(pose.map(p=>[p.id,p]));
  const hip=moved[index.get('pelvis')!]!;
- for(const side of ['L','R']){
-  const uid=side+'.upperLeg',lid=side+'.lowerLeg',fid=side+'.foot';
+ for(const side of ['L','R'] as const){
+  const [uid,lid,fid]=layout[side].leg.chain as readonly [string,string,string];
   const upper=raw.get(uid)!,lower=raw.get(lid)!,foot=raw.get(fid)!;
   const origin=side==='L'?hip.a:hip.b;
   const target=stable&&continuous?add(continuous.points[side==='L'?0:1],ankleOffset):lower.b;
@@ -49,11 +50,10 @@ export function balanceStandingPose(pose:readonly RigPose[],active:readonly stri
   // axis and flip the knee during secondary balance. Use an anatomical
   // forward pole in the authored body frame instead.
   const pole:Vec3=stable?[Math.sin(yaw),.02,-Math.cos(yaw)]:sub(upper.b,upper.a);
-  const leg=solveTwoBone(origin,target,.49,.50,pole);
-  const f=stable?sub(leg.end,ankleOffset):add(leg.end,sub(foot.a,lower.b));
-  moved[index.get(uid)!]={...upper,a:origin,b:leg.joint};
-  moved[index.get(lid)!]={...lower,a:leg.joint,b:leg.end};
-  moved[index.get(fid)!]={...foot,a:f,b:f};
+  const leg=replantSupportChain(upper,lower,foot,origin,target,.49,.50,pole,stable?ankleOffset:sub(lower.b,foot.a));
+  moved[index.get(uid)!]=leg.upper;
+  moved[index.get(lid)!]=leg.lower;
+  moved[index.get(fid)!]=leg.foot!;
  }
  return moved;
 }

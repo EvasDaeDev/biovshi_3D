@@ -17,7 +17,9 @@ import { solveTwoBone } from './two-bone.js';
 import { LAB_SEGMENTS } from './anatomy.js';
 import { mobilityFor, type Mobility } from './mobility.js';
 import { pronePose, blendGroundPose } from './prone.js';
-import { MOVEMENT,bipedStep,HORROR_MOVEMENT,horrorBipedStep,horrorRunStep,patientSwingProgress } from './movement-timing.js';
+import { MOVEMENT,bipedStep,HORROR_MOVEMENT,horrorBipedStep,horrorRunStep } from './movement-timing.js';
+import {footSwingPoint} from './foot-swing.js';
+import {STANDARD_P4_LIMBS,type P4LimbLayout} from './p4-limb-layout.js';
 import { HopCycle, type HopSample } from './hop-cycle.js';
 import { constrainRig } from './rig-constraints.js';
 import { balanceStandingPose } from './balance.js';
@@ -196,7 +198,7 @@ export class PatientGait {
   get posture(): 'upright'|'falling'|'prone' {return this.proneAmount===0?'upright':this.proneAmount===1?'prone':'falling';}
   private feet:[Foot,Foot];
   private lastRoot:Vec3;
-  constructor(root:Vec3,yaw=0,private readonly groundedStride=false,private readonly authored?:AuthoredMotion,private readonly motionProfile:MotionProfile=BASE_MOTION_PROFILE,private readonly exactRestPose=true){
+  constructor(root:Vec3,yaw=0,private readonly groundedStride=false,private readonly authored?:AuthoredMotion,private readonly motionProfile:MotionProfile=BASE_MOTION_PROFILE,private readonly exactRestPose=true,private readonly layout:P4LimbLayout=STANDARD_P4_LIMBS){
     this.lastRoot=root;
     this.motion=new LocomotionMotion(motionProfile);
     this.carriage=new ArmCarriage(this.motionProfile);
@@ -311,9 +313,7 @@ export class PatientGait {
       }
       f.phase=Math.min(1,f.phase+dt/f.duration);
       if(f.running&&f.phase>1-1e-9)f.phase=1;
-      const progress=this.organic?patientSwingProgress(f.phase):{travel:f.phase*f.phase*(3-2*f.phase),lift:Math.sin(Math.PI*f.phase)};
-      const p=mix(f.start,f.target,progress.travel);
-      f.plant=[p[0],Math.max(ground(p[0],p[2])+FOOT_RADIUS,p[1]+progress.lift*f.lift),p[2]];
+      f.plant=footSwingPoint(f.start,f.target,f.phase,f.lift,ground,FOOT_RADIUS,this.organic);
       if(f.phase===1){if(this.recoveryFoot===i){this.recoveryFoot=null;this.recoveryCooldown=.12;this.stepWait=Math.max(this.stepWait,.14);}f.moving=false;f.running=false;f.plant=[f.target[0],ground(f.target[0],f.target[2])+FOOT_RADIUS,f.target[2]];}
     }
     const pivot=pivotPlan(this.organic&&this.proneAmount===0?turnRate:0,plannedSpeed);
@@ -561,7 +561,7 @@ export class PatientGait {
        }
       }
       const single=this.mobility.mode==='single-support';
-      if(single){const i=this.mobility.support[0]?0:1;fixed=balanceSingleSupport(fixed,this.active,i===0?'L':'R',this.feet[i]!.plant,this.ground);}
+      if(single){const i=this.mobility.support[0]?0:1;fixed=balanceSingleSupport(fixed,this.active,i===0?'L':'R',this.feet[i]!.plant,this.ground,undefined,1,undefined,this.layout);}
       if(!single&&lift>0&&this.authored?.jump&&this.hopSample.phase==='flight'){
        const reference=this.authored.jump;
        const flying=standing.map(part=>{
@@ -576,8 +576,8 @@ export class PatientGait {
        fixed=constrainRig(flying,undefined,1,this.organic,neckFollow,thoraxTarget);
       }
       if(lift>0)return steady(fixed.map(p=>({...p,a:add(p.a,[0,lift,0]),b:add(p.b,[0,lift,0])})),lift);
-      const stance=['L.foot','R.foot'].filter((id,i)=>this.active.includes(id)&&!this.feet[i]!.moving);
-      const upright=single?steady(fixed):steady(balanceStandingPose(fixed,this.active,stance,this.ground,this.organic?{points:[this.feet[0].plant,this.feet[1].plant],weight:secondary?.weight??0,yaw}:undefined));
+      const stance=[this.layout.L.leg.chain[2]!,this.layout.R.leg.chain[2]!].filter((id,i)=>this.active.includes(id)&&!this.feet[i]!.moving);
+      const upright=single?steady(fixed):steady(balanceStandingPose(fixed,this.active,stance,this.ground,this.organic?{points:[this.feet[0].plant,this.feet[1].plant],weight:secondary?.weight??0,yaw}:undefined,this.layout));
       if(rising&&this.proneAmount>0){
         const grounded=pronePose(root,yaw,this.crawlPhase,this.crawlEffort,this.crawlDirection,this.mobility,this.ground,this.organic);
         const floorPose=this.bracedFall(blendGroundPose(upright,grounded,this.proneAmount,this.active,this.ground,true,true,'rise'),grounded);

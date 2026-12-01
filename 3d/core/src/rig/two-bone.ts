@@ -27,10 +27,11 @@ export function solveTwoBone(root: Vec3,target: Vec3,upper: number,lower: number
  * PI = fully folded. Clamp the radial reach before using the existing
  * analytic IK, preserving both lengths and the chosen bend plane. */
 export interface FlexionLimits {readonly min:number;readonly max:number}
+export const flexionReach=(upper:number,lower:number,angle:number):number=>Math.hypot(upper-lower,2*Math.sqrt(upper*lower)*Math.cos(angle/2));
 export function solveLimitedTwoBone(root:Vec3,target:Vec3,upper:number,lower:number,pole:Vec3,limits:FlexionLimits):TwoBonePose{
  if(![...root,...target,...pole,upper,lower,limits.min,limits.max].every(Number.isFinite)||
   upper<=0||lower<=0||limits.min<0||limits.max>Math.PI||limits.min>limits.max)throw new RangeError('Invalid IK flexion limits or geometry');
- const reachAt=(angle:number)=>Math.hypot(upper-lower,2*Math.sqrt(upper*lower)*Math.cos(angle/2));
+ const reachAt=(angle:number)=>flexionReach(upper,lower,angle);
  const delta=sub(target,root),d=length(delta);
  const reach=Math.max(reachAt(limits.max),Math.min(reachAt(limits.min),d));
  if(d===reach)return solveTwoBone(root,target,upper,lower,pole);

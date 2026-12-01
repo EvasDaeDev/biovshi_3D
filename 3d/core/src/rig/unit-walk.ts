@@ -1,5 +1,7 @@
 import type {Vec3,PhysicsSegmentPose} from '../types.js';
-import {solveLimitedTwoBone} from './two-bone.js';
+import {flexionReach} from './two-bone.js';
+import {replantSupportChain,verticalSupportReach} from './support-chain.js';
+import {footSwingPoint} from './foot-swing.js';
 import type {CompiledUnitAnatomy} from '../session/unit-anatomy.js';
 import {analyzeSupport,type PointXZ} from './support.js';
 
@@ -21,7 +23,6 @@ export interface UnitWalkSnapshot {
  readonly preparationStartMargin:number|null;readonly liftMargin:number|null;
 }
 const rotate=(p:PointXZ,yaw:number):PointXZ=>[Math.cos(yaw)*p[0]-Math.sin(yaw)*p[1],Math.sin(yaw)*p[0]+Math.cos(yaw)*p[1]];
-const mix=(a:Vec3,b:Vec3,t:number):Vec3=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
 const bound=(x:number,z:number,max:number):PointXZ=>{const n=Math.hypot(x,z),k=n>max?max/n:1;return [x*k,z*k];};
 /** Slow sequential stepping on a flat floor. Uses world-space planted feet
  * and the existing length-preserving analytic IK. Only contiguous two-bone
@@ -99,8 +100,7 @@ export class UnitWalk {
  }
  private groundFoot(foot:Foot,p:Vec3):Vec3{return this.ground?[p[0],foot.rest[1]+this.ground(p[0],p[2]),p[2]]:p;}
  private swingTarget(foot:Foot,swing:Swing,phase:number):Vec3{
-  const t=phase*phase*(3-2*phase),p=mix(swing.start,swing.end,t),y=p[1]+Math.sin(Math.PI*phase)*LIFT;
-  return [p[0],this.ground?Math.max(y,this.groundFoot(foot,p)[1]):y,p[2]];
+  return footSwingPoint(swing.start,swing.end,phase,LIFT,this.ground,foot.rest[1]);
  }
  /** Reconcile capability before every tick; never schedule a severed leg. */
  step(active:readonly string[],direction:UnitWalkDirection=1,steering?:UnitSteering):readonly PhysicsSegmentPose[]{
@@ -195,8 +195,8 @@ export class UnitWalk {
   let lo=-Infinity,hi=Infinity,total=0;
   for(const f of feet){
    const hip=this.position(f.hip,DROP,offset,translation,turn),target=f.id===movingId&&movingTarget?movingTarget:this.targets.get(f.id)??f.plant;
-   const horizontal=(hip[0]-target[0])**2+(hip[2]-target[2])**2,max=f.upper+f.lower,min=Math.hypot(f.upper-f.lower,2*Math.sqrt(f.upper*f.lower)*Math.cos(f.maxFlexion/2));
-   const base=target[1]-hip[1];lo=Math.max(lo,base+Math.sqrt(Math.max(0,min*min-horizontal)));hi=Math.min(hi,base+Math.sqrt(Math.max(0,max*max-horizontal)));
+   const horizontal=(hip[0]-target[0])**2+(hip[2]-target[2])**2,max=f.upper+f.lower,min=flexionReach(f.upper,f.lower,f.maxFlexion);
+   const base=target[1]-hip[1];lo=Math.max(lo,base+verticalSupportReach(min,horizontal));hi=Math.min(hi,base+verticalSupportReach(max,horizontal));
    total+=this.ground(target[0],target[2]);
   }
   const desired=total/feet.length;
@@ -207,7 +207,7 @@ export class UnitWalk {
   return feet.every(f=>{
    const hip=this.position(f.hip,DROP,offset,translation,turn),target=f.id===movingId&&movingTarget?movingTarget:this.targets.get(f.id)??f.plant;
    const d=Math.hypot(hip[0]-target[0],hip[1]+elevation-target[1],hip[2]-target[2]);
-   const min=Math.hypot(f.upper-f.lower,2*Math.sqrt(f.upper*f.lower)*Math.cos(f.maxFlexion/2));
+   const min=flexionReach(f.upper,f.lower,f.maxFlexion);
    return d<=f.upper+f.lower+1e-9&&d>=min-1e-9;
   });
  }
@@ -254,8 +254,8 @@ export class UnitWalk {
    if(!this.live.has(foot.id))continue;
    const [u,l,f]=foot.chain,upper=out.get(u)!,lower=out.get(l)!,tip=out.get(f)!;
    const target=this.targets.get(foot.id)??foot.plant;
-   const h=rotate(this.heading,this.turn),ik=solveLimitedTwoBone(upper.a,target,foot.upper,foot.lower,[h[0],0,h[1]],{min:0,max:foot.maxFlexion});
-   out.set(u,{...upper,b:ik.joint});out.set(l,{...lower,a:ik.joint,b:ik.end});out.set(f,{...tip,a:ik.end,b:ik.end});
+   const h=rotate(this.heading,this.turn),leg=replantSupportChain(upper,lower,tip,upper.a,target,foot.upper,foot.lower,[h[0],0,h[1]],undefined,{min:0,max:foot.maxFlexion});
+   out.set(u,leg.upper);out.set(l,leg.lower);out.set(f,leg.foot!);
   }
   return [...out.values()];
  }
