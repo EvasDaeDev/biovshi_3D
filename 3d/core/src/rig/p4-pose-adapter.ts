@@ -3,11 +3,23 @@ import type {CompiledUnitAnatomy} from '../session/unit-anatomy.js';
 import type {JointPose,JointFrame} from './joint-rig.js';
 import {STANDARD_ANATOMY} from './anatomy.js';
 import {STANDARD_P4_LIMBS} from './p4-limb-layout.js';
+import {fitArticulatedSupports,type ArticulatedFootTarget,type ArticulatedSupportSample} from './articulated-support.js';
+import {analyzeSupport} from './support.js';
 
 export interface P4PoseBinding {readonly target:string;readonly source:string}
 const sub=(a:Vec3,b:Vec3):Vec3=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
 const rotate=(v:Vec3,c:number,s:number):Vec3=>[c*v[0]-s*v[2],v[1],s*v[0]+c*v[2]];
 const finite=(v:Vec3)=>v.length===3&&v.every(Number.isFinite);
+function worldFrame(root:Vec3,yaw:number){
+ if(!finite(root)||!Number.isFinite(yaw))throw Error('Invalid P4 pose frame');
+ const c=Math.cos(yaw),s=Math.sin(yaw),vector=(v:Vec3)=>rotate(v,c,s),point=(v:Vec3):Vec3=>{const p=vector(v);return [p[0]+root[0],p[1]+root[1],p[2]+root[2]];};
+ return {vector,point,localVector:(v:Vec3)=>rotate(v,c,-s),localPoint:(v:Vec3)=>rotate(sub(v,root),c,-s)};
+}
+function worldPose(local:JointPose,frame:ReturnType<typeof worldFrame>):JointPose{
+ const {point,vector}=frame,frames=new Map<string,JointFrame>();
+ for(const [id,f] of local.frames)frames.set(id,{...f,pivot:point(f.pivot),x:vector(f.x),y:vector(f.y),z:vector(f.z)});
+ return {segments:local.segments.map(p=>({...p,a:point(p.a),b:point(p.b)})),frames};
+}
 /** Compile the target skeleton's direction bindings once. Only full P4
  * pose samples are valid, before live/detached filtering. The adapter does
  * not own a clock, locomotion commands, HP, or foot selection. Target
@@ -26,7 +38,23 @@ export class P4PoseAdapter {
   if(unit.anatomy.segments.some(p=>p.nominalLength>0&&!seen.has(p.id)))throw Error('Incomplete P4 pose binding');
  }
  sample(pose:readonly PhysicsSegmentPose[],sourceYaw:number,root:Vec3,targetYaw=sourceYaw):JointPose{
-  if(!finite(root)||![sourceYaw,targetYaw].every(Number.isFinite))throw Error('Invalid P4 pose frame');
+  return worldPose(this.localPose(pose,sourceYaw),worldFrame(root,targetYaw));
+ }
+ /** Independent world-space foot targets are owned by the locomotion
+  * controller. This solves geometry only and fails transactionally. */
+ sampleSupported(pose:readonly PhysicsSegmentPose[],sourceYaw:number,root:Vec3,targetYaw:number,targets:readonly ArticulatedFootTarget[],ground:(x:number,z:number)=>number):ArticulatedSupportSample|null{
+  const frame=worldFrame(root,targetYaw),localGround=(x:number,z:number)=>{const p=frame.point([x,0,z]);return ground(p[0],p[2])-root[1];};
+  const fitted=fitArticulatedSupports(this.unit,this.localPose(pose,sourceYaw),targets.map(t=>({...t,point:frame.localPoint(t.point),pole:frame.localVector(t.pole)})),localGround);
+  if(!fitted)return null;
+  const result=worldPose(fitted,frame),eligible=new Set(targets.filter(t=>t.planted).map(t=>this.unit.limbs.get(t.limbId)!.chain[2]!));
+  // Contact patches are a world-axis approximation. Recompute them after
+  // yaw rather than rotating a local hull with a different discretization.
+  const support=analyzeSupport(result.segments,ground,eligible);
+  if([...eligible].some(id=>!support.contacts.some(c=>c.segmentId===id)))return null;
+  return {pose:result,support};
+ }
+ private localPose(pose:readonly PhysicsSegmentPose[],sourceYaw:number):JointPose{
+  if(!Number.isFinite(sourceYaw))throw Error('Invalid P4 pose frame');
   const source=new Map(pose.map(p=>[p.id,p]));
   if(source.size!==pose.length)throw Error('Duplicate P4 pose segment');
   for(const def of STANDARD_ANATOMY.segments){const p=source.get(def.id);if(!p||!finite(p.a)||!finite(p.b))throw Error('Missing or invalid P4 pose segment: '+def.id);}
@@ -38,11 +66,7 @@ export class P4PoseAdapter {
    if(Math.hypot(...axis)<1e-8)throw Error('Degenerate P4 pose segment: '+b.source);
    directions.set(b.target,rotate(axis,c,s));
   }
-  const local=this.unit.joints.solveDirected([0,0,0],directions),cy=Math.cos(targetYaw),sy=Math.sin(targetYaw);
-  const vector=(v:Vec3)=>rotate(v,cy,sy),point=(v:Vec3):Vec3=>{const p=vector(v);return [p[0]+root[0],p[1]+root[1],p[2]+root[2]];};
-  const frames=new Map<string,JointFrame>();
-  for(const [id,f] of local.frames)frames.set(id,{...f,pivot:point(f.pivot),x:vector(f.x),y:vector(f.y),z:vector(f.z)});
-  return {segments:local.segments.map(p=>({...p,a:point(p.a),b:point(p.b)})),frames};
+  return this.unit.joints.solveDirected([0,0,0],directions);
  }
 }
 /** Resource-derived binding for the shipped articulated boss skeletons:

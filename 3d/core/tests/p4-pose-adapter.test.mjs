@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {buildLocationCatalog} from '../scripts/catalog-locations.mjs';
-import {LabSimulationCore,createAuthoredCombatConfig,FIXED_DT,compileUnitAnatomy,P4PoseAdapter,bindArticulatedP4Pose} from '../dist/index.js';
+import {LabSimulationCore,createAuthoredCombatConfig,FIXED_DT,compileUnitAnatomy,groundedUnitPose,P4PoseAdapter,bindArticulatedP4Pose} from '../dist/index.js';
+import {analyzeSupport} from '../dist/rig/support.js';
 const json=async path=>JSON.parse(await readFile(new URL(path,import.meta.url),'utf8'));
 const {ring}=await buildLocationCatalog();
 const catalog=await json('../../lab-next/units/catalog.json');
@@ -87,4 +88,46 @@ test('binding is immutable and validation rejects incomplete or ambiguous mappin
  mutable[0].source='unknown';assert.deepEqual(adapter.sample(s.pose,s.yaw,[0,1,0]),a);
  const bad=structuredClone(unit.document);bad.transforms.find(p=>p.id===bad.limbs[0].chain[0]).offset=[0,0,0];
  assert.throws(()=>bindArticulatedP4Pose(compileUnitAnatomy(bad)),/directional limb/);
+});
+
+function plantedFixture(unit){
+ const rest=groundedUnitPose(unit),root=rest.frames.get(unit.transforms.rootId).pivot;
+ const targets=unit.limbs.limbs.filter(l=>l.role==='leg').map(l=>{const f=rest.segments.find(p=>p.id===l.chain[2]);return {limbId:l.id,point:[f.a[0],f.radius,f.a[2]],pole:[0,0,-1],planted:true};});
+ return {root:[root[0],root[1]-.12,root[2]],targets};
+}
+function assertSupports(unit,result,root,targets,ground){
+ assertRig(unit,result.pose,root);
+ const ids=new Set();
+ for(const t of targets){const f=unit.limbs.get(t.limbId).chain[2],p=result.pose.segments.find(v=>v.id===f);near(p.a,t.point);if(t.planted)ids.add(f);}
+ assert.deepEqual(new Set(result.support.contacts.map(c=>c.segmentId)),ids);
+ const check=analyzeSupport(result.pose.segments,ground,ids);
+ near(result.support.centerOfMass,check.centerOfMass);
+ if(check.margin===null)assert.equal(result.support.margin,null);else assert.ok(Math.abs(result.support.margin-check.margin)<1e-8);
+ near(result.support.correction,check.correction);
+ for(const c of result.support.contacts)assert.ok(Math.abs(c.point[1]-ground(c.point[0],c.point[2]))<1e-8);
+}
+test('retargeted poses preserve explicit planted targets or fail without mutating them',()=>{
+ const samples=sourceSamples();let total=0;
+ for(const unit of units){
+  const adapter=new P4PoseAdapter(unit,bindArticulatedP4Pose(unit)),{root,targets}=plantedFixture(unit),copy=structuredClone(targets);let accepted=0;
+  for(const s of samples){const result=adapter.sampleSupported(s.pose,s.yaw,root,0,targets,()=>0);if(!result)continue;assertSupports(unit,result,root,targets,()=>0);accepted++;}
+  assert.ok(accepted>=130,unit.document.id+': '+accepted);total+=accepted;assert.deepEqual(targets,copy);
+  const s=samples[0],bad=targets.map((t,i)=>i===0?{...t,point:[t.point[0]+5,t.point[1],t.point[2]]}:t);
+  assert.equal(adapter.sampleSupported(s.pose,s.yaw,root,0,bad,()=>0),null);
+  assert.equal(adapter.sampleSupported(s.pose,s.yaw,[root[0],root[1]+3,root[2]],0,targets,()=>0),null);
+  assert.throws(()=>adapter.sampleSupported(s.pose,s.yaw,root,0,targets.slice(1),()=>0),/foot targets/);
+  assert.throws(()=>adapter.sampleSupported(s.pose,s.yaw,root,0,[targets[0],...targets.slice(1).map(()=>targets[0])],()=>0),/foot targets/);
+  assert.deepEqual(targets,copy);
+ }
+ assert.ok(total>=900);
+});
+test('individual swing excludes only that limb from supports and handles world yaw and sloped ground',()=>{
+ const s=sourceSamples()[0],yaw=.65,ground=(x,z)=>.4+.02*x-.015*z;
+ for(const unit of units){
+  const adapter=new P4PoseAdapter(unit,bindArticulatedP4Pose(unit)),fixture=plantedFixture(unit),root=[.7,ground(.7,-.9)+fixture.root[1],-.9];
+  const targets=fixture.targets.map((t,i)=>{const p=turn([t.point[0],0,t.point[2]-(i===0?.025:0)],yaw),x=root[0]+p[0],z=root[2]+p[2];return {...t,point:[x,ground(x,z)+t.point[1]+(i===0?.035:0),z],pole:turn(t.pole,yaw),planted:i!==0};});
+  const result=adapter.sampleSupported(s.pose,s.yaw,root,yaw,targets,ground);assert.ok(result,unit.document.id);assertSupports(unit,result,root,targets,ground);
+  const floating=targets.map((t,i)=>i===1?{...t,point:[t.point[0],t.point[1]+.05,t.point[2]]}:t);
+  assert.equal(adapter.sampleSupported(s.pose,s.yaw,root,yaw,floating,ground),null,'a floating foot cannot be declared planted');
+ }
 });

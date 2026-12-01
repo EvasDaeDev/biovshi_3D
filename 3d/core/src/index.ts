@@ -126,3 +126,6 @@ export {standardAuthoredRest} from './rig/standard-authored-rest.js';
 
 export {P4PoseAdapter,bindArticulatedP4Pose} from './rig/p4-pose-adapter.js';
 export type {P4PoseBinding} from './rig/p4-pose-adapter.js';
+
+export {fitArticulatedSupports} from './rig/articulated-support.js';
+export type {ArticulatedFootTarget,ArticulatedSupportSample} from './rig/articulated-support.js';
