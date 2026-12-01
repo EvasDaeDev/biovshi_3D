@@ -5,6 +5,6 @@ import type {UnitAnatomyDocument} from './unit-anatomy.js';
 export function scaledBossFighter(fighter:FighterDefinition,patientScale:number):FighterDefinition{
  if(!Number.isFinite(patientScale)||patientScale<=0)throw new RangeError('Invalid patient scale');
  const base=standardUnit('basic').document;
- const unitAnatomy:UnitAnatomyDocument={...base,id:'boss-brute-base',model:'boss-brute.glb',damage:{...base.damage,defaultHP:5,hp:Object.fromEntries(base.segments.map(p=>[p.id,p.id==='head'?12:p.id==='chest'?8:5])),traumaThreshold:70}};
- return {...fighter,unitType:'boss-brute',displayName:'Громила',patientScale:patientScale*1.5,unitAnatomy,bossTactics:true};
+ const unitAnatomy:UnitAnatomyDocument={...base,id:'boss-brute-base',model:'boss-brute.glb',damage:{...base.damage,defaultHP:4,hp:Object.fromEntries(base.segments.map(p=>[p.id,p.id==='head'?9:p.id==='chest'?6:4])),traumaThreshold:55}};
+ return {...fighter,profile:{...(fighter.profile??{movement:3,turning:3,temperament:'balanced' as const}),critical:3},unitType:'boss-brute',displayName:'Громила',patientScale:patientScale*1.5,unitAnatomy,bossTactics:true};
 }

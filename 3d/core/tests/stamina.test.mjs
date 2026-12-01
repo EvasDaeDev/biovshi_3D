@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {StaminaState,staminaCapacity} from '../dist/combat/stamina.js';
+import {STAMINA,StaminaState,staminaCapacity} from '../dist/combat/stamina.js';
 import {CombatPressure} from '../dist/combat/combat-pressure.js';
 import {StrikeState} from '../dist/combat/strike.js';
 const ids=['L','R'].flatMap(s=>['upperArm','lowerArm','hand','upperLeg','lowerLeg','foot'].map(p=>s+'.'+p));
@@ -29,4 +29,20 @@ test('exhausted sprint cannot flicker on while regenerating and simultaneous att
  for(let t=42;t<80;t++)s.advance(t,false,false,true,false);assert.equal(s.sprintScale,0);
  for(let t=80;t<300;t++)s.advance(t,false,false,true,false);assert.ok(s.sprintScale>0);
  const before=s.snapshot().current;s.advance(300,true,true,true,false);assert.ok(s.snapshot().current<before);
+});
+
+test('approved recovery rates and 150ms delay are fixed-step exact',()=>{
+ assert.equal(STAMINA.delay,.15);
+ for(const [moving,backward,rate] of [[false,false,18],[true,false,7.5],[true,true,4.5]]){
+  const s=new StaminaState(ids);s.spend(50,0);
+  for(let t=1;t<9;t++)s.advance(t,false,false,moving,backward);
+  assert.equal(s.snapshot().current,50);
+  for(let t=9;t<69;t++)s.advance(t,false,false,moving,backward);
+  assert.ok(Math.abs(s.snapshot().current-50-rate)<1e-8);
+ }
+ const s=new StaminaState(ids);s.spend(50,0);
+ for(let t=1;t<=30;t++)s.advance(t,true,false,false,false);
+ for(let t=31;t<39;t++)s.advance(t,false,false,false,false);
+ assert.equal(s.snapshot().current,50);
+ s.advance(39,false,false,false,false);assert.ok(s.snapshot().current>50);
 });

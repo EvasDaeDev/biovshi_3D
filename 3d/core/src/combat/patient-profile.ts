@@ -32,14 +32,14 @@ export class PatientBehavior {
  readonly traits:PatientTraits;
  private rng:number;
  private targetId:number|null=null;private noticedAt=0;private nextAttack=0;
- constructor(seed:number,id:number,p?:PatientProfile){
+ constructor(seed:number,id:number,p?:PatientProfile,private readonly additionalRecoveryTicks=0){
   this.traits=patientTraits(p);this.rng=(seed^Math.imul(id+1,0x9e3779b9)^0x85ebca6b)>>>0;
  }
  notice(id:number,tick:number):void{
   if(this.targetId!==id){this.targetId=id;this.noticedAt=tick;}
  }
  ready(tick:number):boolean{return tick>=this.noticedAt+this.traits.reactionTicks&&tick>=this.nextAttack;}
- started(tick:number,baseCooldown:number):void{this.nextAttack=tick+baseCooldown+this.traits.recoveryTicks;}
+ started(tick:number,baseCooldown:number):void{this.nextAttack=tick+baseCooldown+this.traits.recoveryTicks+this.additionalRecoveryTicks;}
  damage():1|typeof DAMAGE.criticalDamage{
   if(this.traits.criticalChance===0)return 1;
   this.rng=(Math.imul(this.rng,1664525)+1013904223)>>>0;

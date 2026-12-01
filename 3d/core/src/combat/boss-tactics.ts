@@ -3,6 +3,8 @@ import type {StrikeKind} from './strike.js';
 import type {Vec3} from '../types.js';
 import {FIXED_DT} from '../fixed-clock.js';
 const ticks=(s:number)=>Math.ceil(s/FIXED_DT-1e-9);
+/** Additional AI recovery, beyond the normal committed attack cooldown. */
+export const BOSS_ATTACK_PAUSE_TICKS=ticks(1);
 type Side='L'|'R';
 type Source={readonly kind:StrikeKind;readonly side:Side};
 type Series=Source&{readonly target:number;readonly until:number};
@@ -45,7 +47,7 @@ export class BossTactics{
   if(!completed){this.follow=null;return;}if(!a)return;
   const memory=this.failures.get(a.target)??new Map<string,number>();this.failures.set(a.target,memory);
   const key=a.kind+':'+a.side;memory.set(key,a.landed?0:Math.min(5,(memory.get(key)??0)+1));
-  this.follow=a.index===1&&a.kind!=='head'?{target:a.target,kind:a.kind,side:a.side,until:tick+ticks(1.5)}:null;
+  this.follow=a.index===1&&a.kind!=='head'?{target:a.target,kind:a.kind,side:a.side,until:tick+ticks(1.5)+BOSS_ATTACK_PAUSE_TICKS}:null;
  }
  /** A committed sprint request through the ordinary P4 gait. No root
   * teleport, collision exemption, stamina bypass or damage on the dash. */

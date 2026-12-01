@@ -2,7 +2,7 @@ import {STANDARD_P4_LIMBS,type P4LimbLayout} from '../rig/p4-limb-layout.js';
 import {livePrefix} from '../rig/limb-roles.js';
 import {FIXED_DT} from '../fixed-clock.js';
 import type {StrikeKind} from './strike.js';
-export const STAMINA=Object.freeze({base:100,arm:6,leg:9,head:7,dual:11,pounce:15,jump:10,hit:4,critical:8,run:7,walk:5,backward:3,rest:12,delay:.7});
+export const STAMINA=Object.freeze({base:100,arm:6,leg:9,head:7,dual:11,pounce:15,jump:10,hit:4,critical:8,run:7,walk:7.5,backward:4.5,rest:18,delay:.15});
 export interface StaminaSnapshot {readonly current:number;readonly maximum:number;readonly base:number}
 const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
 const ARM_LOSS=[15,10,5,0] as const,LEG_LOSS=[25,16,8,0] as const;
