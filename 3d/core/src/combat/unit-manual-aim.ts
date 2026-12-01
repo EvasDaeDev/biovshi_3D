@@ -23,9 +23,9 @@ export function unitAimHit(origin:Vec3,direction:Vec3,targets:readonly UnitAimTa
  for(const target of targets)for(const raw of target.parts){
   const p=physicalCapsule(raw),shape={a:point(p.a),b:point(p.b),r:p.radius};
   const meets=(t:number)=>capsuleContact({a:point(origin),b:point(end(t)),r:.025},shape)!==null;
-  let lo=0,hi=best?.distance??UNIT_VIEW_REACH;
+  let lo:number=0,hi:number=best?.distance??UNIT_VIEW_REACH;
   if(!meets(hi))continue;
-  for(let i=0;i<16;i++){const m=(lo+hi)*.5;if(meets(m))hi=m;else lo=m;}
+  for(let i=0;i<16;i++){const m:number=(lo+hi)*.5;if(meets(m))hi=m;else lo=m;}
   const entry=end(hi),aim=closestAim(entry,p);
   if(!visible(origin,entry)||!visible(origin,aim))continue;
   if(!best||hi<best.distance-1e-5)best={targetId:target.id,segmentId:p.id,aim,radius:p.radius,distance:hi};
