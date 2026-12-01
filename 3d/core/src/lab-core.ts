@@ -536,7 +536,7 @@ export class LabSimulationCore implements SimulationCore {
       const compatible=!currentStrike||!!currentStrike.prone===prone
         &&(!currentStrike.crouch||!mobility.prone)
         &&(!currentStrike.pounce||mobility.mode==='biped');
-      a.strike.advance(this.tick,allowed&&compatible&&(!a.authored?.stalk||!a.strike.punch||this.actors.some(b=>b.id===a.strike.punch?.targetId&&!b.fixed)||a.strike.multiTarget&&this.actors.some(b=>b.id===a.strike.punch?.secondary?.targetId&&!b.fixed)||a.strike.punch?.sweep&&a.strike.phase(this.tick)!=='windup'),a.segments,!!a.authored?.stalk&&!a.fixed&&!a.knockdown.blocked&&a.gait.posture==='upright'&&a.gait.hopPhase==='idle');
+      a.strike.advance(this.tick,allowed&&compatible&&(!a.authored?.stalk||!a.strike.punch||this.actors.some(b=>b.id===a.strike.punch?.targetId&&!b.fixed)||a.strike.multiTarget&&this.actors.some(b=>b.id===a.strike.punch?.secondary?.targetId&&!b.fixed)||a.strike.punch?.sweep===true&&a.strike.phase(this.tick)!=='windup'),a.segments,!!a.authored?.stalk&&!a.fixed&&!a.knockdown.blocked&&a.gait.posture==='upright'&&a.gait.hopPhase==='idle');
       if(currentStrike&&!a.strike.punch)a.boss?.finished(this.tick,completed&&allowed&&compatible&&usableStrike(a.segments,currentStrike.kind??'arm',currentStrike.side,a.limbs));
       if(a.fixed){a.tactics.setMode('inactive');continue;}
       const input=commands.get(a.id),pivotTarget=a.pivotTarget;
