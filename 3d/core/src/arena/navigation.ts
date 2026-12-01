@@ -145,5 +145,5 @@ export class RouteState{
   while(this.next+1<this.route.length&&dist(start,this.route[this.next]!)<.14&&nav.clear(start,this.route[this.next+1]!,.50))this.next++;
   return this.route[this.next]??start;
  }
- snapshot():readonly PointXZ[]{if(this.direct)return [{...this.direct}];return this.route.slice(this.next).map(p=>({...p}));}
+ snapshot():readonly PointXZ[]{if(this.direct)return [{...this.direct}];return this.route.slice(this.next).map(p=>({x:p.x,z:p.z}));}
 }

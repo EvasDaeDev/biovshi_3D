@@ -40,7 +40,9 @@ import { Knockdown,KNOCKDOWN } from './rig/knockdown.js';
 import { analyzeSupport } from './rig/support.js';
 import { MOVEMENT,HORROR_MOVEMENT,patientDriveSpeed } from './rig/movement-timing.js';
 import { mobilityFor } from './rig/mobility.js';
-import { expandLegacyTorso,severingChain } from './rig/anatomy.js';
+import { expandLegacyTorso } from './rig/anatomy.js';
+import {actorAnatomyResolver} from './session/actor-anatomy.js';
+import type {CompiledUnitAnatomy} from './session/unit-anatomy.js';
 import { TerrainMounds, type Mound } from './collision/terrain.js';
 import { createGradeContact } from './collision/grade-contact.js';
 import { gradeHeight,validateGradeSurface,type GradeSurface } from './arena/graded-surface.js';
@@ -59,6 +61,7 @@ const wrap = (v: number) => Math.atan2(Math.sin(v), Math.cos(v));
 const damp = (a: number, b: number, k: number) => a + (b - a) * (1 - Math.exp(-k * FIXED_DT));
 
 interface Actor {
+  readonly unit:CompiledUnitAnatomy;
   id: number; x: number; y: number; z: number; yaw: number; baseY:number;
   speed: number; velocity:Vec3; playerPitch:number|null; playerTravelOffset:number; playerFlightYaw:number|null; distress:DistressState; throwing:ThrowDecision; crouchAmount:number;crouchUntil:number; wanderTimer: number; wanderAngle: number; wanderSpeed: number;
   stamina:StaminaState;staminaEnabled:boolean;
@@ -127,6 +130,7 @@ export class LabSimulationCore implements SimulationCore {
     const authored=source?compileAuthoredMotion(source):undefined;
     const graded=validateGradeSurface(config.gradedSurface??[]);
     const ids = new Set<number>();
+    const resolveAnatomy=actorAnatomyResolver();
     const actors = config.fighters.map(f => {
       if (!Number.isInteger(f.id) || f.id < 0 || f.id > 0xffffffff || ids.has(f.id))
         throw new RangeError('Invalid or duplicate fighter ID');
@@ -137,10 +141,11 @@ export class LabSimulationCore implements SimulationCore {
       if (new Set(f.segmentIds).size !== f.segmentIds.length || f.segmentIds.some(s => !s))
         throw new RangeError('Invalid segment IDs');
       const motionProfile=patientMotionProfile(config.seed,f.id,authored?.stalk&&f.profile?(f.profile.temperament??'balanced'):undefined);
-      const stamina=new StaminaState(expandLegacyTorso(f.segmentIds));
+      const segments=expandLegacyTorso(f.segmentIds),unit=resolveAnatomy(f.unitAnatomy,segments);
+      const stamina=new StaminaState(segments);
       const staminaEnabled=!!authored?.stalk&&config.location!==undefined&&config.tacticalCombat===true&&config.combatEnabled===true;
-      return {stamina,staminaEnabled,id:f.id,x,y:y+gradeHeight(x,z,graded),z,yaw:f.yawRad,baseY:y,speed:0,playerPitch:null,playerTravelOffset:0,playerFlightYaw:null,velocity:[0,0,0] as Vec3,distress:new DistressState(config.seed,f.id),throwing:new ThrowDecision(config.seed,f.id),crouchAmount:0,crouchUntil:0,wanderTimer:1+f.id*.3,
-        wanderAngle:f.yawRad,wanderSpeed:.35,raid:new RaidState(config.seed,f.id,f.profile?.temperament??(f.profile?'balanced':'baseline')),variety:new FightVariety(config.seed,f.id),gazePitch:new GazePitch(),gazeFocus:null,lookTarget:null,pivotTarget:null,manualKickUntil:0,groundStrikeUsed:false,strikeGap:0,segments:expandLegacyTorso(f.segmentIds),gait:new PatientGait(this.scalePoint(f.origin,1/scale),f.yawRad,scale!==1,authored,motionProfile,config.combatEnabled!==true),knockdown:new Knockdown(),fixed:false,health:new DamageState(expandLegacyTorso(f.segmentIds)),impact:new ImpactState(),oil:new OilState(),strike:new StrikeState(authored?.stalk&&f.profile?motionProfile.strikeTempo:1,!!authored?.stalk&&scale!==1,staminaEnabled?stamina:undefined),behavior:new PatientBehavior(config.seed,f.id,f.profile),tactics:new CombatTactics(config.seed,f.id),hunt:new HuntState(config.seed,f.id,motionProfile),escape:new EscapeState(config.seed,f.id),perception:new PatientPerception(config.seed,f.id,!!authored?.stalk),route:new RouteState(),disarmedGoal:null,disarmedUntil:0,disarmedThreatIds:'',lastHitTick:0,terrainOnly:false,physicsPose:[]};
+      return {unit,stamina,staminaEnabled,id:f.id,x,y:y+gradeHeight(x,z,graded),z,yaw:f.yawRad,baseY:y,speed:0,playerPitch:null,playerTravelOffset:0,playerFlightYaw:null,velocity:[0,0,0] as Vec3,distress:new DistressState(config.seed,f.id),throwing:new ThrowDecision(config.seed,f.id),crouchAmount:0,crouchUntil:0,wanderTimer:1+f.id*.3,
+        wanderAngle:f.yawRad,wanderSpeed:.35,raid:new RaidState(config.seed,f.id,f.profile?.temperament??(f.profile?'balanced':'baseline')),variety:new FightVariety(config.seed,f.id),gazePitch:new GazePitch(),gazeFocus:null,lookTarget:null,pivotTarget:null,manualKickUntil:0,groundStrikeUsed:false,strikeGap:0,segments,gait:new PatientGait(this.scalePoint(f.origin,1/scale),f.yawRad,scale!==1,authored,motionProfile,config.combatEnabled!==true),knockdown:new Knockdown(),fixed:false,health:new DamageState(segments,unit.damage),impact:new ImpactState(),oil:new OilState(unit.oil),strike:new StrikeState(authored?.stalk&&f.profile?motionProfile.strikeTempo:1,!!authored?.stalk&&scale!==1,staminaEnabled?stamina:undefined),behavior:new PatientBehavior(config.seed,f.id,f.profile),tactics:new CombatTactics(config.seed,f.id),hunt:new HuntState(config.seed,f.id,motionProfile),escape:new EscapeState(config.seed,f.id),perception:new PatientPerception(config.seed,f.id,!!authored?.stalk),route:new RouteState(),disarmedGoal:null,disarmedUntil:0,disarmedThreatIds:'',lastHitTick:0,terrainOnly:false,physicsPose:[]};
     }).sort((a,b)=>a.id-b.id);
     const navigation=config.location?new PolygonNavigation(config.location):new ArenaNavigation(config.walls);
     if(actors.some(a=>!navigation.clear(a,a,.50)))throw new RangeError('Fighter starts inside arena wall clearance');
@@ -351,7 +356,7 @@ export class LabSimulationCore implements SimulationCore {
     this.lookAt(a,target);a.gazeFocus=aim;
     a.tactics.setMode('strike');commands.set(a.id,{fighterId:a.id,forward:0,turn:0,sprint:false});
     if(this.tick-state.plan!.start<LIMB_THROW.windupTicks)return true;
-    const ids=severingChain(root).filter(id=>a.segments.includes(id));
+    const ids=a.unit.anatomy.severingChain(root).filter(id=>a.segments.includes(id));
     const parts=this.copyPose(this.actorPose(a).filter(p=>ids.includes(p.id)));
     const part=health.segments.find(p=>p.id===root&&p.attached);
     if(parts.length!==ids.length||!part){state.plan=null;return false;}

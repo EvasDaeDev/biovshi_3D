@@ -1,5 +1,6 @@
 import type {HeadFrame} from './rig/head-frame.js';
 import type {UnitType} from './session/unit-visual.js';
+import type {UnitAnatomyDocument} from './session/unit-anatomy.js';
 import type {PoseDocument} from './rig/pose-editor.js';
 import type { ArenaWall } from './arena/navigation.js';
 import type { NativeLocation } from './arena/location-adapter.js';
@@ -49,6 +50,9 @@ export interface FighterDefinition {
   readonly origin: Vec3;
   readonly yawRad: number;
   readonly segmentIds: readonly SegmentId[];
+  /** Optional validated per-actor resource. U1a supports only nominal P4
+   * geometry/topology; authored world poses still own visual dimensions. */
+  readonly unitAnatomy?: UnitAnatomyDocument;
   /** Optional native effective points and behavioral temperament. */
   readonly profile?: PatientProfile;
   /** Optional presentation-only model and name; old configs retain dummy02. */
