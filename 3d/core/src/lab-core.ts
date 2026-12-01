@@ -13,6 +13,7 @@ import type {PunchChoice} from './combat/punch-choice.js';
 import {horrorTurnRate} from './animation/turn-motion.js';
 import {victoryPose,VICTORY_TICKS} from './animation/victory.js';
 import {headAimPoint,headFrame,withCameraMount,withAuthoredHeadOrientation,withHeadRotationLimits} from './rig/head-frame.js';
+import {manualKickAim} from './combat/player-kick-aim.js';
 import { PatientPerception,notices,gazeAwareRoute,type VisionBody } from './combat/perception.js';
 import { EscapeState,ESCAPE,type EscapeOpponent } from './combat/escape.js';
 import { usableStrike } from './combat/strike.js';
@@ -468,17 +469,10 @@ export class LabSimulationCore implements SimulationCore {
     const frame=headFrame(fitSharedAnatomy(pose,this.authored?.anatomy),a.yaw,pitch);
     if(frame){
       if(kind==='leg'&&!strike.prone){
-        // Use the part of the gaze ray the leg can actually reach. Clamping
-        // a fixed point by IK bends the trajectory below a high aim.
-        const [x,y,z]=headAimPoint(frame,0),[dx,dy,dz]=frame.forward;
-        const ax=part.a[0]-x,ay=part.a[1]-y,az=part.a[2]-z;
-        const depth=ax*dx+ay*dy+az*dz;
-        const lateralSquared=Math.max(0,ax*ax+ay*ay+az*az-depth*depth);
         const lower=pose.find(p=>p.id===strike.side+'.lowerLeg');
         const length=(this.authored?.anatomy?.get(part.id)?.length??.49)+
           (lower?(this.authored?.anatomy?.get(lower.id)?.length??.50):0);
-        const span=Math.sqrt(Math.max(0,(length*.96)**2-lateralSquared));
-        return headAimPoint(frame,clamp(reach,Math.max(0,depth-span),Math.max(0,depth+span)));
+        return manualKickAim(frame,part.a,length,pitch);
       }
       return headAimPoint(frame,reach);
     }
@@ -893,15 +887,14 @@ export class LabSimulationCore implements SimulationCore {
     for(const a of this.actors){
       const p=a.strike.punch;if(a.fixed||!p||a.strike.exhausted||a.strike.phase(this.tick)!=='thrust'||p.pounce&&a.gait.hopPhase!=='flight'||(p.prone?a.gait.posture!=='prone'&&!this.combatFloor(a):a.gait.posture!=='upright'||a.knockdown.blocked))continue;
       const a0=previous.get(a.id),a1=current.get(a.id);if(!a0||!a1)continue;
-      const gaze=p.aimedByPlayer&&p.kind==='leg'&&!p.prone
-        ?headFrame(this.actorPose(a,false,true),a.yaw,a.playerPitch??0):null;
-      const kickRay=gaze?{from:headAimPoint(gaze,0),to:headAimPoint(gaze,2*this.patientScale)}:undefined;
+      // A manual kick uses the same physical swept-contact authority as
+      // other attacks. Looking away from the contacted part cannot veto it.
       const contacts=strikeChannels(p).flatMap(channel=>{
         const targets=p.aimedByPlayer?this.actors:this.actors.filter(b=>b.id===channel.targetId);
         return targets.flatMap(b=>{
         if(b.fixed||b===a||!a.strike.canContact(b.id)||!this.navigation.clear(a,b))return [];
         const b0=previous.get(b.id),b1=current.get(b.id);if(!b0||!b1)return [];
-        const contact=firstStrikeContactDetail(a0,a1,b0,b1,channel.side,channel.kind??'arm',kickRay);
+        const contact=firstStrikeContactDetail(a0,a1,b0,b1,channel.side,channel.kind??'arm');
         return contact?[{b,contact,channel}]:[];
         });
       }).sort((l,r)=>l.contact.time-r.contact.time||l.b.id-r.b.id);

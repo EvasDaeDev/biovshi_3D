@@ -199,7 +199,7 @@ test('playing the same swing at different crosshair heights changes physical con
  assert.deepEqual(strikeAt(.5),[]);
 });
 
-test('manual kicks follow the gaze at reachable heights and miss when aimed too high',()=>{
+test('manual kicks follow reachable gaze, use physical contact and miss when deliberately aimed too high',()=>{
  const run=pitch=>{
   const core=setup([0,0,.95]);
   try{
@@ -222,10 +222,37 @@ test('manual kicks follow the gaze at reachable heights and miss when aimed too 
   }finally{core.dispose();}
  };
  assert.deepEqual(run(-1.2).hits,['pelvis']);
- assert.deepEqual(run(-.8).hits,['abdomen']);
+ // The foot reaches the pelvis first, before the gaze-aligned abdomen.
+ // Physical contact, not a second view-ray filter, now decides the hit.
+ assert.deepEqual(run(-.8).hits,['pelvis']);
  const tooHigh=run(.4);
  assert.deepEqual(tooHigh.hits,[]);
  assert.ok(tooHigh.aimError<.06,tooHigh.aimError);
+});
+
+test('manual kick has practical reach near horizontal aim, including moving input',()=>{
+ const run=(gap,pitch,forward=0,strafe=0)=>{
+  const core=setup([0,0,1.5-gap]);
+  try{
+   const contacts=[],damage=[];
+   for(let i=0;i<48;i++){
+    tick(core,{attack:i===1,attackKind:'leg',forward},{pitch,strafe});
+    for(const e of core.drainEvents()){
+     if(e.attackerId!==0)continue;
+     if(e.type==='strike-contact')contacts.push(e);
+     if(e.type==='fighter-damaged')damage.push(e);
+    }
+   }
+   assert.equal(damage.length,contacts.length);
+   for(const e of contacts){assert.equal(e.fighterId,1);assert.equal(e.strikeKind,'leg');assert.match(e.sourceSegment,/^[LR]\.foot$/);}
+   return contacts.length;
+  }finally{core.dispose();}
+ };
+ for(const pitch of [-.25,-.14,0])for(const gap of [.45,.55,.65,.75,.85])assert.equal(run(gap,pitch),1,JSON.stringify({gap,pitch}));
+ assert.equal(run(.65,-.14,.3),1);
+ assert.equal(run(.65,-.14,0,.2),1);
+ for(const gap of [1.2,1.5,2])assert.equal(run(gap,-.14),0);
+ assert.equal(run(.55,.4),0);
 });
 
 test('footsteps have contrasting front and rear timbre at the same stereo bearing',()=>{

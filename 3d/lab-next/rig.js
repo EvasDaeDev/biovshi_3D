@@ -40,7 +40,7 @@ import {DebrisWorld} from './debris.js';
 import * as THREE from 'three';
 import {LabSimulationCore,createLabConfig,createAuthoredCombatConfig,FixedClock,lowHill} from '../core/dist/index.js';
 import {patientSegmentFrame} from './patient-frame.js';
-import {headAimPoint,headCameraPosition} from '../core/dist/rig/head-frame.js';
+import {headCameraPosition} from '../core/dist/rig/head-frame.js';
 import {applySceneLighting,createSceneLighting,readSceneLighting} from './scene-lighting.js';
 import {LabCamera} from './lab-camera.js';
 window.labStartup.show('Инициализация Rapier / WASM…');
@@ -64,22 +64,9 @@ const toggleEffects=document.getElementById('toggle-camera-effects');
 const cameraPatient=document.getElementById('camera-patient');
 const cameraAngle=document.getElementById('gopro-angle');
 const reticle=document.getElementById('player-reticle'),damageVignette=document.getElementById('player-damage-vignette');
-const aimScreen=new THREE.Vector3();
 let damageFlash;
 function updateReticle(playerActive,head){
- const visible=playerActive&&cameraControl.mounted&&cameraPatient.value===controlPatient.value;
- if(visible&&cameraControl.mode==='third-person'&&head){
-  camera.updateMatrixWorld();
-  aimScreen.set(...headAimPoint(head,1.1)).project(camera);
-  reticle.hidden=!(Math.abs(aimScreen.x)<1&&Math.abs(aimScreen.y)<1&&Math.abs(aimScreen.z)<1);
-  if(!reticle.hidden){
-   reticle.style.left=(50+50*aimScreen.x)+'%';
-   reticle.style.top=(50-50*aimScreen.y)+'%';
-  }
-  return;
- }
- reticle.hidden=!visible||cameraControl.mode!=='gopro';
- if(reticle.style.left){reticle.style.left='';reticle.style.top='';}
+ reticle.hidden=!(playerActive&&head&&cameraControl.mounted&&cameraPatient.value===controlPatient.value);
 }
 function flashPlayerDamage(){
  damageFlash?.cancel();

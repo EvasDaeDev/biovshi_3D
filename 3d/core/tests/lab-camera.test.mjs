@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {LabCamera} from '../../lab-next/lab-camera.js';
+import {unitAimHit} from '../dist/combat/unit-manual-aim.js';
+import {headAimPoint} from '../dist/rig/head-frame.js';
 import {CAMERA_CLEARANCE,CAMERA_FIXTURE_CLEARANCE,ringCameraRadii} from '../../lab-next/arena-camera-layout.js';
 import {buildLocationCatalog} from '../scripts/catalog-locations.mjs';
 
@@ -189,4 +191,20 @@ test('third-person camera looks down past the patient and shortens against walls
  for(let i=0;i<60;i++)update();
  assert.ok(camera.position.distanceTo(before)>.8);
  assert.ok(controller.navigation.clear({x:0,z:.8},camera.position,.155));
+});
+
+test('manual chase converges on the actual visible head ray at different depths and steep pitches',()=>{
+ const {camera,controller}=setup(catalog.ring);
+ controller.select('third-person');
+ for(const pitch of [-1.2,-.8,-.4,0,.4])for(const distance of [.45,.75,1.1,2.1]){
+  const h={center:[0,1.5,0],cameraCenter:[0,1.6,0],forward:[0,Math.sin(pitch),-Math.cos(pitch)]};
+  const target=headAimPoint(h,distance),parts=[{id:'pelvis',a:target,b:target,radius:.1}];
+  const state={fighterIds:[0,1],roots:[0,0,0,0,0,0,-distance,0],headFrames:[h,null],lifeStates:['active','active'],rigSegments:[[],parts]};
+  controller.update(state,state,1,new Map(),1/60,0);
+  camera.updateMatrixWorld();
+  const hit=unitAimHit(h.cameraCenter,h.forward,[{id:1,parts}]);
+  assert.ok(hit);
+  const projected=new THREE.Vector3(...headAimPoint(h,Math.max(.15,hit.distance))).project(camera);
+  assert.ok(Math.abs(projected.x)<1e-8&&Math.abs(projected.y)<1e-8,JSON.stringify({pitch,distance,projected}));
+ }
 });

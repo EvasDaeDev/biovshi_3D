@@ -1,4 +1,5 @@
-import {headCameraPosition} from '../core/dist/rig/head-frame.js';
+import {headAimPoint,headCameraPosition} from '../core/dist/rig/head-frame.js';
+import {unitAimHit} from '../core/dist/combat/unit-manual-aim.js';
 import {PolygonNavigation} from '../core/dist/arena/polygon-navigation.js';
 import {CAMERA_CLEARANCE,CAMERA_HEIGHT,cornerMounts} from './arena-camera-layout.js';
 
@@ -153,8 +154,8 @@ export class LabCamera {
   const h=s.headFrames?.[i],k=i*4;
   const rootYaw=s.roots[k+3],forward=h?.forward;
   const facing=manual&&forward?Math.atan2(forward[0],-forward[2]):rootYaw;
-  const yaw=facing+this.orbitYaw;
-  const pitch=clamp((manual&&forward?Math.asin(clamp(forward[1],-1,1)):0)+this.orbitPitch,-.65,.62);
+  const yaw=facing+(manual?0:this.orbitYaw);
+  const pitch=clamp((manual&&forward?Math.asin(clamp(forward[1],-1,1)):0)+(manual?0:this.orbitPitch),-.65,.62);
   const immediate=this.chaseOwner!==id;
   const t=immediate?1:damping(dt,.11);
   const x=s.roots[k],y=s.roots[k+1],z=s.roots[k+2];
@@ -181,7 +182,16 @@ export class LabCamera {
   this.chaseFraction=immediate?available:Math.min(available,this.chaseFraction+(available-this.chaseFraction)*damping(dt,.24));
   this.camera.position.copy(p).addScaledVector(this.chaseOffset,this.chaseFraction);
   this.camera.up.copy(this.worldUp);
-  // Aim toward the floor beyond the patient, with their head in the center of the chase view.
+  if(manual&&h){
+   // Converge the camera on the actual head ray at the nearest visible
+   // opponent surface, not a fixed depth. Only presentation changes.
+   const origin=headCameraPosition(h);
+   const targets=Array.from(s.fighterIds).flatMap((targetId,j)=>targetId!==id&&s.lifeStates?.[j]==='active'&&s.rigSegments?.[j]?[{id:targetId,parts:s.rigSegments[j]}]:[]);
+   const hit=unitAimHit(origin,h.forward,targets,(a,b)=>!nav||nav.sightClear(a,b));
+   this.camera.lookAt(this.chaseTarget.set(...headAimPoint(h,Math.max(.15,hit?.distance??1.1))));
+   return;
+  }
+  // Spectator chase keeps its existing framing.
   const lookAhead=4.5;
   this.camera.lookAt(this.chaseTarget.set(p.x+sin*lookAhead,y+Math.tan(this.chasePitch)*3,p.z-cos*lookAhead));
  }

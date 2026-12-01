@@ -511,7 +511,9 @@ try{
  await page.locator('#camera-mode').selectOption('third-person');
  await page.waitForFunction(()=>document.activeElement?.tagName==='CANVAS'&&document.getElementById('stats').dataset.camera==='third-person');
  await reticle.waitFor({state:'visible'});
- assert.ok(await reticle.evaluate(el=>parseFloat(el.style.top)<50),'chase reticle aims above the camera center');
+ const chaseBox=await reticle.boundingBox();
+ const chaseViewport=page.viewportSize();
+ assert.ok(Math.abs(chaseBox.x+chaseBox.width/2-chaseViewport.width/2)<.5&&Math.abs(chaseBox.y+chaseBox.height/2-chaseViewport.height/2)<.5,'manual chase reticle shares the screen center');
  const walkStart=Number(await page.locator('#stats').getAttribute('data-z'));
  await page.keyboard.down('KeyW');
  try{
