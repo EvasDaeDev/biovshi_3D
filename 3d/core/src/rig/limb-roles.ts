@@ -50,9 +50,7 @@ export class LimbRoles {
  remaining(id:string,active:readonly string[]):number{
   const limb=this.byId.get(id);
   if(!limb||!active.includes(limb.anchor))return 0;
-  let n=0;
-  for(const part of limb.chain){if(!active.includes(part))break;n++;}
-  return n;
+  return livePrefix(limb,active,false);
  }
  availability(active:readonly string[]):readonly LimbAvailability[]{
   return this.limbs.map(l=>{
@@ -62,4 +60,16 @@ export class LimbRoles {
     source:l.chain[remaining-1]??null};
   });
  }
+}
+
+/** A contiguous functional prefix; P4 stamina ignores the anchor. */
+export function livePrefix(limb:LimbDefinition,ids:readonly string[],requireAnchor=true):number{
+ if(requireAnchor&&!ids.includes(limb.anchor))return 0;
+ let n=0;for(const id of limb.chain){if(!ids.includes(id))break;n++;}return n;
+}
+/** Legacy P4 source selection intentionally allows a distal active segment
+ * even in a sparse diagnostic mask. Physical eligibility is separate. */
+export function distalSource(limb:LimbDefinition,ids?:readonly string[]):string{
+ for(let i=limb.chain.length-1;i>=0;i--)if(!ids||ids.includes(limb.chain[i]!))return limb.chain[i]!;
+ return limb.chain[0]!;
 }

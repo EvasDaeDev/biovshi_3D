@@ -1,12 +1,13 @@
+import {STANDARD_P4_LIMBS,type P4LimbLayout} from '../rig/p4-limb-layout.js';
 import { MOVEMENT } from '../rig/movement-timing.js';
 import { usableStrike } from './strike.js';
 import { tacticalEscape, type PointXZ, type EscapeGoalClear } from './escape.js';
 
 /** Anatomical eligibility, not a promise that an individual hit can connect.
  * The native leg strike requires a second intact leg for support. */
-export function hasAttackSource(ids:readonly string[],expandedStrikes:boolean):boolean{
- return usableStrike(ids,'arm','L')||usableStrike(ids,'arm','R')||
-  (expandedStrikes&&(usableStrike(ids,'head','L')||usableStrike(ids,'leg','L')||usableStrike(ids,'leg','R')));
+export function hasAttackSource(ids:readonly string[],expandedStrikes:boolean,layout:P4LimbLayout=STANDARD_P4_LIMBS):boolean{
+ return usableStrike(ids,'arm','L',layout)||usableStrike(ids,'arm','R',layout)||
+  (expandedStrikes&&(usableStrike(ids,'head','L',layout)||usableStrike(ids,'leg','L',layout)||usableStrike(ids,'leg','R',layout)));
 }
 
 export interface FleeActor extends PointXZ {readonly id:number}

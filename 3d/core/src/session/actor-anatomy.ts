@@ -1,3 +1,4 @@
+import {bindP4Limbs} from '../rig/p4-limb-layout.js';
 import {compileUnitAnatomy,type CompiledUnitAnatomy,type UnitAnatomyDocument} from './unit-anatomy.js';
 import {standardUnit} from './standard-unit.js';
 
@@ -25,7 +26,8 @@ export function actorAnatomyResolver(){
   if(!unit){
    unit=compileUnitAnatomy(document);
    const a=unit.document,b=standard.document;
-   if(a.eyes!==b.eyes||!sameById(a.segments,b.segments)||!sameById(a.transforms,b.transforms)||!sameById(a.joints,b.joints)||!sameById(a.limbs,b.limbs))throw Error('Unsupported P4 anatomy geometry or topology');
+   if(a.eyes!==b.eyes||!sameById(a.segments,b.segments)||!sameById(a.transforms,b.transforms)||!sameById(a.joints,b.joints))throw Error('Unsupported P4 anatomy geometry or topology');
+   bindP4Limbs(unit.limbs);
    // P4 impact, handoff and source selection still assume these failure
    // and sever semantics; HP, trauma budget, cooldown and oil sockets can vary.
    if(unit.damage.criticalDamage!==standard.damage.criticalDamage||a.segments.some(p=>

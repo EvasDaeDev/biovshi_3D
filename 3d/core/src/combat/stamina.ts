@@ -1,15 +1,16 @@
+import {STANDARD_P4_LIMBS,type P4LimbLayout} from '../rig/p4-limb-layout.js';
+import {livePrefix} from '../rig/limb-roles.js';
 import {FIXED_DT} from '../fixed-clock.js';
 import type {StrikeKind} from './strike.js';
 export const STAMINA=Object.freeze({base:100,arm:6,leg:9,head:7,dual:11,pounce:15,jump:10,hit:4,critical:8,run:7,walk:5,backward:3,rest:12,delay:.7});
 export interface StaminaSnapshot {readonly current:number;readonly maximum:number;readonly base:number}
 const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
-export function staminaCapacity(ids:readonly string[]):number{
- let loss=0;
- for(const side of ['L','R']){
-  loss+=!ids.includes(side+'.upperArm')?15:!ids.includes(side+'.lowerArm')?10:!ids.includes(side+'.hand')?5:0;
-  loss+=!ids.includes(side+'.upperLeg')?25:!ids.includes(side+'.lowerLeg')?16:!ids.includes(side+'.foot')?8:0;
- }
- return STAMINA.base-loss;
+const ARM_LOSS=[15,10,5,0] as const,LEG_LOSS=[25,16,8,0] as const;
+export function staminaCapacity(ids:readonly string[],layout:P4LimbLayout=STANDARD_P4_LIMBS):number{
+ let loss=0;for(const side of ['L','R'] as const){
+  loss+=ARM_LOSS[livePrefix(layout[side].arm,ids,false)]!;
+  loss+=LEG_LOSS[livePrefix(layout[side].leg,ids,false)]!;
+ }return STAMINA.base-loss;
 }
 /** Fixed-step physiological reserve, independent of irreversible endurance. */
 export class StaminaState{

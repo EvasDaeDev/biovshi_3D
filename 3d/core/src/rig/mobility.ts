@@ -1,15 +1,16 @@
 /** Provisional lab locomotion constraints, not product combat balance. */
-import {STANDARD_LIMB_ROLES} from './standard-limbs.js';
+import {STANDARD_P4_LIMBS,type P4LimbLayout,type P4Side} from './p4-limb-layout.js';
+import {livePrefix} from './limb-roles.js';
 export type MobilityMode = 'biped' | 'single-support' | 'arm-crawl' | 'head-crawl' | 'torso-crawl' | 'unsupported';
 export interface Mobility {
  readonly mode:MobilityMode; readonly support:readonly [boolean,boolean];
  readonly arms:readonly [number,number]; readonly prone:boolean;
  readonly speedScale:number; readonly canSprint:boolean;
 }
-export function mobilityFor(segments:readonly string[]):Mobility {
+export function mobilityFor(segments:readonly string[],layout:P4LimbLayout=STANDARD_P4_LIMBS):Mobility {
  const has=(id:string)=>segments.includes(id);
- const leg=(side:string)=>STANDARD_LIMB_ROLES.remaining(side+'.leg',segments)===3;
- const arm=(side:string)=>STANDARD_LIMB_ROLES.remaining(side+'.arm',segments);
+ const leg=(side:P4Side)=>livePrefix(layout[side].leg,segments)>=layout[side].leg.supportMin;
+ const arm=(side:P4Side)=>livePrefix(layout[side].arm,segments);
  const left=leg('L'),right=leg('R'),arms=[arm('L'),arm('R')] as const;
  const base={support:[left,right] as const,arms};
  if(left&&right)return {...base,mode:'biped',prone:false,speedScale:1,canSprint:true};
