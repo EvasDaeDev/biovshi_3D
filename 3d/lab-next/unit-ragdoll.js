@@ -1,3 +1,4 @@
+import {unitBodyMounds} from './unit-remains-terrain.js';
 import {createRagdoll,ragdollPose,ragdollMotion,removeRagdoll,nudgeCollapse} from './ragdoll.js';
 import {physicalCapsule} from '../core/dist/rig/shared-anatomy.js';
 import {correctRagdollAngularLimits} from './ragdoll-angular.js';
@@ -11,7 +12,7 @@ const drift=(a,b)=>Math.max(...a.flatMap((p,i)=>['a','b'].map(k=>Math.hypot(...p
 export class UnitRagdollWorld{
  constructor(R,unit,handoff,detached=null,slot=0){
   if(!handoff.pose.length)throw Error('Empty ragdoll handoff');
-  this.unit=unit;this.age=0;this.quiet=0;this.attempts=0;this.reference=null;this.settled=null;this.settleReason=null;this.world=null;this.detached=detached??new UnitDetachedWorld(R);this.ownsWorld=!detached;
+  this.unit=unit;this.slot=slot;this.age=0;this.quiet=0;this.attempts=0;this.reference=null;this.settled=null;this.settleReason=null;this.world=null;this.detached=detached??new UnitDetachedWorld(R);this.ownsWorld=!detached;
   try{
    this.world=this.detached.world;
    this.rag=createRagdoll(R,this.world,handoff.pose,handoff.direction,slot,handoff.motion,unit.transforms,handoff.hinges??[],handoff.angularLimits??[]);
@@ -39,14 +40,16 @@ export class UnitRagdollWorld{
    const axis=root&&tip?midpoint(tip).map((v,i)=>v-midpoint(root)[i]):null;
    const caps=pose.map(physicalCapsule),bottom=Math.min(...caps.map(p=>Math.min(p.a[1],p.b[1])-p.radius));
    const top=Math.max(...caps.map(p=>Math.max(p.a[1],p.b[1])+p.radius));
-   const near=bottom<.08,lying=axis&&Math.hypot(...axis)>.05?Math.abs(axis[1])<Math.hypot(...axis)*.5:top-bottom<.9;
+   const near=caps.some(p=>[p.a,p.b].some(q=>q[1]-p.radius<this.detached.groundHeight(q[0],q[2])+.08)),lying=axis&&Math.hypot(...axis)>.05?Math.abs(axis[1])<Math.hypot(...axis)*.5:top-bottom<.9;
    if(near&&!lying&&this.age>=120&&(this.age-120)%90===0){nudgeCollapse(this.rag,axis,this.attempts++);this.reference=null;this.quiet=0;return;}
    if(near&&lying&&this.age>=180)for(const n of this.rag.nodes){n.rb.setLinearDamping(6);n.rb.setAngularDamping(8);}
    if(!near||!lying){this.reference=null;this.quiet=0;return;}
    if(!this.reference||drift(pose,this.reference)>.03){this.reference=pose;this.quiet=0;}else this.quiet++;
    if(this.quiet>=60)this.freeze(pose,'quiet');
  }
- freeze(pose,reason){this.settled=pose;this.settleReason=reason;removeRagdoll(this.world,this.rag);this.rag=null;}
+ freeze(pose,reason){this.settled=pose;this.settleReason=reason;removeRagdoll(this.world,this.rag);this.rag=null;
+  if(this.detached.native)this.detached.addMounds(unitBodyMounds(this.unit,pose,this.detached.baseHeight).map((m,i)=>({...m,id:'body:'+this.slot+':'+i,source:'body'})));
+ }
  snapshot(){
   if(!this.world)throw Error('Ragdoll world disposed');
   return {parts:this.settled??ragdollPose(this.rag),settled:!!this.settled,settleReason:this.settleReason,age:this.age,dynamicBodies:this.rag?.nodes.length??0,joints:this.rag?.joints.length??0,hinges:this.rag?.joints.filter(j=>j.hinge).length??0,angularLimits:this.rag?.joints.filter(j=>j.angularLimit).length??0,speed:this.rag?ragdollMotion(this.rag).speed:0};

@@ -5,7 +5,7 @@ import {UnitRagdollWorld} from './unit-ragdoll.js';
 export class UnitDuelWorld{
  constructor(R,config,options={}){
   this.R=R;this.config=new Map(config.map(c=>[c.id,c.unit]));this.core=new UnitDuelState(config,options);
-  this.detached=new UnitDetachedWorld(R);this.falls=new Map();this.branchOwners=new Map();this.contacts=0;this.hits=0;this.last=null;
+  this.detached=new UnitDetachedWorld(R,options);this.falls=new Map();this.branchOwners=new Map();this.contacts=0;this.hits=0;this.last=null;
  }
  accept(events){
   for(const e of events){
@@ -40,7 +40,7 @@ export class UnitDuelWorld{
  }
  snapshot(){
   const s=this.core.snapshot();
-  return {...s,actors:s.actors.map(a=>({...a,physical:this.falls.get(a.id)?.snapshot()??null})),branches:this.detached.snapshot().map(b=>({...b,fighterId:this.branchOwners.get(b.id)})),contacts:this.contacts,hits:this.hits,last:this.last};
+  return {...s,mounds:this.detached.moundSnapshot(),staticArenaColliders:this.detached.staticArenaColliders,actors:s.actors.map(a=>({...a,physical:this.falls.get(a.id)?.snapshot()??null})),branches:this.detached.snapshot().map(b=>({...b,fighterId:this.branchOwners.get(b.id)})),contacts:this.contacts,hits:this.hits,last:this.last};
  }
  dispose(){for(const rag of this.falls.values())rag.dispose();this.falls.clear();this.detached.dispose();}
 }

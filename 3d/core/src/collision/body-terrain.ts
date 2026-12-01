@@ -10,6 +10,10 @@ export function bodyTerrain(parts:readonly PhysicsSegmentPose[],baseHeight:(x:nu
   parts.filter(p=>p.id==='pelvis'||p.id.endsWith('.upperLeg')),
   parts.filter(p=>/\.(lowerLeg|foot)$/.test(p.id))
  ];
+ return groupedBodyTerrain(groups,baseHeight);
+}
+/** Shared cone fitting for explicitly classified arbitrary anatomy. */
+export function groupedBodyTerrain(groups:readonly (readonly PhysicsSegmentPose[])[],baseHeight:(x:number,z:number)=>number=()=>0):readonly Mound[]{
  return groups.filter(g=>g.length>0).map(g=>{
   const points=g.map(physicalCapsule).flatMap(p=>[{v:p.a,r:p.radius},{v:p.b,r:p.radius}]);
   const x=(Math.min(...points.map(p=>p.v[0]-p.r))+Math.max(...points.map(p=>p.v[0]+p.r)))/2;
