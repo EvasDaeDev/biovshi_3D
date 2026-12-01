@@ -4,7 +4,7 @@ import {compileUnitAnatomy} from '../core/dist/session/unit-anatomy.js';
 import {compileUnitCombatProfile} from '../core/dist/combat/unit-combat-profile.js';
 import {createTowerPlan,prepareTowerBossEncounter,newTowerProgress,earnedTowerStats} from '../core/dist/session/tower.js';
 import {unitIdentity} from '../core/dist/session/unit-visual.js';
-import {mixedMatchView,mixedMove,moveMixedLook} from '../core/dist/session/mixed-match-view.js';
+import {mixedMatchView,mixedMove,moveMixedLook,MixedAttackBuffer} from '../core/dist/session/mixed-match-view.js';
 import {FixedClock} from '../core/dist/fixed-clock.js';
 import {loadTowerBossActors} from './tower-boss-resources.js';
 import {UnitDuelWorld} from './unit-duel-world.js';
@@ -17,11 +17,11 @@ import {capturesTextInput} from './manual-control.js';
 import {formatRoundTime,FrameMeter} from './round-telemetry.js';
 const $=id=>document.getElementById(id),stats=$('stats'),playerId=0;
 const json=async path=>{const r=await fetch(new URL(path,import.meta.url));if(!r.ok)throw Error('HTTP '+r.status);return r.json();};
-const clock=new FixedClock(),keys=new Set(),buttons=new Set(),meshes=new Map(),geometry=new Map(),materials=new Map(),listeners=new AbortController();
+const clock=new FixedClock(),attackBuffer=new MixedAttackBuffer(),keys=new Set(),buttons=new Set(),meshes=new Map(),geometry=new Map(),materials=new Map(),listeners=new AbortController();
 const on=(target,name,fn)=>target.addEventListener(name,fn,{signal:listeners.signal});
 let world,scene,renderer,camera,cameraControl,hud,nameplates,raw,view,look,last=null,frame=0,started=false,paused=false,hadLock=false,ignoreUnlock=false,queued=null,attackRequests=0,attackStarts=0,arenaModel;
 const active=()=>started&&!paused&&!document.hidden&&view?.playerIndex>=0&&!!view.headFrames[view.playerIndex]&&!view.fight.ended&&cameraControl.mounted;
-function clearInput(release=false){keys.clear();buttons.clear();queued=null;clock.reset();last=null;if(release&&document.pointerLockElement===renderer?.domElement){ignoreUnlock=true;document.exitPointerLock();}}
+function clearInput(release=false){keys.clear();buttons.clear();queued=null;attackBuffer.clear();clock.reset();last=null;if(release&&document.pointerLockElement===renderer?.domElement){ignoreUnlock=true;document.exitPointerLock();}}
 let viewedRaw=null,viewedLook=null,viewedResult=null;
 function refresh(){
  const result=world.matchResult();if(raw===viewedRaw&&look===viewedLook&&result===viewedResult)return;
@@ -32,7 +32,7 @@ function openSettings(){if($('audio-settings').open)return;setPaused(true);hud.o
 function closeSettings(){if($('audio-settings').open)$('audio-settings').close();}
 function focus(){renderer.domElement.focus({preventScroll:true});}
 function installInput(){
- const surface=renderer.domElement,controls=new Set(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyJ','KeyK']);
+ const surface=renderer.domElement,controls=new Set(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyJ','KeyK','ShiftLeft','ShiftRight']);
  on(window,'keydown',e=>{
   if(e.code==='Escape'&&!e.repeat&&!$('audio-settings').open&&started){e.preventDefault();openSettings();return;}
   if(!active()||!controls.has(e.code)||capturesTextInput(document.activeElement)||document.activeElement?.tagName==='SELECT'||e.metaKey||e.ctrlKey)return;
@@ -61,9 +61,15 @@ const has=(...codes)=>Number(codes.some(code=>keys.has(code)));
 function tick(){
  const moves=new Map();
  if(active()){
-  const a=raw.actors[view.playerIndex],role=queued??(buttons.has(2)||keys.has('KeyK')?'leg':buttons.has(0)||keys.has('KeyJ')?'arm':null);queued=null;
+  const a=raw.actors[view.playerIndex],held=buttons.has(2)||keys.has('KeyK')?'leg':buttons.has(0)||keys.has('KeyJ')?'arm':null;
+  if(queued)attackBuffer.request(queued,raw.tick);
+  else if(held&&!attackBuffer.pending(raw.tick))attackBuffer.request(held,raw.tick);
+  queued=null;
+  const moving=!!(a.walk?.swing||a.walk?.preparing),waiting=moving&&!!attackBuffer.pending(raw.tick),role=attackBuffer.take(raw.tick,moving);
   if(role){attackRequests++;if(world.aimAttack(playerId,{...look,role}))attackStarts++;}
-  moves.set(playerId,mixedMove(a.yaw,look,has('KeyW','ArrowUp')-has('KeyS','ArrowDown'),has('KeyD','ArrowRight')-has('KeyA','ArrowLeft')));
+  // Let the existing walking solver finish the committed swing. Do not
+  // schedule a fresh step until the buffered input has been attempted.
+  moves.set(playerId,waiting?{direction:0,sideways:0,turn:0}:{...mixedMove(a.yaw,look,has('KeyW','ArrowUp')-has('KeyS','ArrowDown'),has('KeyD','ArrowRight')-has('KeyA','ArrowLeft')),sprint:!!has('ShiftLeft','ShiftRight')});
  }
  world.step(1,true,true,true,moves);raw=world.snapshot();refresh();
 }

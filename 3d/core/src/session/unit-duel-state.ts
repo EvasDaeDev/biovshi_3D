@@ -36,7 +36,7 @@ export type UnitDuelEvent=
  | {readonly type:'damage';readonly tick:number;readonly attackerId:number|null;readonly fighterId:number;readonly hit:UnitRigHit}
  | {readonly type:'fall';readonly tick:number;readonly fighterId:number;readonly reason:UnitFallReason;readonly handoff:ReturnType<UnitRigState['handoff']>};
 export interface UnitDuelOptions {readonly location?:NativeLocation;readonly trackResult?:boolean;readonly ground?:(x:number,z:number)=>number}
-export interface UnitMoveCommand {readonly direction:UnitWalkDirection;readonly sideways:UnitWalkDirection;readonly turn:number}
+export interface UnitMoveCommand {readonly direction:UnitWalkDirection;readonly sideways:UnitWalkDirection;readonly turn:number;readonly sprint?:boolean}
 interface ArmRecovery {readonly limbId:string;readonly chain:readonly string[];readonly from:readonly PhysicsSegmentPose[];readonly start:number}
 interface Actor {
  id:number;rig:UnitRigState;base:readonly PhysicsSegmentPose[];stamina:StaminaState;strike:UnitStrikeState;monitor:UnitFallMonitor;damage:number;fall:UnitFallReason|null;sequence:number;profile:UnitCombatProfile;neutral:readonly PhysicsSegmentPose[];walker:UnitWalk|null;spawnYaw:number;yaw:number;resting:boolean;intent:UnitDuelIntent;nextDecision:number;pressure:CombatPressure;countering:boolean;recovery:ArmRecovery[];kickRecovery:{limbId:string;start:number;poses:readonly (readonly PhysicsSegmentPose[])[]}|null;failedRecovery:boolean;bodyIds:ReadonlySet<string>;blockedSteps:number;blockedRun:number;walkRecovering:boolean;stalledTicks:number;relocation:{target:number;goal:Vec3;until:number}|null;manual:boolean;targetId:number|null;behavior:PatientBehavior|null;route:{target:number;tick:number;goal:Vec3;waypoint:Vec3}|null;
@@ -216,7 +216,7 @@ export class UnitDuelState{
  }
  step(mobile=false,maneuver=false,manualMoves:ReadonlyMap<number,UnitMoveCommand>=new Map()):readonly UnitDuelEvent[]{
   if(this.result)return [];
-  for(const [id,m] of manualMoves){if(!this.actor(id).manual||![-1,0,1].includes(m.direction)||![-1,0,1].includes(m.sideways)||!Number.isFinite(m.turn)||Math.abs(m.turn)>.35)throw Error('Invalid manual move');}
+  for(const [id,m] of manualMoves){if(!this.actor(id).manual||![-1,0,1].includes(m.direction)||![-1,0,1].includes(m.sideways)||!Number.isFinite(m.turn)||Math.abs(m.turn)>.35||m.sprint!==undefined&&typeof m.sprint!=='boolean')throw Error('Invalid manual move');}
   const events:UnitDuelEvent[]=[],previous=this.actors.map(a=>a.rig.snapshot());
   this.tick++;
   // Observe both previous poses and committed attack phases before updating
@@ -241,13 +241,17 @@ export class UnitDuelState{
    if(!command&&!other&&!a.strike.reserved.length)a.intent='hold';
    if(a.manual&&!command)a.intent=a.strike.reserved.length?'attack':'hold';
    if(this.recovering(a))a.intent='recover';else if(a.strike.reserved.length)a.intent='attack';else if(command)a.intent=command.intent;
-   const before=a.walker?.snapshot();
+   const before=a.walker?.snapshot(),wasSprinting=a.walker?.sprinting??false;
+   // Accelerate the committed swing, not its support preparation. Use
+   // the existing fatigue curve and leave backward/sideways turns alone.
+   const pace=manual?.sprint&&manual.direction===1&&manual.sideways===0&&Math.abs(manual.turn)<.1?1+.6*a.stamina.sprintScale:1;
+   const steering=command&&pace>1?{...command,pace}:command??undefined;
    if(!a.strike.reserved.length&&!this.recovering(a)&&walking){
     a.walker??=new UnitWalk(a.rig.unit,a.neutral,[Math.sin(a.spawnYaw),-Math.cos(a.spawnYaw)],this.ground,a.behavior?{movement:a.behavior.traits.movementMultiplier,turning:a.behavior.traits.turnMultiplier}:undefined);
     if(this.arena||maneuver||a.manual||this.actors.length>2){
      const obstacles=this.actors.filter(b=>b!==a&&!b.fall).map(b=>{const parts=b.rig.snapshot().segments;return {parts,ids:b.bodyIds,prior:unitBodyPenetration(a.base,parts,a.bodyIds,b.bodyIds)};});
      const accept=(pose:readonly PhysicsSegmentPose[])=>(!this.arena||this.arena.allowsStep(a.base,pose))&&obstacles.every(o=>unitBodyPenetration(pose,o.parts,a.bodyIds,o.ids)<=o.prior+1e-7);
-     const candidate=a.walkRecovering?a.walker.recoverChecked([...live],accept):a.walker.stepChecked([...live],direction,command??undefined,accept);
+     const candidate=a.walkRecovering?a.walker.recoverChecked([...live],accept):a.walker.stepChecked([...live],direction,steering,accept);
      if(candidate){a.base=candidate;a.blockedRun=0;if(a.walkRecovering&&!this.moving(a)){a.walkRecovering=false;if(!a.manual)a.stalledTicks=Math.ceil(ESCAPE.stuckSeconds/FIXED_DT);}}
      else{
       a.blockedSteps++;a.blockedRun++;
@@ -256,7 +260,7 @@ export class UnitDuelState{
       // input. Only an unsupported raised foot that cannot retract is fatal.
       if(a.walkRecovering&&a.blockedRun>=60&&a.walker.snapshot().swing)a.failedRecovery=true;
      }
-    }else a.base=a.walker.step([...live],direction,command??undefined);
+    }else a.base=a.walker.step([...live],direction,steering);
    }
    const after=a.walker?.snapshot(),travel=(after?.distance??0)-(before?.distance??0),moved=after&&Math.hypot(after.translation[0]-(before?.translation[0]??0),after.translation[1]-(before?.translation[1]??0))>1e-8;
    const turning=Math.abs((after?.turn??0)-(before?.turn??0))>1e-8;
@@ -266,7 +270,7 @@ export class UnitDuelState{
    for(const r of a.recovery)pose=recoverUnitArm(pose,r.from,r.chain,(this.tick-r.start)/UNIT_ARM_RECOVERY_TICKS);
    if(a.kickRecovery)pose=a.kickRecovery.poses[Math.min(UNIT_KICK_RECOVERY_TICKS,this.tick-a.kickRecovery.start)]!;
    a.rig.stepCombatPose(pose,a.yaw);
-   a.stamina.advance(this.tick,a.strike.reserved.length>0||this.recovering(a),false,!!moved||Math.abs((after?.turn??0)-(before?.turn??0))>1e-8,travel<0);
+   a.stamina.advance(this.tick,a.strike.reserved.length>0||this.recovering(a),!!moved&&travel>0&&(wasSprinting||!!a.walker?.sprinting),!!moved||Math.abs((after?.turn??0)-(before?.turn??0))>1e-8,travel<0);
   }
   // Both moving geometries are captured before any damage changes anatomy.
   const current=this.actors.map(a=>a.rig.snapshot());

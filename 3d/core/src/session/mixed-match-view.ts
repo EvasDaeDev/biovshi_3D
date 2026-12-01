@@ -45,3 +45,14 @@ export function mixedMatchView(s:MixedSnapshot,units:ReadonlyMap<number,Compiled
  return {tick:s.tick,elapsedSeconds:s.tick/60,fighterIds:s.actors.map(a=>a.id),roots,rigSegments,headFrames,playerIndex,
   lifeStates:s.actors.map(a=>a.fall||a.rig.health.cause?'incapacitated':'active'),health:s.actors.map(a=>a.rig.health),stamina:s.actors.map(a=>a.stamina),oil:s.actors.map(a=>a.rig.oil),fight:{ended:result!==null,winnerId:result?.winnerId??null}};
 }
+
+/** A single input edge can survive a committed walking step, not a pause.
+ * Fixed-tick expiry; no damage or movement authority in the UI buffer. */
+export class MixedAttackBuffer {
+ private pendingRole:'arm'|'leg'|null=null;
+ private expires=0;
+ request(role:'arm'|'leg',tick:number):void{this.pendingRole=role;this.expires=tick+60;}
+ pending(tick:number):'arm'|'leg'|null{if(tick>=this.expires)this.clear();return this.pendingRole;}
+ take(tick:number,moving:boolean):'arm'|'leg'|null{const role=this.pending(tick);if(moving)return null;this.clear();return role;}
+ clear():void{this.pendingRole=null;this.expires=0;}
+}

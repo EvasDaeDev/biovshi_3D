@@ -8,8 +8,8 @@ const MAX_SHIFT=.26,SHIFT_PER_TICK=.018;
 type Foot={id:string;chain:readonly [string,string,string];rest:Vec3;plant:Vec3;hip:Vec3;upper:number;lower:number;maxFlexion:number};
 export type UnitWalkDirection=-1|0|1;
 export interface UnitWalkTempo {readonly movement:number;readonly turning:number}
-export interface UnitSteering {readonly sideways:UnitWalkDirection;readonly turn:number}
-interface StepPlan {direction:UnitWalkDirection;sideways:UnitWalkDirection;turn:number;delta:PointXZ;steered:boolean;prepareTicks:number;swingTicks:number}
+export interface UnitSteering {readonly sideways:UnitWalkDirection;readonly turn:number;readonly pace?:number}
+interface StepPlan {direction:UnitWalkDirection;sideways:UnitWalkDirection;turn:number;delta:PointXZ;steered:boolean;pace:number;prepareTicks:number;swingTicks:number}
 interface Swing extends StepPlan {id:string;start:Vec3;end:Vec3;tick:number;safeOffset:PointXZ;supportCount:number}
 interface Preparation extends StepPlan {id:string;tick:number}
 export interface UnitWalkSnapshot {
@@ -93,6 +93,7 @@ export class UnitWalk {
  }
  /** A newly settled cone may change ground under a stationary foot.
   * Keep its XZ anchor; update height through the same IK as a step. */
+ get sprinting():boolean{return ((this.swing??this.preparation)?.pace??1)>1;}
  needsGroundUpdate():boolean{
   return !!this.ground&&this.feet.some(f=>this.live.has(f.id)&&Math.abs(f.plant[1]-this.groundFoot(f,f.plant)[1])>1e-7);
  }
@@ -103,8 +104,8 @@ export class UnitWalk {
  }
  /** Reconcile capability before every tick; never schedule a severed leg. */
  step(active:readonly string[],direction:UnitWalkDirection=1,steering?:UnitSteering):readonly PhysicsSegmentPose[]{
-  const sideways=steering?.sideways??0,turn=steering?.turn??0;
-  if(![-1,0,1].includes(direction)||![-1,0,1].includes(sideways)||!Number.isFinite(turn)||Math.abs(turn)>.35)throw Error('Invalid walking command');
+  const sideways=steering?.sideways??0,turn=steering?.turn??0,pace=steering?.pace??1;
+  if(![-1,0,1].includes(direction)||![-1,0,1].includes(sideways)||!Number.isFinite(turn)||Math.abs(turn)>.35||!Number.isFinite(pace)||pace<1||pace>1.6)throw Error('Invalid walking command');
   const moving=direction!==0||sideways!==0||Math.abs(turn)>1e-5;
   const previousLive=this.live;
   this.live=new Set(this.unit.limbs.availability(active).filter(l=>l.role==='leg'&&l.support).map(l=>l.id));
@@ -135,7 +136,7 @@ export class UnitWalk {
     const lag=(f:Foot)=>{if(!steered)return -direction*((f.plant[0]-f.rest[0])*this.heading[0]+(f.plant[2]-f.rest[2])*this.heading[1]);const end=this.position(f.rest,0,[0,0],[this.translation[0]+delta[0],this.translation[1]+delta[1]],this.turn+turn);return Math.hypot(end[0]-f.plant[0],end[2]-f.plant[2]);};
     for(const candidate of feet)if(lag(candidate)>lag(foot)+1e-9)foot=candidate;
     const speed=direction||sideways?this.tempo.movement:this.tempo.turning,rate=turn&&(direction||sideways)?Math.min(speed,this.tempo.turning):speed;
-    this.preparation={id:foot.id,tick:0,direction,sideways,turn,delta,steered,prepareTicks:Math.max(1,Math.round(PREPARE_TICKS/rate)),swingTicks:Math.max(1,Math.round(SWING_TICKS/rate))};
+    this.preparation={id:foot.id,tick:0,direction,sideways,turn,delta,steered,pace,prepareTicks:Math.max(1,Math.round(PREPARE_TICKS/rate)),swingTicks:Math.max(1,Math.round(SWING_TICKS/(rate*pace)))};
     this.preparationStartMargin=null;this.liftMargin=null;
    }
    const prep=this.preparation;

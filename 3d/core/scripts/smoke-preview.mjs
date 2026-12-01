@@ -173,9 +173,10 @@ try{
  await page.locator('#mixed-play').click();
  await page.waitForFunction(()=>Number(document.getElementById('stats')?.dataset.tick)>2,{},{timeout:30000});
  const mixedOrigin=await page.locator('#stats').evaluate(e=>[Number(e.dataset.x),Number(e.dataset.z)]);
+ await page.keyboard.down('ShiftLeft');
  await page.keyboard.down('KeyW');
  try{await page.waitForFunction(([x,z])=>{const d=document.getElementById('stats').dataset;return Math.hypot(Number(d.x)-x,Number(d.z)-z)>.04;},mixedOrigin,{timeout:30000});}
- finally{await page.keyboard.up('KeyW');}
+ finally{await page.keyboard.up('KeyW');await page.keyboard.up('ShiftLeft');}
  await page.keyboard.press('KeyJ');
  await page.waitForFunction(()=>Number(document.getElementById('stats')?.dataset.attackRequests)>0);
  await page.keyboard.press('Escape');
