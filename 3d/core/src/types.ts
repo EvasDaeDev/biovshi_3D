@@ -50,8 +50,7 @@ export interface FighterDefinition {
   readonly origin: Vec3;
   readonly yawRad: number;
   readonly segmentIds: readonly SegmentId[];
-  /** Optional validated per-actor resource. U1a supports only nominal P4
-   * geometry/topology; authored world poses still own visual dimensions. */
+    /** Validated per-actor anatomy. Articulated two-sided combat pilot uses declared world dimensions. */
   readonly unitAnatomy?: UnitAnatomyDocument;
   /** Optional per-actor P4 world scale and authored pose resource. The
    * world defaults remain compatible; U1b validates a bounded override. */

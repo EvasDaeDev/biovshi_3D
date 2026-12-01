@@ -1,3 +1,4 @@
+import {compileUnitAnatomy} from '../core/dist/session/unit-anatomy.js';
 import {BattlefieldAudio} from './footstep-audio.js';
 import {mountAudioSettings} from './audio-settings.js';
 import {loadArenaCatalog,populatePatientCounts} from './arena-options.js';
@@ -47,7 +48,11 @@ window.labStartup.show('Инициализация Rapier / WASM…');
 await RAPIER.init();
 window.labStartup.show('Импорт авторских 3D арен…');
 const [authoredLocations,portraits,unitModels,ringModel,crossModel,biolabModel,oilAtlases]=await Promise.all([loadArenaCatalog(),loadPatientPortraits(),loadUnitModels(),loadRingModel(),loadCrossModel(),loadBiolabModel(),loadOilAtlases(THREE)]);
-let roundPortraits=new Map(),roundIdentities=new Map();
+const trialUnits=new Map(await Promise.all(['boss-brute','boss-long'].map(async type=>{
+ try{const response=await fetch(new URL('./units/'+type+'/anatomy.json',import.meta.url));if(!response.ok)throw Error('Anatomy HTTP '+response.status);return [type,compileUnitAnatomy(await response.json())];}
+ catch(error){console.warn('Boss trial resource',type,error);return [type,null];}
+})));
+let roundPortraits=new Map(),roundIdentities=new Map(),roundAnatomies=new Map();
 window.labStartup.show('Создание физического мира…');
 const debris=new DebrisWorld(RAPIER),debrisMeshes=new Map();
 const core=new LabSimulationCore(),clock=new FixedClock(),keys=new Set();
@@ -133,7 +138,7 @@ const cooling=new RemainsCooling(),colorSpace=THREE.SRGBColorSpace;
 const baseHsl=materials.map(m=>m.color.getHSL({},colorSpace));
 const cooledColors=baseHsl.map(({h,s,l})=>new THREE.Color().setHSL(h,s*COOLED_SATURATION,l,colorSpace));
 function makePatientVisual(id,radius,length,fighterId,portrait,type=roundIdentities.get(fighterId)?.unitType){
- const palette=materials[fighterId===0?0:1],model=unitModels.get(type);
+ const palette=materials[fighterId===0?0:1],model=trialUnits.has(type)&&(roundAnatomies.has(fighterId)||!['head','neck','chest','abdomen','pelvis','L.upperArm','L.lowerArm','L.hand','R.upperArm','R.lowerArm','R.hand','L.upperLeg','L.lowerLeg','L.foot','R.upperLeg','R.lowerLeg','R.foot'].includes(id))?null:unitModels.get(type);
  return model?model.create(id,radius,length,palette,portrait):createSegmentVisual(id,radius,length,palette.clone(),portrait);
 }
 const noTint={strength:0,critical:false};
@@ -268,14 +273,14 @@ function resetControl(s){
  controlPatient.value=!changed&&Array.from(s.fighterIds).includes(Number(old))&&old!==''?old:!changed&&old===''?'':autonomous?'':String(s.fighterIds[0]);
  controlPatient.disabled=isReview();
  if(towerRun){for(const option of [...controlPatient.options])if(option.value!=='0')option.remove();controlPatient.value='0';}
- const replayPlayer=first&&launch?.player!=null?String(launch.player):null;
+ const replayPlayer=first&&launch?.player!=null?String(launch.player):first&&isBossTrial()?(query.get('player')??'0'):null;
  if(replayPlayer!==null&&[...controlPatient.options].some(option=>option.value===replayPlayer))
   controlPatient.value=replayPlayer;
  syncPlayerCamera();
 }
 function syncPlayerCamera(){
  cameraControl.allowFree(controlPatient.value==='');
- if(controlPatient.value!==''&&(match||cameraControl.mounted)){
+ if(controlPatient.value!==''&&(match||isBossTrial()||cameraControl.mounted)){
   cameraPatient.value=controlPatient.value;
   if(!cameraControl.mounted)cameraControl.select('gopro');
  }
@@ -311,18 +316,25 @@ if(launch){
  scenario.value='location-'+launch.arenaId;
 }else if(requestedScenario&&[...scenario.options].some(o=>o.value===requestedScenario))scenario.value=requestedScenario;
 const isReview=()=>['motion-review','unit-preview'].includes(scenario.value);
-function selectedLocation(){return isReview()?authoredLocations.ring:scenario.value.startsWith('location-')?authoredLocations[scenario.value.slice(9)]??null:null;}
+const isBossTrial=()=>['duel-boss-brute','duel-boss-long'].includes(scenario.value);
+function selectedLocation(){return isReview()||isBossTrial()?authoredLocations.ring:scenario.value.startsWith('location-')?authoredLocations[scenario.value.slice(9)]??null:null;}
 function floorArenaId(){
  const location=selectedLocation();
  const ring=location??(scenario.value.startsWith('duel')?authoredLocations.ring:null);
  const revision=ring?.terrain?.revision??ring?.floorRevision;
- const scope=isReview()?scenario.value:location?.id??scenario.value;
+ const scope=isReview()||isBossTrial()?scenario.value:location?.id??scenario.value;
  return revision?scope+'@'+revision+'-165':scope+'@165';
 }
 function scenarioConfig(){
  const mode=scenario.value,base=createLabConfig(7);
  const cfg=mode.startsWith('duel')?{...base,location:authoredLocations.ring}:base;
  if(mode==='terrain-hill')return {...cfg,labDynamicBalance:true,gradedSurface:lowHill(),fighters:[{...cfg.fighters[0],origin:[0,0,1.7],yawRad:0}]};
+ if(isBossTrial()){
+  const type=mode.slice(5),unit=trialUnits.get(type);
+  if(!unit)throw Error('Не загружена анатомия '+type);
+  const config=createAuthoredCombatConfig(roundSeed(),authoredLocations.ring,2);
+  return {...config,fighters:config.fighters.map((f,i)=>({...f,origin:[0,0,i===0?1.2:-1.2],yawRad:i===0?0:Math.PI,...(i===1?{unitType:type,displayName:type==='boss-brute'?'Громила':'Длиннотелый',unitAnatomy:unit.document,segmentIds:unit.anatomy.segments.map(p=>p.id)}:{})}))};
+ }
  if(mode==='unit-preview'){
   const review=createAuthoredCombatConfig(7,authoredLocations.ring,2);
   const requested=query.get('unit'),boss=query.get('boss');
@@ -351,18 +363,19 @@ function arenaShape(points){
 }
 function reset(savedFloor=null,surface=null){try{if(frameRequest)cancelAnimationFrame(frameRequest);frameRequest=0;window.labStartup.show('Сброс сценария…');
  const selected=selectedLocation();
- if(selected)populatePatientCounts(patientCount,selected.capacity,isReview()?2:preferredPatients);
+ if(selected)populatePatientCounts(patientCount,selected.capacity,isReview()||isBossTrial()?2:preferredPatients);
  const config=scenarioConfig();
  roundPortraits=assignPatientPortraits(config.fighters,portraits);
  const previousIdentities=roundIdentities;
  roundIdentities=new Map(config.fighters.map(f=>[f.id,unitIdentity(f)]));
+ roundAnatomies=new Map(config.fighters.filter(f=>f.unitAnatomy&&trialUnits.get(f.unitType)).map(f=>[f.id,trialUnits.get(f.unitType)]));
  nameplates.reset(roundIdentities);
  for(const [key,mesh] of meshes)if(key.endsWith(':head')||previousIdentities.get(Number(key.split(':')[0]))?.unitType!==roundIdentities.get(Number(key.split(':')[0]))?.unitType){
   scene.remove(mesh);disposePatientVisual(mesh);meshes.delete(key);
  }
  const defaults=config.location?.patientPoses??authoredLocations.ring.patientPoses;
  const patientPoses=query.get('poses')==='stock'?defaults:roundPatientPoses(defaults,{getItem:key=>window.localStorage.getItem(key)});
- debris.reset(config.walls??[],savedFloor,floorArenaId(),config.location??null,config.gradedSurface??[]);oilMarks.reset();archiveVisuals();for(const m of wallMeshes){scene.remove(m);m.geometry.dispose();}wallMeshes.length=0;
+ debris.reset(config.walls??[],savedFloor,floorArenaId(),config.location??null,config.gradedSurface??[],roundAnatomies);oilMarks.reset();archiveVisuals();for(const m of wallMeshes){scene.remove(m);m.geometry.dispose();}wallMeshes.length=0;
  for(const tri of config.gradedSurface??[]){
   const geo=new THREE.BufferGeometry(),p=new Float32Array(tri.flatMap(v=>v));
   geo.setAttribute('position',new THREE.BufferAttribute(p,3));geo.computeVertexNormals();
@@ -370,11 +383,11 @@ function reset(savedFloor=null,surface=null){try{if(frameRequest)cancelAnimation
   scene.add(surface);wallMeshes.push(surface);
  }
  const location=config.location??null;
- patientCount.disabled=!selected||isReview();
+ patientCount.disabled=!selected||isReview()||isBossTrial();
  const arenaHint=location?location.name+' · рост пациента 1,65 м':'W/S — движение, A/D — стрейф.';
  document.getElementById('scene-hint').textContent=towerRun
   ?'Башня · этаж '+towerFloorLabel(towerRun.progress.level)+' · '+arenaHint
-  :arenaHint;
+  :isBossTrial()?'Испытательный бой в основном ядре · реальная анатомия · временная геометрия вместо GLB':arenaHint;
  floor.visible=grid.visible=!location;
  const visual=config.gradedSurface?.length?null:location?.id==='ring'?ringModel:location?.id==='cross'?crossModel:location?.id==='biolab'?biolabModel:null;
  const fixtureRadii=visual?.userData.cameraRadii??[];
@@ -708,7 +721,7 @@ function frame(now){frameRequest=0;const cpuStart=performance.now();try{const dt
  const playerActive=manualActive();
  const listenerId=playerActive?Number(controlPatient.value):null;
  cameraControl.update(s,prior,alpha,meshes,dt,listenerId);
- const compact=!!match&&playerActive&&cameraControl.mounted&&cameraPatient.value===controlPatient.value;
+ const compact=(!!match||isBossTrial())&&playerActive&&cameraControl.mounted&&cameraPatient.value===controlPatient.value;
  combatHud.setActive(compact);
  if(compact)combatHud.draw(s,s.fighterIds.indexOf(listenerId),roundIdentities.get(listenerId),cameraControl.mode,time);
  else patientHud.draw(s,roundIdentities);
@@ -766,7 +779,7 @@ function frame(now){frameRequest=0;const cpuStart=performance.now();try{const dt
   stats.dataset.bodyCones=String(terrain.mounds.filter(m=>m.source==='body').length);
  }
  stats.dataset.staticRemains=String(staticRemains.count);
- stats.dataset.hitParticles=String(hitParticles.draw(s.tick));stats.dataset.hitTint=tinted.join(',');stats.dataset.segmentGeometry=unitModels.fallback?'glb':'ellipsoid';
+ stats.dataset.hitParticles=String(hitParticles.draw(s.tick));stats.dataset.hitTint=tinted.join(',');stats.dataset.segmentGeometry=isBossTrial()?'mixed-fallback':unitModels.fallback?'glb':'ellipsoid';stats.dataset.bossSegments=isBossTrial()?String(s.health[1].segments.length):'';stats.dataset.bossEndurance=isBossTrial()?String(s.health[1].baseEndurance):'';
  stats.dataset.unitModels=String(unitModels.count);
  if(oilState!==s){
   oilState=s;

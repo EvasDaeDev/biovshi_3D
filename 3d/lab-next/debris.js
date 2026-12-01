@@ -1,3 +1,4 @@
+import {unitBranchMounds} from './unit-remains-terrain.js';
 import {addArenaPhysics} from './arena-physics.js';
 import {physicalCapsule} from '../core/dist/rig/shared-anatomy.js';
 import {createCompound,compoundPose,segmentOrientation} from './compound.js';
@@ -13,7 +14,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 /** Physics adapter owns Rapier bodies; renderer consumes plain snapshots. */
 export class DebrisWorld {
  constructor(RAPIER){this.R=RAPIER;this.reset();}
- reset(walls=[],previousFloor=null,arenaId='lab',location=null,gradedSurface=[]){
+ reset(walls=[],previousFloor=null,arenaId='lab',location=null,gradedSurface=[],units=new Map()){
   // Validate BEFORE freeing an active physics world: a corrupt/mismatched
   // saved arena must never wipe the current round.
   const archive=previousFloor===null?null:readFloorHistory(previousFloor,arenaId);
@@ -26,7 +27,7 @@ export class DebrisWorld {
   this.meshNavigation=location?.navMesh?new PolygonNavigation(location):null;
   const perimeter=location?.boundary??[{x:-6.85,z:-6.85},{x:6.85,z:-6.85},{x:6.85,z:6.85},{x:-6.85,z:6.85}];
   this.throwPlanes=perimeter.map((a,i)=>{const b=perimeter[(i+1)%perimeter.length],dx=b.x-a.x,dz=b.z-a.z,n=Math.hypot(dx,dz);return {x:-dz/n,z:dx/n,c:(-dz*a.x+dx*a.z)/n};});
-  this.incapacitated=new IncapacitatedBodies(R,this.world,this.baseHeight);
+  this.units=new Map(units);this.incapacitated=new IncapacitatedBodies(R,this.world,this.baseHeight,this.units);
   this.archiveFloor=archive;this.terrainCache=null;
   addArenaPhysics(R,this.world,walls,location,grades);
   // Previous-round remains have no dynamic Rapier ownership. New bodies
@@ -119,7 +120,7 @@ export class DebrisWorld {
    b.age++;b.still=near&&(b.rb.isSleeping()||speed<.16)?b.still+1:0;
    if(b.still<60&&!remainsDeadline(b.age))continue;
    b.settled=parts;this.world.removeRigidBody(b.rb);b.rb=null;
-   for(const [i,m] of bodyTerrain(parts,this.baseHeight).entries()){
+   for(const [i,m] of (this.units.has(b.fighterId)?unitBranchMounds(parts,this.baseHeight):bodyTerrain(parts,this.baseHeight)).entries()){
     const R=this.R,rb=this.world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(m.x,this.baseHeight(m.x,m.z)+m.height/2,m.z));
     this.world.createCollider(R.ColliderDesc.cone(m.height/2,m.radius).setFriction(1.1).setCollisionGroups(0x00010006),rb);
     this.mounds.push({id:'branch:'+b.id+':'+i,source:'branch',...m});

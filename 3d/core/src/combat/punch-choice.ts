@@ -1,3 +1,4 @@
+import {STANDARD_ANATOMY} from '../rig/anatomy.js';
 import type {AuthoredMotion} from '../rig/authored-motion.js';
 import type { Vec3,PhysicsSegmentPose } from '../types.js';
 import {crouchPunchBase} from './crouch-punch.js';
@@ -19,7 +20,7 @@ export function choosePunch(pose:readonly PhysicsSegmentPose[],ids:readonly stri
  const choices:PunchChoice[]=[];
  const rangeTarget=reserve?reserveTarget(aimPose,victim):victim;
  const order=['chest','L.lowerArm','R.lowerArm','head','abdomen','L.upperArm','R.upperArm','neck','pelvis','L.hand','R.hand','L.upperLeg','R.upperLeg'];
- for(const id of order){
+ for(const id of [...order,...victim.map(p=>p.id).filter(id=>!STANDARD_ANATOMY.get(id)&&!order.includes(id))]){
   if(!eligible(id))continue;
   const part=victim.find(p=>p.id===id);if(!part)continue;
   for(const side of ['L','R'] as const){

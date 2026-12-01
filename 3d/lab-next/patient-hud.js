@@ -31,11 +31,12 @@ const txt=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
 const attr=(node,key,value)=>{const v=String(value);if(node.getAttribute(key)!==v)node.setAttribute(key,v);};
 export class PatientHud{
  constructor(root){this.root=root;this.doc=root.ownerDocument;this.cards=new Map();this.last=null;}
- card(id){
+ card(id,custom=[]){
   const doc=this.doc,card=element(doc,'article','patient-card',this.root);card.dataset.patientId=String(id);
-  const figure=doc.createElementNS(SVG,'svg');attr(figure,'viewBox','0 0 80 139');attr(figure,'class','patient-anatomy');attr(figure,'role','img');attr(figure,'aria-label','Состояние всех 17 сегментов');card.append(figure);
+  const map=custom.length?custom.map((key,i)=>[key,key,5+i%4*18,3+Math.floor(i/4)*18,15,15]):BODY_MAP;
+  const figure=doc.createElementNS(SVG,'svg');attr(figure,'viewBox',custom.length?'0 0 80 '+(Math.ceil(custom.length/4)*18+6):'0 0 80 139');attr(figure,'class','patient-anatomy');attr(figure,'role','img');attr(figure,'aria-label','Состояние всех '+map.length+' сегментов');card.append(figure);
   const segments=new Map();
-  for(const [key,label,x,y,width,height] of BODY_MAP){
+  for(const [key,label,x,y,width,height] of map){
    const rect=doc.createElementNS(SVG,'rect');
    for(const [k,v] of Object.entries({x,y,width,height,rx:2,'data-segment':key,stroke:'#0c1712','stroke-width':.8}))attr(rect,k,v);
    const title=doc.createElementNS(SVG,'title');rect.append(title);figure.append(rect);segments.set(key,{rect,title,label});
@@ -47,14 +48,15 @@ export class PatientHud{
   const value=element(doc,'div','patient-value',info),bar=element(doc,'div','patient-bar',info);attr(bar,'role','meter');attr(bar,'aria-label','Выносливость');
   const capacity=element(doc,'span','patient-capacity',bar),remaining=element(doc,'span','patient-remaining',bar);
   const losses=element(doc,'div','patient-losses',info),bleeding=element(doc,'div','patient-bleeding',info);
-  const item={card,segments,title,dot,state,value,bar,capacity,remaining,losses,bleeding};this.cards.set(id,item);return item;
+  const item={custom:custom.join('|'),total:map.length,card,segments,title,dot,state,value,bar,capacity,remaining,losses,bleeding};this.cards.set(id,item);return item;
  }
  draw(snapshot,identities){
   if(this.last===snapshot&&this.identities===identities)return;this.last=snapshot;this.identities=identities;
   const ids=Array.from(snapshot.fighterIds??[]);
   for(const [id,c] of this.cards)if(!ids.includes(id)){c.card.remove();this.cards.delete(id);}
   ids.forEach((id,i)=>{
-   const c=this.cards.get(id)??this.card(id),health=snapshot.health?.[i],oil=snapshot.oil?.[i],life=snapshot.lifeStates?.[i];
+   const health=snapshot.health?.[i],oil=snapshot.oil?.[i],life=snapshot.lifeStates?.[i],ids=(health?.segments??[]).map(p=>p.id),custom=ids.some(key=>!BODY_MAP.some(p=>p[0]===key))?ids:[];
+   let c=this.cards.get(id);if(c&&c.custom!==custom.join('|')){c.card.remove();this.cards.delete(id);c=undefined;}c=c??this.card(id,custom);
    const identity=identities?.get(id);txt(c.title,identity?.label??'Пациент №'+id);
    if(identity?.color&&c.dot.style.background!==identity.color)c.dot.style.background=identity.color;
    const p=patientPresentation(health,oil,life,snapshot.fight,id,snapshot.distress?.[i]);
@@ -68,7 +70,7 @@ export class PatientHud{
     txt(node.title,node.label+': '+v.detail);
    }
    attr(c.card,'data-life',life??'unknown');attr(c.card,'data-bleeding',p.critical?'critical':p.wounds?'active':'none');
-   txt(c.state,p.state);txt(c.value,p.label);txt(c.losses,'Утрачено: '+p.lost+' / 17');txt(c.bleeding,p.bleeding);
+   txt(c.state,p.state);txt(c.value,p.label);txt(c.losses,'Утрачено: '+p.lost+' / '+c.total);txt(c.bleeding,p.bleeding);
    attr(c.bar,'aria-valuemin',0);attr(c.bar,'aria-valuemax',p.max);attr(c.bar,'aria-valuenow',p.current);
    attr(c.bar,'aria-valuetext',p.label);
    const cap=(p.capacity*100).toFixed(2)+'%',remain=(p.remaining*100).toFixed(2)+'%';

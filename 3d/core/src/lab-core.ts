@@ -1,3 +1,6 @@
+import {ArticulatedP4Body} from './rig/p4-actor-body.js';
+import {compileUnitAnatomy} from './session/unit-anatomy.js';
+import {STANDARD_P4_LIMBS} from './rig/p4-limb-layout.js';
 import {bindP4Limbs,type P4LimbLayout} from './rig/p4-limb-layout.js';
 import {StaminaState,STAMINA,staminaCapacity} from './combat/stamina.js';
 import {fitSharedAnatomy,physicalCapsule} from './rig/shared-anatomy.js';
@@ -64,6 +67,9 @@ const damp = (a: number, b: number, k: number) => a + (b - a) * (1 - Math.exp(-k
 
 interface Actor {
   readonly unit:CompiledUnitAnatomy;
+  readonly body:ArticulatedP4Body|undefined;
+  /** Physical IDs are authoritative; segments is the derived P4 control mask. */
+  physicalIds:string[];
   readonly limbs:P4LimbLayout;
   readonly scale:number;
   readonly authored:AuthoredMotion|undefined;
@@ -144,14 +150,20 @@ export class LabSimulationCore implements SimulationCore {
         throw new RangeError('Invalid transform');
       if (new Set(f.segmentIds).size !== f.segmentIds.length || f.segmentIds.some(s => !s))
         throw new RangeError('Invalid segment IDs');
-      const {scale,authored}=resolveMotion(f);
+      const motion=resolveMotion(f),authored=motion.authored;
       const motionProfile=patientMotionProfile(config.seed,f.id,authored?.stalk&&f.profile?(f.profile.temperament??'balanced'):undefined);
-      const segments=expandLegacyTorso(f.segmentIds),unit=resolveAnatomy(f.unitAnatomy,segments);
-      const limbs=bindP4Limbs(unit.limbs);
+      const physicalIds=expandLegacyTorso(f.segmentIds);
+      const articulated=f.unitAnatomy&&!f.unitAnatomy.segments.some(p=>p.id==='pelvis');
+      if(articulated&&(!config.combatEnabled||f.patientScale!==undefined))throw Error('Articulated P4 requires combat and resource dimensions');
+      const unit=articulated?compileUnitAnatomy(f.unitAnatomy):resolveAnatomy(f.unitAnatomy,physicalIds);
+      const body=articulated?new ArticulatedP4Body(unit):undefined;
+      if(body&&physicalIds.some(id=>!unit.anatomy.get(id)))throw Error('Unknown active segment in actor anatomy');
+      const scale=body?.driverScale??motion.scale,segments=body?body.controls(physicalIds):physicalIds;
+      const limbs=body?STANDARD_P4_LIMBS:bindP4Limbs(unit.limbs);
       const stamina=new StaminaState(segments,ids=>staminaCapacity(ids,limbs));
       const staminaEnabled=!!authored?.stalk&&config.location!==undefined&&config.tacticalCombat===true&&config.combatEnabled===true;
-      return {unit,limbs,scale,authored,stamina,staminaEnabled,id:f.id,x,y:y+gradeHeight(x,z,graded),z,yaw:f.yawRad,baseY:y,speed:0,playerPitch:null,playerTravelOffset:0,playerFlightYaw:null,velocity:[0,0,0] as Vec3,distress:new DistressState(config.seed,f.id),throwing:new ThrowDecision(config.seed,f.id),crouchAmount:0,crouchUntil:0,wanderTimer:1+f.id*.3,
-        wanderAngle:f.yawRad,wanderSpeed:.35,raid:new RaidState(config.seed,f.id,f.profile?.temperament??(f.profile?'balanced':'baseline')),variety:new FightVariety(config.seed,f.id),gazePitch:new GazePitch(),gazeFocus:null,lookTarget:null,pivotTarget:null,manualKickUntil:0,groundStrikeUsed:false,strikeGap:0,segments,gait:new PatientGait(this.scalePoint(f.origin,1/scale),f.yawRad,scale!==1,authored,motionProfile,config.combatEnabled!==true,limbs),knockdown:new Knockdown(),fixed:false,health:new DamageState(segments,unit.damage),impact:new ImpactState(),oil:new OilState(unit.oil),strike:new StrikeState(authored?.stalk&&f.profile?motionProfile.strikeTempo:1,!!authored?.stalk&&scale!==1,staminaEnabled?stamina:undefined,limbs),behavior:new PatientBehavior(config.seed,f.id,f.profile),tactics:new CombatTactics(config.seed,f.id),hunt:new HuntState(config.seed,f.id,motionProfile),escape:new EscapeState(config.seed,f.id),perception:new PatientPerception(config.seed,f.id,!!authored?.stalk),route:new RouteState(),disarmedGoal:null,disarmedUntil:0,disarmedThreatIds:'',lastHitTick:0,terrainOnly:false,physicsPose:[]};
+      return {unit,body,physicalIds,limbs,scale,authored,stamina,staminaEnabled,id:f.id,x,y:y+gradeHeight(x,z,graded),z,yaw:f.yawRad,baseY:y,speed:0,playerPitch:null,playerTravelOffset:0,playerFlightYaw:null,velocity:[0,0,0] as Vec3,distress:new DistressState(config.seed,f.id),throwing:new ThrowDecision(config.seed,f.id),crouchAmount:0,crouchUntil:0,wanderTimer:1+f.id*.3,
+        wanderAngle:f.yawRad,wanderSpeed:.35,raid:new RaidState(config.seed,f.id,f.profile?.temperament??(f.profile?'balanced':'baseline')),variety:new FightVariety(config.seed,f.id),gazePitch:new GazePitch(),gazeFocus:null,lookTarget:null,pivotTarget:null,manualKickUntil:0,groundStrikeUsed:false,strikeGap:0,segments,gait:new PatientGait(this.scalePoint(f.origin,1/scale),f.yawRad,scale!==1,authored,motionProfile,config.combatEnabled!==true,limbs),knockdown:new Knockdown(),fixed:false,health:new DamageState(physicalIds,unit.damage),impact:new ImpactState(),oil:new OilState(unit.oil),strike:new StrikeState(authored?.stalk&&f.profile?motionProfile.strikeTempo:1,!!authored?.stalk&&scale!==1,staminaEnabled?stamina:undefined,limbs),behavior:new PatientBehavior(config.seed,f.id,f.profile),tactics:new CombatTactics(config.seed,f.id),hunt:new HuntState(config.seed,f.id,motionProfile),escape:new EscapeState(config.seed,f.id),perception:new PatientPerception(config.seed,f.id,!!authored?.stalk),route:new RouteState(),disarmedGoal:null,disarmedUntil:0,disarmedThreatIds:'',lastHitTick:0,terrainOnly:false,physicsPose:[]};
     }).sort((a,b)=>a.id-b.id);
     const navigation=config.location?new PolygonNavigation(config.location):new ArenaNavigation(config.walls);
     if(actors.some(a=>!navigation.clear(a,a,.50)))throw new RangeError('Fighter starts inside arena wall clearance');
@@ -177,9 +189,11 @@ export class LabSimulationCore implements SimulationCore {
     for(const a of this.actors)a.gait.advance(this.gaitPoint(a,[a.x,a.y,a.z]),a.yaw,0,0,this.gaitGround(a),mobilityFor(a.segments,a.limbs),a.segments);
   }
 
+  private physicalSource(a:Actor,id:string):string{return a.body?.physicalId(id)??id;}
   private actorPose(a:Actor,nominal=false,withoutStrike=false,withoutCrouch=false,rawAnatomy=false):readonly RigPose[]{
     if(a.fixed)return a.physicsPose;
-    const standing=a.gait.pose(a.id,this.gaitPoint(a,[a.x,a.y,a.z]),a.yaw,this.tick*FIXED_DT,a.impact.active,a.playerPitch===null?a.perception.gaze(a.yaw)-a.yaw:0,a.authored?.stalk?a.impact.reaction:undefined,a.playerPitch??a.gazePitch.pitch).filter(p=>a.segments.includes(p.id));
+    const full=a.gait.pose(a.id,this.gaitPoint(a,[a.x,a.y,a.z]),a.yaw,this.tick*FIXED_DT,a.impact.active,a.playerPitch===null?a.perception.gaze(a.yaw)-a.yaw:0,a.authored?.stalk?a.impact.reaction:undefined,a.playerPitch??a.gazePitch.pitch);
+    const standing=full.filter(p=>a.segments.includes(p.id));
     const amount=a.crouchAmount*a.crouchAmount*(3-2*a.crouchAmount);
     const pose=!withoutCrouch&&amount>0&&a.gait.posture==='upright'&&!a.knockdown.blocked?crouchPunchBase(standing,a.yaw,amount,this.gaitGround(a)):standing;
     const plan=a.throwing.plan;
@@ -196,6 +210,7 @@ export class LabSimulationCore implements SimulationCore {
     const posed=!rawAnatomy&&a.authored?.anatomy?.size&&a.gait.posture!=='upright'?a.gait.replantGroundPose(fitted,pose,!!striking):fitted;
     if(nominal)return posed;
     const world=this.worldPose(posed,a.scale);
+    if(a.body&&!rawAnatomy)return a.body.pose(world,this.worldPose(full,a.scale),a.physicalIds,a.yaw,(x,z)=>this.ground(a,x,z),a.gait.posture==='upright');
     return this.gradeContact?.(world,a.baseY)??world;
   }
   private copyPose(parts:readonly PhysicsSegmentPose[]):readonly RigPose[]{
@@ -231,13 +246,13 @@ export class LabSimulationCore implements SimulationCore {
     return true;
   }
   private detach(a:Actor,ids:readonly string[],product=false,flight?:LimbFlight):void{
-    const active=ids.filter(id=>a.segments.includes(id));
+    const active=ids.filter(id=>a.physicalIds.includes(id));
     if(!active.length)return;
     const pose=active.includes('head')?this.physicalHandoffPose(a):this.actorPose(a),byId=new Map(pose.map(p=>[p.id,p]));
     const parts=flight?.parts??this.copyPose(active.flatMap(id=>{const p=byId.get(id);return p?[p]:[];}));
     const removed=new Set(active);
-    a.segments=a.segments.filter(id=>!removed.has(id));a.health.detach(active);a.stamina.anatomy(a.segments);this.detachedCount+=active.length;
-    if(product)a.oil.cut(active[0]!,active,a.segments,this.tick,()=>this.oilRandom());
+    a.physicalIds=a.physicalIds.filter(id=>!removed.has(id));a.segments=a.body?a.body.controls(a.physicalIds):a.physicalIds;a.health.detach(active);a.stamina.anatomy(a.segments);this.detachedCount+=active.length;
+    if(product)a.oil.cut(active[0]!,active,a.physicalIds,this.tick,()=>this.oilRandom());
     // A single cut creates a single physical branch, not one body per bone.
     this.events.push({tick:this.tick,type:'segment-detached',fighterId:a.id,segmentId:active[0]!,detachedParts:parts,...(flight?{flightId:flight.id}:{})});
   }
@@ -250,7 +265,7 @@ export class LabSimulationCore implements SimulationCore {
     const a=this.actors.find(a=>a.id===fighterId);
     if(!a)throw new RangeError('Unknown fighter');
     if(attackerId!==undefined&&!this.actors.some(v=>v.id===attackerId))throw new RangeError('Unknown attacker');
-    if(this.fightEnded||a.fixed||!a.segments.includes(segmentId))return false;
+    if(this.fightEnded||a.fixed||!a.physicalIds.includes(segmentId))return false;
     const result=a.health.apply(segmentId,amount,this.tick);
     if(!result)return false;
     this.hitCount++;a.lastHitTick=this.tick;
@@ -264,7 +279,7 @@ export class LabSimulationCore implements SimulationCore {
       const source=this.actors.find(v=>v.id===attackerId&&v.id!==a.id);
       let dx=source?a.x-source.x:-Math.sin(a.yaw),dz=source?a.z-source.z:Math.cos(a.yaw);
       if(Math.hypot(dx,dz)<1e-8){dx=-Math.sin(a.yaw);dz=Math.cos(a.yaw);}
-      a.impact.hit(segmentId,dx,dz,result.critical);
+      a.impact.hit(a.body?.controlId(segmentId)??segmentId,dx,dz,result.critical);
       if(source&&(result.critical||a.gait.footStates.some(f=>f.moving))){
         if(this.authoredArenaCombat&&a.authored?.stalk&&result.critical&&a.gait.recoveringSupport&&!mobilityFor(a.segments,a.limbs).prone){
           this.startCombatFall(a,dx,dz,KNOCKDOWN.hardDisplacement,null);
@@ -301,7 +316,7 @@ export class LabSimulationCore implements SimulationCore {
     for(const a of this.actors){
       if(a.fixed)continue;
       const chestDestroyed=a.health.chestDestroyed;
-      const failed=a.oil.advance(this.tick,a.segments,()=>this.actorPose(a),()=>this.oilRandom(),(segmentId,origin)=>{
+      const failed=a.oil.advance(this.tick,a.physicalIds,()=>this.actorPose(a),()=>this.oilRandom(),(segmentId,origin)=>{
         const point:[number,number,number]=[origin[0],this.ground(a,origin[0],origin[2]),origin[2]];
         this.oilMarks.push({id:this.nextMark++,fighterId:a.id,point,tick:this.tick});
         if(this.oilMarks.length>OIL.limit)this.oilMarks.shift();
@@ -340,7 +355,7 @@ export class LabSimulationCore implements SimulationCore {
   }
   private throwAttack(a:Actor,visible:readonly Actor[],commands:Map<number,FighterCommand>):boolean{
     const state=a.throwing,plan=state.plan;
-    if(state.used||a.fixed||a.knockdown.blocked||a.impact.active||a.gait.posture!=='upright'||a.gait.hopPhase!=='idle'||a.strike.punch||a.crouchAmount>.01){
+    if(a.body||state.used||a.fixed||a.knockdown.blocked||a.impact.active||a.gait.posture!=='upright'||a.gait.hopPhase!=='idle'||a.strike.punch||a.crouchAmount>.01){
       state.plan=null;return false;
     }
     const health=a.health.snapshot(),range=(b:Actor)=>Math.hypot(b.x-a.x,b.z-a.z);
@@ -443,7 +458,7 @@ export class LabSimulationCore implements SimulationCore {
         const aim=this.scalePoint(selected.aim,a.scale);
         if(a.strike.start(this.tick,choice.side,nearest.id,aim,yaw,choice.id,actualKind,falling?'falling':true)){
           a.groundStrikeUsed=true;
-          this.events.push({tick:this.tick,type:'combat-windup',fighterId:a.id,targetId:nearest.id,strikeKind:actualKind,proneStrike:true,segmentId:strikeSource(actualKind,choice.side,ids,a.limbs)});
+          this.events.push({tick:this.tick,type:'combat-windup',fighterId:a.id,targetId:nearest.id,strikeKind:actualKind,proneStrike:true,segmentId:this.physicalSource(a,strikeSource(actualKind,choice.side,ids,a.limbs))});
         }
       }
     }
@@ -466,7 +481,7 @@ export class LabSimulationCore implements SimulationCore {
     const airAttack=!prone&&(command.jump||a.gait.hopPhase==='prepare'||a.gait.hopPhase==='flight');
     if(a.strike.start(this.tick,side,-1,[0,0,0],a.yaw,undefined,kind,prone,undefined,false,false,true,airAttack)){
       a.tactics.setMode('strike');
-      this.events.push({tick:this.tick,type:'combat-windup',fighterId:a.id,strikeKind:kind,segmentId:strikeSource(kind,side,a.segments,a.limbs),proneStrike:prone});
+      this.events.push({tick:this.tick,type:'combat-windup',fighterId:a.id,strikeKind:kind,segmentId:this.physicalSource(a,strikeSource(kind,side,a.segments,a.limbs)),proneStrike:prone});
     }
   }
 
@@ -830,7 +845,7 @@ export class LabSimulationCore implements SimulationCore {
           if(best&&startAttack(kind,best)){
             a.manualKickUntil=0;
             a.behavior.started(this.tick,a.strike.cooldownTicks);
-            this.events.push({tick:this.tick,type:'combat-windup',fighterId:a.id,targetId:target.id,segmentId:strikeSource(kind,best.side,a.segments,a.limbs),strikeKind:kind,proneStrike:prone,...(best.crouch?{crouchStrike:true}:{}),...(best.pounce?{pounceStrike:true}:{}),...(a.strike.punch?.secondary?{secondaryTargetId:a.strike.punch.secondary.targetId,secondarySourceSegment:strikeSource(a.strike.punch.secondary.kind,a.strike.punch.secondary.side,a.segments,a.limbs)}:{})});break;
+            this.events.push({tick:this.tick,type:'combat-windup',fighterId:a.id,targetId:target.id,segmentId:this.physicalSource(a,strikeSource(kind,best.side,a.segments,a.limbs)),strikeKind:kind,proneStrike:prone,...(best.crouch?{crouchStrike:true}:{}),...(best.pounce?{pounceStrike:true}:{}),...(a.strike.punch?.secondary?{secondaryTargetId:a.strike.punch.secondary.targetId,secondarySourceSegment:this.physicalSource(a,strikeSource(a.strike.punch.secondary.kind,a.strike.punch.secondary.side,a.segments,a.limbs))}:{})});break;
           }
         }
         if(selected){
@@ -842,7 +857,7 @@ export class LabSimulationCore implements SimulationCore {
             a.lastKind=kind;a.lastContact=best.contactId;a.variety.committed(kind,best);
             if(raiding)a.raid.committed(this.tick,target.id);
             a.behavior.started(this.tick,a.strike.cooldownTicks);
-            this.events.push({tick:this.tick,type:'combat-windup',fighterId:a.id,targetId:target.id,segmentId:strikeSource(kind,best.side,a.segments,a.limbs),strikeKind:kind,proneStrike:prone,...(best.crouch?{crouchStrike:true}:{}),...(best.pounce?{pounceStrike:true}:{}),...(a.strike.punch?.secondary?{secondaryTargetId:a.strike.punch.secondary.targetId,secondarySourceSegment:strikeSource(a.strike.punch.secondary.kind,a.strike.punch.secondary.side,a.segments,a.limbs)}:{})});
+            this.events.push({tick:this.tick,type:'combat-windup',fighterId:a.id,targetId:target.id,segmentId:this.physicalSource(a,strikeSource(kind,best.side,a.segments,a.limbs)),strikeKind:kind,proneStrike:prone,...(best.crouch?{crouchStrike:true}:{}),...(best.pounce?{pounceStrike:true}:{}),...(a.strike.punch?.secondary?{secondaryTargetId:a.strike.punch.secondary.targetId,secondarySourceSegment:this.physicalSource(a,strikeSource(a.strike.punch.secondary.kind,a.strike.punch.secondary.side,a.segments,a.limbs))}:{})});
           }
         }
       }
@@ -865,7 +880,7 @@ export class LabSimulationCore implements SimulationCore {
           const foe=this.actors.find(b=>b.id===channel.targetId&&!b.fixed);
           if(!foe||!channel.targetSegment||sensing&&!visibleIds.includes(foe.id))continue;
           const part=this.actorPose(foe).find(p=>p.id===channel.targetSegment);
-          const shoulder=this.actorPose(a).find(p=>p.id===strikeOrigin(channel.kind??'arm',channel.side,a.limbs));
+          const shoulder=this.actorPose(a).find(p=>p.id===this.physicalSource(a,strikeOrigin(channel.kind??'arm',channel.side,a.limbs)));
           if(part&&shoulder)a.strike.track(this.tick,closestAim(shoulder.a,part),channel.targetId);
         }
         if(a.authored?.stalk){a.gazeFocus=a.strike.punch?.aim??punch.aim;
@@ -904,7 +919,7 @@ export class LabSimulationCore implements SimulationCore {
         return targets.flatMap(b=>{
         if(b.fixed||b===a||!a.strike.canContact(b.id)||!this.navigation.clear(a,b))return [];
         const b0=previous.get(b.id),b1=current.get(b.id);if(!b0||!b1)return [];
-        const contact=firstStrikeContactDetail(a0,a1,b0,b1,channel.side,channel.kind??'arm',undefined,a.limbs);
+        const contact=firstStrikeContactDetail(a0,a1,b0,b1,channel.side,channel.kind??'arm',undefined,a.body?.layout??a.limbs);
         return contact?[{b,contact,channel}]:[];
         });
       }).sort((l,r)=>l.contact.time-r.contact.time||l.b.id-r.b.id);
@@ -988,7 +1003,7 @@ export class LabSimulationCore implements SimulationCore {
         const crawlInput=crawling&&a.knockdown.phase==='down'?Math.hypot(dx,dz):0;
         const crawlSpeed=.55*Math.min(1,crawlInput);
         const planted=a.gait.crawlWhileDown(dt,crawlSpeed/a.scale,Math.atan2(dx,-dz),a.yaw,mobility,
-          ()=>this.worldPose(this.actorPose(a,false,true),1/a.scale));
+          ()=>this.worldPose(this.actorPose(a,false,true,false,!!a.body),1/a.scale));
         if(planted){
           const scale=crawlSpeed*dt/crawlInput;
           const next=this.navigation.move(a,{x:a.x+dx*scale,z:a.z+dz*scale});
@@ -1110,7 +1125,7 @@ export class LabSimulationCore implements SimulationCore {
        const full=a.gait.pose(a.id,root,a.yaw,this.tick*FIXED_DT,false,a.authored?.stalk?a.perception.gaze(a.yaw)-a.yaw:0,a.authored?.stalk?a.impact.reaction:undefined,a.gazePitch.pitch);
        const parts=full.filter(p=>a.segments.includes(p.id));
       const world=this.worldPose(parts,a.scale);
-      const support=analyzeSupport(this.gradeContact?.(world,a.baseY)??world,(x,z)=>this.ground(a,x,z));
+      const support=analyzeSupport(a.body?this.actorPose(a):this.gradeContact?.(world,a.baseY)??world,(x,z)=>this.ground(a,x,z));
       const onset=a.authored?.stalk&&a.scale!==1&&!mobility.prone?(parts.length===full.length?this.actorPose(a,true,false,false,true):full):null;
       if(combatBalance)this.startCombatFall(a,a.x-old[0],a.z-old[1],displacement,support.margin);
       else if(a.knockdown.observe(displacement,support.margin,true)){
@@ -1160,7 +1175,7 @@ export class LabSimulationCore implements SimulationCore {
     });
     const rigSegments=this.actors.map(a=>{
       const pose=this.actorPose(a);
-      if(a.id!==this.winnerId||this.victoryStart===null)return this.copyPose(pose);
+      if(a.body||a.id!==this.winnerId||this.victoryStart===null)return this.copyPose(pose);
       const elapsed=this.tick-this.victoryStart;
       if(elapsed<=0||elapsed>=VICTORY_TICKS)return this.copyPose(pose);
       const celebratory=victoryPose(this.worldPose(pose,1/a.scale),a.yaw,elapsed,this.gaitGround(a));
@@ -1168,7 +1183,7 @@ export class LabSimulationCore implements SimulationCore {
     });
     const supports=rigSegments.map((parts,i)=>analyzeSupport(parts.map(physicalCapsule),(x,z)=>this.ground(this.actors[i]!,x,z)));
     return {tick:this.tick,elapsedSeconds:this.tick*FIXED_DT,fighterIds,roots,
-      segmentIds:this.actors.map(a=>Object.freeze([...a.segments])),
+      segmentIds:this.actors.map(a=>Object.freeze([...a.physicalIds])),
       mobilityModes:this.actors.map(a=>mobilityFor(a.segments,a.limbs).mode),
       postures:this.actors.map(a=>a.gait.posture),
       bodyTerrainStates:this.actors.map(a=>a.terrainOnly),
@@ -1187,14 +1202,14 @@ export class LabSimulationCore implements SimulationCore {
       hunts:this.actors.map(a=>a.hunt.snapshot()),
       raids:this.actors.map(a=>a.raid.snapshot()),
       patientTraits:this.actors.map(a=>a.behavior.snapshot()),
-      strikes:this.actors.map(a=>a.strike.snapshot(this.tick)),fight:{ended:this.fightEnded,winnerId:this.winnerId},
+      strikes:this.actors.map(a=>{const q=a.strike.snapshot(this.tick);return a.body?{...q,source:q.source===null?null:a.body.physicalId(q.source),...(q.secondarySource?{secondarySource:a.body.physicalId(q.secondarySource)}:{})}:q;}),fight:{ended:this.fightEnded,winnerId:this.winnerId},
       stamina:this.actors.map(a=>a.stamina.snapshot()),
       health:this.actors.map(a=>a.health.snapshot()),distress:this.actors.map(a=>a.distress.snapshot()),
       lifeStates:this.actors.map(a=>a.fixed?'incapacitated':'active'),
       balanceStates:this.actors.map(a=>a.knockdown.phase),
       stepCounts:this.actors.map(a=>a.gait.stepCount),footStates:this.actors.map(a=>a.gait.footStates.map(f=>({...f,point:this.scalePoint(f.point,a.scale),target:this.scalePoint(f.target,a.scale)}))),
       hopHeights:this.actors.map(a=>a.gait.hopHeight*a.scale),hopPhases:this.actors.map(a=>a.gait.hopPhase),
-      damageStats:{hits:this.hitCount,detached:this.detachedCount}, collisionStats:{...this.collisionStats}, rigVersion:2, rigSegments,supports,crawlAnchors:rigSegments.map((parts,i)=>this.actors[i]!.fixed?[]:this.actors[i]!.gait.crawlAnchors(this.worldPose(parts,1/this.actors[i]!.scale)).map(c=>({...c,point:this.scalePoint(c.point,this.actors[i]!.scale)}))),residualTraction:rigSegments.map((parts,i)=>this.actors[i]!.fixed?null:this.actors[i]!.gait.residualSupport(this.worldPose(parts,1/this.actors[i]!.scale)))};
+      damageStats:{hits:this.hitCount,detached:this.detachedCount}, collisionStats:{...this.collisionStats}, rigVersion:2, rigSegments,supports,crawlAnchors:rigSegments.map((parts,i)=>this.actors[i]!.fixed||this.actors[i]!.body?[]:this.actors[i]!.gait.crawlAnchors(this.worldPose(parts,1/this.actors[i]!.scale)).map(c=>({...c,point:this.scalePoint(c.point,this.actors[i]!.scale)}))),residualTraction:rigSegments.map((parts,i)=>this.actors[i]!.fixed||this.actors[i]!.body?null:this.actors[i]!.gait.residualSupport(this.worldPose(parts,1/this.actors[i]!.scale)))};
   }
   drainEvents(): readonly SimulationEvent[] { this.requireReady(); const events=this.events;this.events=[];return events; }
   dispose(): void { this.ready=false; this.mounds=new TerrainMounds(); this.actors=[];this.flights=[]; this.tick=0;this.handoffPrevious=null;this.handoffTick=-1; this.rng=0;this.oilMarks=[];this.events=[];this.episodes.reset(); }

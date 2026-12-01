@@ -1,3 +1,4 @@
+import {STANDARD_ANATOMY} from '../rig/anatomy.js';
 import type {AuthoredMotion} from '../rig/authored-motion.js';
 import type { PhysicsSegmentPose } from '../types.js';
 import { closestAim,type PunchChoice } from './punch-choice.js';
@@ -14,7 +15,7 @@ export function chooseExtra(pose:readonly PhysicsSegmentPose[],ids:readonly stri
  // A grounded victim has its head, torso and arms at foot height.
  // Keep the accepted standing-victim target order; only broaden the grounded case.
  const candidates=kind==='leg'&&groundTarget?[...targets,...victim.map(p=>p.id).filter(id=>!targets.includes(id))]:targets;
- for(const id of candidates){
+ for(const id of [...candidates,...victim.map(p=>p.id).filter(id=>!STANDARD_ANATOMY.get(id)&&!candidates.includes(id))]){
   if(!eligible(id))continue;
   const part=victim.find(v=>v.id===id);if(!part)continue;
   const sides=kind==='head'?['L'] as const:['L','R'] as const;
