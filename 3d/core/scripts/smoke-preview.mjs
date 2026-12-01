@@ -189,6 +189,16 @@ try{
  await page.locator('#audio-settings-close').click();
  await mixedReticle.waitFor({state:'hidden'});
  await page.waitForFunction(()=>document.getElementById('stats')?.dataset.camera==='corner-1');
+ for(const [type,segments] of [['brute','18'],['long','20']]){
+  await page.goto(base+'/3d/lab-next/rig.html?scenario=duel-boss-'+type+'&seed=7&poses=stock&player=0',{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>document.getElementById('stats')?.dataset.state==='running'&&Number(document.getElementById('stats')?.dataset.tick)>2,{},{timeout:45000});
+  assert.equal(await page.locator('#stats').getAttribute('data-boss-segments'),segments);
+  assert.equal(await page.locator('#stats').getAttribute('data-boss-endurance'),'70');
+  assert.equal(await page.locator('#stats').getAttribute('data-segment-geometry'),'mixed-fallback');
+  assert.equal(await page.locator('#stats').getAttribute('data-camera'),'gopro');
+  assert.equal(await page.locator('#combat-hud').isVisible(),true);
+  assert.equal(await page.locator('#control-patient').inputValue(),'0');
+ }
  await page.goto(base+'/3d/lab-next/rig.html',{waitUntil:'domcontentloaded'});
  try{
   await page.waitForFunction(()=>document.getElementById('stats')?.dataset.state==='running'&&Number(document.getElementById('stats')?.dataset.tick)>2,{},{timeout:45000});

@@ -19,7 +19,7 @@ test('two articulated bosses fight with actual dimensions, damage and sources in
    c.initialize(fixture(name,.85));const initial=c.getSnapshot(),events=[];
    assert.equal(initial.health[1].baseEndurance,70);assert.equal(initial.health[0].baseEndurance,35);
    assert.equal(initial.rigSegments[1].length,doc.segments.length);assert.equal(initial.supports[1].contacts.length,2);
-   for(let i=0;i<180;i++){c.step(FIXED_DT,{commands:[cmd(0,{attack:i%60===1,attackKind:'arm'}),cmd(1,{attack:i%60===1,attackKind:'arm'})]});events.push(...c.drainEvents());}
+   for(let i=0;i<180;i++){c.step(FIXED_DT,{commands:[cmd(0,{attack:i%60===1,attackKind:'arm'}),cmd(1,{attack:i%60===1,attackKind:'arm',player:{yawDelta:0,pitch:-.45,crouch:false}})]});events.push(...c.drainEvents());}
    assert.ok(events.some(e=>e.type==='fighter-damaged'&&e.attackerId===0&&e.fighterId===1),name);
    assert.ok(events.some(e=>e.type==='fighter-damaged'&&e.attackerId===1&&e.fighterId===0),name);
    assert.ok(events.filter(e=>e.type==='strike-contact'&&e.attackerId===1).every(e=>doc.segments.some(p=>p.id===e.sourceSegment)));
