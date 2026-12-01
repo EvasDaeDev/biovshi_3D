@@ -91,6 +91,7 @@ const rig=await readFile(resolve(lab,'rig.html'),'utf8');
 const editor=await readFile(resolve(lab,'pose-editor.html'),'utf8');
 const unitRig=await readFile(resolve(lab,'unit-rig.html'),'utf8');
 const unitDuel=await readFile(resolve(lab,'unit-duel.html'),'utf8');
+const mixedMatch=await readFile(resolve(lab,'mixed-match.html'),'utf8');
 const play=await readFile(resolve(lab,'play.html'),'utf8');
 const tower=await readFile(resolve(lab,'tower.html'),'utf8');
 const map=await readFile(resolve(lab,'index.html'),'utf8');
@@ -98,6 +99,7 @@ await writeFile(resolve(lab,'rig.html'),rig.replaceAll('./vendor/',prefix+'vendo
 await writeFile(resolve(lab,'pose-editor.html'),editor.replaceAll('./vendor/',prefix+'vendor/').replace('src="./pose-editor.js"','src="'+prefix+'pose-editor.js"'));
 await writeFile(resolve(lab,'unit-rig.html'),unitRig.replaceAll('./vendor/',prefix+'vendor/').replace('src="./unit-rig.js"','src="'+prefix+'unit-rig.js"'));
 await writeFile(resolve(lab,'unit-duel.html'),unitDuel.replaceAll('./vendor/',prefix+'vendor/').replace('src="./unit-duel.js"','src="'+prefix+'unit-duel.js"'));
+await writeFile(resolve(lab,'mixed-match.html'),mixedMatch.replaceAll('./vendor/',prefix+'vendor/').replace('href="./combat-hud.css"','href="'+prefix+'combat-hud.css"').replace('src="./mixed-match.js"','src="'+prefix+'mixed-match.js"'));
 await writeFile(resolve(lab,'play.html'),play.replace('src="./play.js"','src="'+prefix+'play.js"').replace('src="./menu-audio.js"','src="'+prefix+'menu-audio.js"').replace('href="./audio-settings.css"','href="'+prefix+'audio-settings.css"').replaceAll('href="./menu-','href="'+prefix+'menu-').replace('href="./menu.css"','href="'+prefix+'menu.css"'));
 await writeFile(resolve(lab,'tower.html'),tower.replace('src="./tower.js"','src="'+prefix+'tower.js"').replace('src="./menu-audio.js"','src="'+prefix+'menu-audio.js"').replaceAll('href="./menu-','href="'+prefix+'menu-').replace('href="./menu.css"','href="'+prefix+'menu.css"').replace('href="./audio-settings.css"','href="'+prefix+'audio-settings.css"'));
 await writeFile(resolve(lab,'index.html'),map.replace('src="./main.js"','src="'+prefix+'main.js"'));

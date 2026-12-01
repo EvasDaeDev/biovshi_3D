@@ -155,6 +155,39 @@ try{
  assert.equal(await page.locator('#duel-state').getAttribute('data-detached-dynamic'),'0');
  await page.locator('#reset-duel').click();await page.waitForFunction(()=>document.getElementById('duel-state')?.dataset.state==='ready'&&document.getElementById('duel-state')?.dataset.tick==='0');
  assert.equal(await page.locator('#duel-state').getAttribute('data-falls'),'0');
+ await page.goto(base+'/3d/lab-next/mixed-match.html',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>['ready','error'].includes(document.getElementById('stats')?.dataset.state),{},{timeout:45000});
+ assert.equal(await page.locator('#stats').getAttribute('data-state'),'ready',await page.locator('#stats').textContent());
+ assert.equal(await page.locator('#stats').getAttribute('data-fighters'),'4');
+ assert.equal(await page.locator('#stats').getAttribute('data-camera'),'gopro');
+ assert.equal(await page.locator('#combat-hud').isVisible(),true);
+ const mixedReticle=page.locator('#player-reticle');
+ await mixedReticle.waitFor({state:'visible'});
+ const centered=async()=>{const r=await mixedReticle.boundingBox(),v=page.viewportSize();assert.ok(r&&Math.abs(r.x+r.width/2-v.width/2)<.5&&Math.abs(r.y+r.height/2-v.height/2)<.5);};
+ await centered();
+ await page.locator('#audio-settings-open').click();
+ await page.locator('#camera-mode').selectOption('third-person');
+ await page.locator('#audio-settings-close').click();
+ await page.waitForFunction(()=>document.getElementById('stats')?.dataset.camera==='third-person');
+ await centered();
+ await page.locator('#mixed-play').click();
+ await page.waitForFunction(()=>Number(document.getElementById('stats')?.dataset.tick)>2,{},{timeout:30000});
+ const mixedOrigin=await page.locator('#stats').evaluate(e=>[Number(e.dataset.x),Number(e.dataset.z)]);
+ await page.keyboard.down('KeyW');
+ try{await page.waitForFunction(([x,z])=>{const d=document.getElementById('stats').dataset;return Math.hypot(Number(d.x)-x,Number(d.z)-z)>.04;},mixedOrigin,{timeout:30000});}
+ finally{await page.keyboard.up('KeyW');}
+ await page.keyboard.press('KeyJ');
+ await page.waitForFunction(()=>Number(document.getElementById('stats')?.dataset.attackRequests)>0);
+ await page.keyboard.press('Escape');
+ await page.locator('#audio-settings').waitFor({state:'visible'});
+ await page.waitForFunction(()=>document.getElementById('stats')?.dataset.paused==='true');
+ const mixedPausedTick=await page.locator('#stats').getAttribute('data-tick');
+ await page.waitForTimeout(150);
+ assert.equal(await page.locator('#stats').getAttribute('data-tick'),mixedPausedTick);
+ await page.locator('#camera-mode').selectOption('corner-1');
+ await page.locator('#audio-settings-close').click();
+ await mixedReticle.waitFor({state:'hidden'});
+ await page.waitForFunction(()=>document.getElementById('stats')?.dataset.camera==='corner-1');
  await page.goto(base+'/3d/lab-next/rig.html',{waitUntil:'domcontentloaded'});
  try{
   await page.waitForFunction(()=>document.getElementById('stats')?.dataset.state==='running'&&Number(document.getElementById('stats')?.dataset.tick)>2,{},{timeout:45000});
