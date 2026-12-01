@@ -40,7 +40,13 @@ export function coordinatedStrikeBody(pose:readonly PhysicsSegmentPose[],p:Punch
  const stump=kind==='arm'&&!pose.some(v=>v.id===p.side+'.hand');
  const armBend=-((planted?.30:.22)+low)*(stump?(pose.some(v=>v.id===p.side+'.lowerArm')?.72:.50):1);
  const edit=motion.torso?.[slot];
- const bend=amount*(kind==='head'?-.26:kind==='arm'?armBend:.20)-Math.max(0,amount)*(edit?.spine??0);
+ // Additional forward articulation for the scaled boss's low single
+ // arm/head strikes, using the existing torso transform and source IK.
+ // Preserve the approved sweep, kick, pounce and dual-channel trajectories.
+ const leanOrigin=kind==='head'?pose.find(v=>v.id==='neck')?.a??shoulder:shoulder;
+ const supported=motion.bossForwardLean&&kind!=='leg'&&!p.sweep&&!p.secondary&&!p.pounce&&!p.crouch&&!p.airborne&&!p.quickWindup&&['L','R'].every(side=>pose.some(v=>v.id===side+'.foot'));
+ const extraLean=supported?Math.max(0,amount)*clamp((leanOrigin[1]-p.aim[1]-.25)*1.2,0,1)*(kind==='head'?Math.PI/9:Math.PI/15):0;
+ const bend=amount*(kind==='head'?-.26:kind==='arm'?armBend:.20)-Math.max(0,amount)*(edit?.spine??0)-extraLean;
  const baseYaw=kind==='leg'?turn:kind==='head'?side*amount*.08:turn*(planted?.34:.45);
  const body=(point:Vec3):Vec3=>{
   const local=yaw(sub(point,pivot),p.yaw);

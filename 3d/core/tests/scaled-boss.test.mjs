@@ -4,7 +4,8 @@ import {buildLocationCatalog} from '../scripts/catalog-locations.mjs';
 import {LabSimulationCore,createAuthoredCombatConfig,FIXED_DT} from '../dist/index.js';
 import {scaledBossFighter} from '../dist/session/scaled-boss.js';
 import {BossTactics,bossSweepTarget,BOSS_ATTACK_PAUSE_TICKS} from '../dist/combat/boss-tactics.js';
-import {StrikeState} from '../dist/combat/strike.js';
+import {StrikeState,punchPose} from '../dist/combat/strike.js';
+import {actorMotionResolver} from '../dist/session/actor-motion.js';
 import {PatientBehavior} from '../dist/combat/patient-profile.js';
 const {ring}=await buildLocationCatalog(),base=createAuthoredCombatConfig(7,ring,2);
 const cmd=(id,extra={})=>({fighterId:id,forward:0,turn:0,sprint:false,player:{yawDelta:0,pitch:0,crouch:false},...extra});
@@ -95,4 +96,25 @@ test('both actors regenerate stamina during actual recovery phase, not windup or
   }
   assert.ok(recoveries.every(v=>v>0),String(recoveries));
  }finally{c.dispose();}
+});
+
+test('scaled low strikes bend the real body with fixed lengths and bounded support drift',()=>{
+ const c=new LabSimulationCore(),scale=base.patientScale*1.5;let pose;
+ try{c.initialize(fixture(4));pose=c.getSnapshot().rigSegments[1].map(p=>({...p,a:p.a.map(v=>v/scale),b:p.b.map(v=>v/scale),radius:p.radius/scale}));}finally{c.dispose();}
+ const resolve=actorMotionResolver(base.patientScale,ring.patientPoses),motion=resolve(base.fighters[0]).authored,boss=resolve(fixture(4).fighters[1]).authored;
+ assert.equal(boss.bossForwardLean,true);assert.equal(motion.bossForwardLean,undefined);assert.equal(resolve(base.fighters[0]).authored,motion);
+ const part=(p,id)=>p.find(x=>x.id===id),len=p=>Math.hypot(...p.a.map((v,i)=>v-p.b[i]));
+ for(const kind of ['arm','head']){
+  const id=kind==='head'?'head':'L.upperArm',origin=part(pose,kind==='head'?'neck':'L.upperArm').a,p={kind,side:'L',targetId:0,aim:[origin[0],origin[1]-1,origin[2]+.8],start:0,yaw:Math.PI};
+  const sample=(t,m)=>punchPose(pose,p,t,()=>0,m);
+  assert.deepEqual(sample(0,boss),sample(0,motion));assert.deepEqual(sample(48,boss),sample(48,motion));
+  const normal=part(sample(31,motion),id),lean=part(sample(31,boss),id);
+  assert.ok((normal.a[1]-lean.a[1])*scale>.08);assert.ok(lean.a[2]>normal.a[2]);
+  for(let t=1;t<48;t++){
+   const n=sample(t,motion),b=sample(t,boss);
+   for(const x of b){const y=part(n,x.id);assert.ok(Math.abs(len(x)-len(y))<1e-6,x.id);if(x.id.endsWith('.foot')){const drift=Math.hypot(...x.a.map((v,i)=>v-y.a[i]))*scale;assert.ok(drift<.005,String(drift));}}
+  }
+  for(const extra of [{kind:'arm',sweep:true},{kind:'leg'},{kind:'head',pounce:true},{kind:'arm',airborne:true},{kind:'arm',quickWindup:true},{kind:'arm',crouch:true},{kind:'arm',secondary:{kind:'arm',side:'R',targetId:2,aim:p.aim}}])assert.deepEqual(punchPose(pose,{...p,...extra},31,()=>0,boss),punchPose(pose,{...p,...extra},31,()=>0,motion));
+  const damaged=pose.filter(x=>x.id!=='L.foot');assert.deepEqual(punchPose(damaged,p,31,()=>0,boss),punchPose(damaged,p,31,()=>0,motion));
+ }
 });

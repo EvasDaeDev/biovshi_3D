@@ -20,7 +20,8 @@ export function actorMotionResolver(defaultScale:number,source:PoseDocument|unde
     cache.set(fighter.patientPoses,authored);
    }
   }
-  return {scale,authored};
+  // Do not mutate the cached authored motion shared by ordinary patients.
+  return {scale,authored:fighter.bossTactics===true&&authored?{...authored,bossForwardLean:true}:authored};
  };
  return Object.assign(resolve,{authoredStalk});
 }
