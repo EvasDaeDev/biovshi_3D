@@ -53,6 +53,10 @@ export interface FighterDefinition {
   /** Optional validated per-actor resource. U1a supports only nominal P4
    * geometry/topology; authored world poses still own visual dimensions. */
   readonly unitAnatomy?: UnitAnatomyDocument;
+  /** Optional per-actor P4 world scale and authored pose resource. The
+   * world defaults remain compatible; U1b validates a bounded override. */
+  readonly patientScale?: number;
+  readonly patientPoses?: PoseDocument;
   /** Optional native effective points and behavioral temperament. */
   readonly profile?: PatientProfile;
   /** Optional presentation-only model and name; old configs retain dummy02. */
