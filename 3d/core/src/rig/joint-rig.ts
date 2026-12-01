@@ -39,6 +39,20 @@ const rotate=(angles:Vec3):Basis=>{
  return {x:fn(identity.x),y:fn(identity.y),z:fn(identity.z)};
 };
 const compose=(a:Basis,b:Basis):Basis=>({x:apply(a,b.x),y:apply(a,b.y),z:apply(a,b.z)});
+const dot=(a:Vec3,b:Vec3)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+/** Direction-only target, in the parent's composed bind basis. Axial
+ * twist is deliberately zero; a capsule axis cannot determine roll.
+ * A hinge chooses the reachable angle with the closest periodic X angle. */
+function directionAngles(d:Vec3,basis:Basis,def:JointDefinition):Vec3{
+ const n=Math.hypot(...d),v:Vec3=[dot(d,basis.x)/n,dot(d,basis.y)/n,dot(d,basis.z)/n];
+ const x=Math.hypot(v[1],v[2])>1e-10?Math.atan2(v[2],v[1]):0;
+ let best=0,score=-Infinity;
+ for(const a of [x,x+2*Math.PI,x-2*Math.PI]){
+  const c=Math.max(def.min[0],Math.min(def.max[0],a)),s=Math.cos(c-x);
+  if(s>score){best=c;score=s;}
+ }
+ return [best,0,Math.asin(Math.max(-1,Math.min(1,-v[0])))];
+}
 interface CompiledJoint {
  readonly def:JointDefinition;
  readonly bind:Basis;
@@ -80,10 +94,22 @@ export class JointRig {
  solve(root:Vec3,angles:ReadonlyMap<string,Vec3>=new Map()):JointPose{
   if(!vec(root))throw Error('Invalid joint rig root');
   for(const [id,value] of angles)if(!this.joints.has(id)||!vec(value))throw Error('Invalid joint request: '+id);
+  return this.evaluate(root,angles);
+ }
+ /** Reuse the FK graph and clamp every joint. Desired axes are in rig
+  * coordinates, not local joint angles; impossible axes are approximated.
+  * Unspecified joints retain bind. No IK, foot contact or motion state. */
+ solveDirected(root:Vec3,directions:ReadonlyMap<string,Vec3>):JointPose{
+  if(!vec(root))throw Error('Invalid joint rig root');
+  for(const [id,value] of directions)if(!this.joints.has(id)||!vec(value)||!Number.isFinite(Math.hypot(...value))||Math.hypot(...value)<1e-8)throw Error('Invalid joint direction: '+id);
+  return this.evaluate(root,undefined,directions);
+ }
+ private evaluate(root:Vec3,angles?:ReadonlyMap<string,Vec3>,directions?:ReadonlyMap<string,Vec3>):JointPose{
   const frames=new Map<string,JointFrame>(),parts=new Map<string,PhysicsSegmentPose>();
   for(const {def,bind,link,part} of this.ordered){
-   const local=this.clamp(def.id,angles.get(def.id)??zero);
    const parent=link.parent===null?undefined:frames.get(link.parent)!;
+   const desired=directions?.get(def.id);
+   const local=this.clamp(def.id,desired?directionAngles(desired,compose(parent??identity,bind),def):angles?.get(def.id)??zero);
    const basis=compose(parent??identity,compose(bind,rotate(local)));
    let pivot:Vec3=[...root];
    if(parent){
