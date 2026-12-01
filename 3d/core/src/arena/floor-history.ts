@@ -8,12 +8,13 @@ export const FLOOR_OIL_LIMIT=2000;
 export interface FloorVec3 {readonly x:number;readonly y:number;readonly z:number}
 export interface FloorRotation extends FloorVec3 {readonly w:number}
 export interface FloorMound {readonly id:string;readonly source:'segment'|'branch'|'body';readonly x:number;readonly z:number;readonly radius:number;readonly height:number}
-export interface FloorVisual {readonly id:string;readonly fighterId:number;readonly segmentId:string;readonly settled:true;readonly length:number;readonly radius:number;readonly position:FloorVec3;readonly rotation:FloorRotation;readonly portrait?:string;readonly unitType?:UnitType}
+export interface FloorVisual {readonly id:string;readonly fighterId:number;readonly segmentId:string;readonly settled:true;readonly length:number;readonly radius:number;readonly position:FloorVec3;readonly rotation:FloorRotation;readonly portrait?:string;readonly unitType?:UnitType;readonly unitId?:string}
 export interface FloorOilMark {readonly id:string;readonly fighterId:number;readonly tick:number;readonly point:readonly [number,number,number];readonly radius?:number}
 export interface FloorHistory {readonly schemaVersion:1;readonly arenaId:string;readonly mounds:readonly FloorMound[];readonly visuals:readonly FloorVisual[];readonly oilMarks:readonly FloorOilMark[]}
 type RecordValue=Record<string,unknown>;
 const object=(v:unknown):v is RecordValue=>typeof v==='object'&&v!==null&&!Array.isArray(v);
 const number=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
+const unitId=(v:unknown):v is string=>typeof v==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$/.test(v);
 const positive=(v:unknown):v is number=>number(v)&&v>0;
 const vec=(v:unknown):FloorVec3=>{
  if(!object(v)||!number(v.x)||!number(v.y)||!number(v.z))throw new RangeError('Invalid floor vector');
@@ -43,12 +44,13 @@ export function readFloorHistory(input:unknown,arenaId:string):FloorHistory{
  });
  const visuals:FloorVisual[]=input.visuals.map((raw:unknown,i:number)=>{
   if(!object(raw)||!Number.isSafeInteger(raw.fighterId)||Number(raw.fighterId)<0||
-     typeof raw.segmentId!=='string'||!raw.segmentId||raw.segmentId.length>64||
+     typeof raw.segmentId!=='string'||!raw.segmentId||raw.segmentId.length>(unitId(raw.unitId)?80:64)||
      raw.settled!==true||!number(raw.length)||raw.length<0||raw.length>4||
      !positive(raw.radius)||raw.radius>1)throw new RangeError('Invalid archived visual anatomy');
   return {id:'floor:v:'+i,fighterId:raw.fighterId as number,segmentId:raw.segmentId,
     settled:true,length:raw.length,radius:raw.radius,position:vec(raw.position),rotation:quat(raw.rotation),
     ...(isUnitType(raw.unitType)?{unitType:raw.unitType}:{}),
+    ...(unitId(raw.unitId)?{unitId:raw.unitId}:{}),
     ...(raw.segmentId==='head'&&typeof raw.portrait==='string'&&raw.portrait.length<=255&&
      /^[^/\\]+\.(webp|png|jpe?g|avif)$/i.test(raw.portrait)?{portrait:raw.portrait}:{})};
  });

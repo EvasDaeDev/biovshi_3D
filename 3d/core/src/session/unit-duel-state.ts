@@ -1,4 +1,6 @@
 import {UnitArena} from '../arena/unit-arena.js';
+import {FLOOR_OIL_LIMIT} from '../arena/floor-history.js';
+import type {OilMark} from '../combat/oil.js';
 import type {NativeLocation} from '../arena/location-adapter.js';
 import {unitAimHit,unitViewDirection,type UnitAim} from '../combat/unit-manual-aim.js';
 import {unitAttackOptions} from '../combat/unit-attack-options.js';
@@ -288,6 +290,7 @@ export class UnitDuelState{
   for(const a of this.actors)this.observe(a,events);
   this.finishResult();return events;
  }
+ floorOilMarks():readonly OilMark[]{return this.actors.flatMap(a=>a.rig.floorOilMarks().map(m=>({...m,fighterId:a.id}))).sort((a,b)=>a.tick-b.tick||a.fighterId-b.fighterId||a.id-b.id).slice(-FLOOR_OIL_LIMIT);}
  snapshot():{readonly tick:number;readonly actors:readonly UnitDuelActorSnapshot[]}{
   return {tick:this.tick,actors:this.actors.map(a=>({id:a.id,rig:a.rig.snapshot(),stamina:a.stamina.snapshot(),strikes:a.strike.snapshot(this.tick),fall:a.fall,intent:a.intent,walk:a.walker?.snapshot()??null,yaw:a.yaw,pressure:a.pressure.snapshot().value,countering:a.countering,recovering:[...a.recovery.map(r=>r.limbId),...(a.kickRecovery?[a.kickRecovery.limbId]:[])],blockedSteps:a.blockedSteps,walkRecovering:a.walkRecovering,relocating:!!a.relocation,targetId:a.targetId,manual:a.manual}))};
  }

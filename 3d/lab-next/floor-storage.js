@@ -59,7 +59,7 @@ function transaction(key,kind,value,{indexedDB=globalThis.indexedDB,timeoutMs=15
  });
 }
 
-function readStoredFloor(input,arenaId){
+export function readStoredFloor(input,arenaId){
  const floor=readFloorHistory(input,arenaId),texture=input.oilTexture;
  if(texture===undefined)return floor;
  if(!(texture instanceof Blob)||texture.type!=='image/png'||texture.size===0||texture.size>17*1024*1024)

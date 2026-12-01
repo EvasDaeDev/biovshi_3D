@@ -1,7 +1,7 @@
 import {boneFrame} from '../rig/bone-frame.js';
 import type {Vec3,PhysicsSegmentPose} from '../types.js';
 import {DamageState,type DamageResult,type HealthSnapshot} from '../combat/damage.js';
-import {OilState,type OilSnapshot} from '../combat/oil.js';
+import {OIL,OilState,type OilMark,type OilSnapshot} from '../combat/oil.js';
 import {analyzeSupport,type SupportState} from '../rig/support.js';
 import type {LimbAvailability} from '../rig/limb-roles.js';
 import {groundedUnitPose,type CompiledUnitAnatomy} from './unit-anatomy.js';
@@ -40,6 +40,7 @@ export class UnitRigState {
  private tick=0;
  private rng:number;
  private emitted=0;
+ private marks:Omit<OilMark,'fighterId'>[]=[];
  private motion:readonly SegmentMotion[]=[];
  private walker:UnitWalk|null=null;
  private combatPose=false;
@@ -99,7 +100,11 @@ export class UnitRigState {
   for(let i=0;i<ticks;i++){
    this.tick++;
    if(this.health.endurance===0)continue;
-   if(this.oil.advance(this.tick,this.active,()=>this.parts,this.random,()=>{this.emitted++;},this.health.chestDestroyed)){
+   if(this.oil.advance(this.tick,this.active,()=>this.parts,this.random,(_id,origin)=>{
+    const point:Vec3=[origin[0],this.ground(origin[0],origin[2]),origin[2]];
+    this.marks.push({id:this.emitted++,tick:this.tick,point});
+    if(this.marks.length>OIL.limit)this.marks.shift();
+   },this.health.chestDestroyed)){
     this.health.finish(this.health.chestDestroyed?'torso-failure':'oil-loss');this.oil.clear();
    }
   }
@@ -137,6 +142,8 @@ export class UnitRigState {
   const angularLimits=this.unit.authoredRest?[]:captureRagdollAngularLimits(this.unit,this.parts,frames,procedural,true).filter(l=>!this.combatPose||!this.unit.limbs.limbs.some(chain=>chain.chain.includes(l.id)));
   return {pose:this.parts.map(p=>({...p,a:[...p.a] as Vec3,b:[...p.b] as Vec3})),motion:this.motion.map(p=>({...p,linear:[...p.linear] as Vec3,angular:[...p.angular] as Vec3})),direction,hinges:captureRagdollHinges(this.unit,this.parts,frames,procedural),angularLimits};
  }
+ /** Copy only for archive/presentation consumers, not every combat snapshot. */
+ floorOilMarks():readonly Omit<OilMark,'fighterId'>[]{return this.marks.map(m=>({...m,point:[...m.point] as Vec3}));}
  snapshot():UnitRigSnapshot{
   const limbs=this.unit.limbs.availability(this.active),support=analyzeSupport(this.parts,this.ground);
   const contacts=new Set(support.contacts.map(c=>c.segmentId));
