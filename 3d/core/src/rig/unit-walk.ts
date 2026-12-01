@@ -64,9 +64,29 @@ export class UnitWalk {
   * narrow-phase body contact check rejects the candidate. No foot target
   * or root translation is committed on rejection. */
  stepChecked(active:readonly string[],direction:UnitWalkDirection,steering:UnitSteering|undefined,accept:(pose:readonly PhysicsSegmentPose[])=>boolean):readonly PhysicsSegmentPose[]|null{
+  return this.checked(()=>this.step(active,direction,steering),accept,!!this.ground);
+ }
+ /** Retract an interrupted step along its original swing, one sample per
+  * tick. The same collision predicate and IK guard apply in reverse. */
+ recoverChecked(active:readonly string[],accept:(pose:readonly PhysicsSegmentPose[])=>boolean):readonly PhysicsSegmentPose[]|null{
+  return this.checked(()=>{
+   const live=new Set(this.unit.limbs.availability(active).filter(l=>l.role==='leg'&&l.support).map(l=>l.id));
+   if(!this.swing||!live.has(this.swing.id)||live.size<2)return this.step(active,0);
+   const swing=this.swing,feet=this.feet.filter(f=>live.has(f.id)),foot=feet.find(f=>f.id===swing.id)!;
+   const increment=1/(SWING_TICKS*Math.max(1,this.live.size));
+   this.live=live;for(const id of this.targets.keys())if(!live.has(id))this.targets.delete(id);
+   this.distance-=swing.direction*Math.hypot(...swing.delta)*increment;
+   this.translation=[this.translation[0]-swing.delta[0]*increment,this.translation[1]-swing.delta[1]*increment];this.turn-=swing.turn*increment;
+   swing.tick=Math.max(0,swing.tick-1);
+   this.targets.set(foot.id,this.swingTarget(foot,swing,swing.tick/SWING_TICKS));
+   if(swing.tick===0){foot.plant=this.groundFoot(foot,swing.start);this.targets.set(foot.id,foot.plant);this.swing=null;this.liftMargin=null;}
+   return this.balancedPose(active,feet);
+  },accept);
+ }
+ private checked(sample:()=>readonly PhysicsSegmentPose[],accept:(pose:readonly PhysicsSegmentPose[])=>boolean,requireReach=true):readonly PhysicsSegmentPose[]|null{
   const state={swing:this.swing?{...this.swing}:null,preparation:this.preparation?{...this.preparation}:null,preparationStartMargin:this.preparationStartMargin,liftMargin:this.liftMargin,distance:this.distance,translation:this.translation,turn:this.turn,safeOffset:this.safeOffset,steps:this.steps,stopped:this.stopped,live:this.live,targets:new Map(this.targets),offset:this.offset,stanceMargin:this.stanceMargin,priorMargin:this.priorMargin,reachError:this.reachError};
   const plants=this.feet.map(f=>f.plant);
-  const pose=this.step(active,direction,steering);if((!this.ground||this.reachError<1e-6)&&accept(pose))return pose;
+  const pose=sample();if((!requireReach||this.reachError<1e-6)&&accept(pose))return pose;
   Object.assign(this,state);this.feet.forEach((f,i)=>{f.plant=plants[i]!;});return null;
  }
  /** A newly settled cone may change ground under a stationary foot.

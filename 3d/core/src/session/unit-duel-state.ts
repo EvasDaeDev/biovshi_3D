@@ -13,6 +13,7 @@ import {planUnitKickRecovery,UNIT_KICK_RECOVERY_TICKS} from '../rig/unit-kick-re
 import {unitBodyIds,unitBodyPenetration} from '../collision/unit-body-contact.js';
 import {recoverUnitArm,UNIT_ARM_RECOVERY_TICKS} from '../rig/unit-arm-recovery.js';
 import {PatientBehavior,type PatientProfile} from '../combat/patient-profile.js';
+import {ESCAPE,tacticalEscape} from '../combat/escape.js';
 import {CombatPressure} from '../combat/combat-pressure.js';
 import {STAMINA,type StaminaState,type StaminaSnapshot} from '../combat/stamina.js';
 import {UnitFallMonitor,type UnitFallReason} from '../rig/unit-fall-monitor.js';
@@ -26,7 +27,7 @@ export interface UnitDuelActorConfig {
 }
 export interface UnitDuelActorSnapshot {
  readonly id:number;readonly rig:UnitRigSnapshot;readonly stamina:StaminaSnapshot;readonly strikes:readonly UnitStrikeSnapshot[];readonly fall:UnitFallReason|null;
- readonly intent:UnitDuelIntent;readonly walk:UnitWalkSnapshot|null;readonly yaw:number;readonly pressure:number;readonly countering:boolean;readonly recovering:readonly string[];readonly blockedSteps:number;readonly targetId:number|null;readonly manual:boolean;
+ readonly intent:UnitDuelIntent;readonly walk:UnitWalkSnapshot|null;readonly yaw:number;readonly pressure:number;readonly countering:boolean;readonly recovering:readonly string[];readonly blockedSteps:number;readonly walkRecovering:boolean;readonly relocating:boolean;readonly targetId:number|null;readonly manual:boolean;
 }
 export type UnitDuelEvent=
  | {readonly type:'contact';readonly tick:number;readonly attackerId:number;readonly fighterId:number;readonly limbId:string;readonly contact:StrikeContactDetail}
@@ -36,7 +37,7 @@ export interface UnitDuelOptions {readonly location?:NativeLocation;readonly tra
 export interface UnitMoveCommand {readonly direction:UnitWalkDirection;readonly sideways:UnitWalkDirection;readonly turn:number}
 interface ArmRecovery {readonly limbId:string;readonly chain:readonly string[];readonly from:readonly PhysicsSegmentPose[];readonly start:number}
 interface Actor {
- id:number;rig:UnitRigState;base:readonly PhysicsSegmentPose[];stamina:StaminaState;strike:UnitStrikeState;monitor:UnitFallMonitor;damage:number;fall:UnitFallReason|null;sequence:number;profile:UnitCombatProfile;neutral:readonly PhysicsSegmentPose[];walker:UnitWalk|null;spawnYaw:number;yaw:number;resting:boolean;intent:UnitDuelIntent;nextDecision:number;pressure:CombatPressure;countering:boolean;recovery:ArmRecovery[];kickRecovery:{limbId:string;start:number;poses:readonly (readonly PhysicsSegmentPose[])[]}|null;failedRecovery:boolean;bodyIds:ReadonlySet<string>;blockedSteps:number;manual:boolean;targetId:number|null;behavior:PatientBehavior|null;route:{target:number;tick:number;goal:Vec3;waypoint:Vec3}|null;
+ id:number;rig:UnitRigState;base:readonly PhysicsSegmentPose[];stamina:StaminaState;strike:UnitStrikeState;monitor:UnitFallMonitor;damage:number;fall:UnitFallReason|null;sequence:number;profile:UnitCombatProfile;neutral:readonly PhysicsSegmentPose[];walker:UnitWalk|null;spawnYaw:number;yaw:number;resting:boolean;intent:UnitDuelIntent;nextDecision:number;pressure:CombatPressure;countering:boolean;recovery:ArmRecovery[];kickRecovery:{limbId:string;start:number;poses:readonly (readonly PhysicsSegmentPose[])[]}|null;failedRecovery:boolean;bodyIds:ReadonlySet<string>;blockedSteps:number;blockedRun:number;walkRecovering:boolean;stalledTicks:number;relocation:{target:number;goal:Vec3;until:number}|null;manual:boolean;targetId:number|null;behavior:PatientBehavior|null;route:{target:number;tick:number;goal:Vec3;waypoint:Vec3}|null;
 }
 /** Flat-floor diagnostic encounter, optionally moving on its initial lane. Commands choose a limb
  * and aim, the shared sweep alone authorizes combat damage. The caller
@@ -58,7 +59,7 @@ export class UnitDuelState{
    const rig=new UnitRigState(c.unit,c.seed??1,c.offset??[0,0],yaw,this.ground),s=rig.snapshot(),stamina=createUnitStamina(c.unit,s.segments.map(p=>p.id)),monitor=new UnitFallMonitor();
    if(this.arena&&!this.arena.allowsPose(s.segments))throw Error('Invalid arena spawn: '+c.id);
    monitor.observe(s);
-   return {id:c.id,rig,base:s.segments,stamina,strike:new UnitStrikeState(c.unit,stamina,profile.maxChannels,this.ground),monitor,damage:c.damage??1,fall:null,sequence:0,profile,neutral:s.segments,walker:null,spawnYaw:yaw,yaw,resting:false,intent:'hold' as UnitDuelIntent,nextDecision:0,pressure:new CombatPressure(),countering:false,recovery:[],kickRecovery:null,failedRecovery:false,bodyIds:unitBodyIds(c.unit),blockedSteps:0,manual:c.manual===true,targetId:null,behavior:c.patientProfile?new PatientBehavior(c.seed??1,c.id,c.patientProfile):null,route:null};
+   return {id:c.id,rig,base:s.segments,stamina,strike:new UnitStrikeState(c.unit,stamina,profile.maxChannels,this.ground),monitor,damage:c.damage??1,fall:null,sequence:0,profile,neutral:s.segments,walker:null,spawnYaw:yaw,yaw,resting:false,intent:'hold' as UnitDuelIntent,nextDecision:0,pressure:new CombatPressure(),countering:false,recovery:[],kickRecovery:null,failedRecovery:false,bodyIds:unitBodyIds(c.unit),blockedSteps:0,blockedRun:0,walkRecovering:false,stalledTicks:0,relocation:null,manual:c.manual===true,targetId:null,behavior:c.patientProfile?new PatientBehavior(c.seed??1,c.id,c.patientProfile):null,route:null};
   });
  }
  get currentTick():number{return this.tick;}
@@ -104,11 +105,22 @@ export class UnitDuelState{
   const clearance=unitRootClearance(ar)+unitRootClearance(br)+UNIT_MANEUVER.rootPadding;
   const orbit=(this.tick+a.id*53)%UNIT_MANEUVER.orbitPeriod<UNIT_MANEUVER.orbitTicks;
   let destination=goal,preferred=a.profile.preferredGap;
+  // Reuse P3 tacticalEscape only for stalled autonomous navigation. A
+  // manual fighter never receives a substitute input or retreat command.
+  const pad=Math.ceil((unitRootClearance(ar)+.12)*10)/10,others=this.actors.filter(v=>v!==a&&!v.fall).flatMap(v=>{const state=v.rig.snapshot(),center=this.root(v,state),root=state.segments.find(p=>p.id===v.rig.unit.transforms.rootId);return center&&root?[{x:center[0],z:center[2],radius:unitRootClearance(root)}]:[];});
+  const clear=(q:{x:number;z:number})=>(this.arena?this.arena.navigation.reachable({x:origin[0],z:origin[2]},q,pad):Math.max(Math.abs(q.x),Math.abs(q.z))<=UNIT_MANEUVER.arenaHalf-pad)&&others.every(o=>Math.hypot(o.x-q.x,o.z-q.z)>=o.radius+pad);
+  if(a.relocation&&(a.relocation.target!==b.id||this.tick>=a.relocation.until||Math.hypot(origin[0]-a.relocation.goal[0],origin[2]-a.relocation.goal[2])<ESCAPE.arrival||!others.every(o=>Math.hypot(o.x-a.relocation!.goal[0],o.z-a.relocation!.goal[2])>=o.radius+pad)))a.relocation=null;
+  if(a.resting||a.countering)a.relocation=null;
+  if(!a.relocation&&!a.resting&&!a.countering&&a.stalledTicks>=Math.ceil(ESCAPE.stuckSeconds/FIXED_DT)){
+   const side=(a.id+Math.floor(this.tick/150))%2===0?1:-1,q=tacticalEscape({x:origin[0],z:origin[2]},{x:goal[0],z:goal[2]},side,others,clear,this.arena?Math.max(this.arena.location.width,this.arena.location.depth)/2:UNIT_MANEUVER.arenaHalf);
+   a.stalledTicks=0;if(q){a.relocation={target:b.id,goal:[q.x,origin[1],q.z],until:this.tick+Math.ceil(ESCAPE.relocateSeconds/FIXED_DT)};a.route=null;}
+  }
+  if(a.relocation){destination=a.relocation.goal;preferred=.15;}
   if(this.arena){
-   const pad=Math.ceil((unitRootClearance(ar)+.12)*10)/10,start={x:origin[0],z:origin[2]},end={x:goal[0],z:goal[2]};
+   const routeGoal=destination,start={x:origin[0],z:origin[2]},end={x:routeGoal[0],z:routeGoal[2]};
    if(!this.arena.navigation.clear(start,end,pad)){
     const r=a.route;
-    if(!r||r.target!==b.id||this.tick-r.tick>=24||Math.hypot(goal[0]-r.goal[0],goal[2]-r.goal[2])>.25||Math.hypot(origin[0]-r.waypoint[0],origin[2]-r.waypoint[2])<.20)a.route={target:b.id,tick:this.tick,goal,waypoint:this.arena.waypoint(origin,goal,pad)};
+    if(!r||r.target!==b.id||this.tick-r.tick>=24||Math.hypot(routeGoal[0]-r.goal[0],routeGoal[2]-r.goal[2])>.25||Math.hypot(origin[0]-r.waypoint[0],origin[2]-r.waypoint[2])<.20)a.route={target:b.id,tick:this.tick,goal:routeGoal,waypoint:this.arena.waypoint(origin,routeGoal,pad)};
     destination=a.route!.waypoint;preferred=.15;
     if(Math.hypot(destination[0]-origin[0],destination[2]-origin[2])<.025)return {direction:0,sideways:0,turn:0,intent:'hold'};
    }else a.route=null;
@@ -181,7 +193,7 @@ export class UnitDuelState{
   if(a.fall)return;
   const s=a.rig.snapshot(),reason=a.monitor.observe(s).reason??(a.failedRecovery?'unstable':null);
   if(!reason)return;
-  a.fall=reason;a.intent='hold';a.recovery=[];a.kickRecovery=null;a.strike.advance(this.tick,s.segments,s.planted,false);
+  a.fall=reason;a.intent='hold';a.walkRecovering=false;a.relocation=null;a.recovery=[];a.kickRecovery=null;a.strike.advance(this.tick,s.segments,s.planted,false);
   events.push({type:'fall',tick:this.tick,fighterId:a.id,reason,handoff:a.rig.handoff()});
  }
  private damage(a:Actor,segmentId:string,amount:number,attackerId:number|null,events:UnitDuelEvent[]):void{
@@ -231,11 +243,21 @@ export class UnitDuelState{
     a.walker??=new UnitWalk(a.rig.unit,a.neutral,[Math.sin(a.spawnYaw),-Math.cos(a.spawnYaw)],this.ground);
     if(this.arena||maneuver||a.manual||this.actors.length>2){
      const obstacles=this.actors.filter(b=>b!==a&&!b.fall).map(b=>{const parts=b.rig.snapshot().segments;return {parts,ids:b.bodyIds,prior:unitBodyPenetration(a.base,parts,a.bodyIds,b.bodyIds)};});
-     const candidate=a.walker.stepChecked([...live],direction,command??undefined,pose=>(!this.arena||this.arena.allowsStep(a.base,pose))&&obstacles.every(o=>unitBodyPenetration(pose,o.parts,a.bodyIds,o.ids)<=o.prior+1e-7));
-     if(candidate)a.base=candidate;else a.blockedSteps++;
+     const accept=(pose:readonly PhysicsSegmentPose[])=>(!this.arena||this.arena.allowsStep(a.base,pose))&&obstacles.every(o=>unitBodyPenetration(pose,o.parts,a.bodyIds,o.ids)<=o.prior+1e-7);
+     const candidate=a.walkRecovering?a.walker.recoverChecked([...live],accept):a.walker.stepChecked([...live],direction,command??undefined,accept);
+     if(candidate){a.base=candidate;a.blockedRun=0;if(a.walkRecovering&&!this.moving(a)){a.walkRecovering=false;if(!a.manual)a.stalledTicks=Math.ceil(ESCAPE.stuckSeconds/FIXED_DT);}}
+     else{
+      a.blockedSteps++;a.blockedRun++;
+      if(a.blockedRun>=6&&this.moving(a))a.walkRecovering=true;
+      // Do not topple a stationary fighter merely because a wall blocks
+      // input. Only an unsupported raised foot that cannot retract is fatal.
+      if(a.walkRecovering&&a.blockedRun>=60&&a.walker.snapshot().swing)a.failedRecovery=true;
+     }
     }else a.base=a.walker.step([...live],direction,command??undefined);
    }
    const after=a.walker?.snapshot(),travel=(after?.distance??0)-(before?.distance??0),moved=after&&Math.hypot(after.translation[0]-(before?.translation[0]??0),after.translation[1]-(before?.translation[1]??0))>1e-8;
+   const turning=Math.abs((after?.turn??0)-(before?.turn??0))>1e-8;
+   if(!a.manual&&mobile&&maneuver&&!a.walkRecovering){if((moved||turning)&&a.blockedRun===0)a.stalledTicks=0;else if(direction!==0||!!command&&(command.sideways!==0||Math.abs(command.turn)>1e-5))a.stalledTicks++;else if(!a.relocation)a.stalledTicks=0;}
    a.yaw=a.spawnYaw+(after?.turn??0);
    let pose=a.strike.pose(this.tick,a.base);
    for(const r of a.recovery)pose=recoverUnitArm(pose,r.from,r.chain,(this.tick-r.start)/UNIT_ARM_RECOVERY_TICKS);
@@ -266,6 +288,6 @@ export class UnitDuelState{
   this.finishResult();return events;
  }
  snapshot():{readonly tick:number;readonly actors:readonly UnitDuelActorSnapshot[]}{
-  return {tick:this.tick,actors:this.actors.map(a=>({id:a.id,rig:a.rig.snapshot(),stamina:a.stamina.snapshot(),strikes:a.strike.snapshot(this.tick),fall:a.fall,intent:a.intent,walk:a.walker?.snapshot()??null,yaw:a.yaw,pressure:a.pressure.snapshot().value,countering:a.countering,recovering:[...a.recovery.map(r=>r.limbId),...(a.kickRecovery?[a.kickRecovery.limbId]:[])],blockedSteps:a.blockedSteps,targetId:a.targetId,manual:a.manual}))};
+  return {tick:this.tick,actors:this.actors.map(a=>({id:a.id,rig:a.rig.snapshot(),stamina:a.stamina.snapshot(),strikes:a.strike.snapshot(this.tick),fall:a.fall,intent:a.intent,walk:a.walker?.snapshot()??null,yaw:a.yaw,pressure:a.pressure.snapshot().value,countering:a.countering,recovering:[...a.recovery.map(r=>r.limbId),...(a.kickRecovery?[a.kickRecovery.limbId]:[])],blockedSteps:a.blockedSteps,walkRecovering:a.walkRecovering,relocating:!!a.relocation,targetId:a.targetId,manual:a.manual}))};
  }
 }
