@@ -166,8 +166,9 @@ export class UnitDuelState{
   const samples=this.actors.map(a=>a.rig.snapshot());
   for(const [i,a] of this.actors.entries()){if(a.manual||a.fall||this.moving(a)||this.recovering(a)||this.tick<a.nextDecision)continue;
    const b=this.nearest(a,samples);if(!b)continue;
+   a.behavior?.notice(b.id,this.tick);if(a.behavior&&!a.behavior.ready(this.tick))continue;
    if(maneuver){const o=this.root(a,samples[i]!),g=this.root(b,samples[this.actors.indexOf(b)]!);if(!o||!g||Math.abs(angleDelta(Math.atan2(g[0]-o[0],o[2]-g[2]),a.yaw))>.45)continue;}
-   a.nextDecision=this.tick+a.profile.decisionTicks;this.autoAttack(a.id);
+   a.nextDecision=this.tick+a.profile.decisionTicks;if(this.autoAttack(a.id))a.behavior?.started(this.tick,a.profile.decisionTicks);
   }
  }
  private cancelLost(a:Actor):void{
@@ -240,7 +241,7 @@ export class UnitDuelState{
    if(this.recovering(a))a.intent='recover';else if(a.strike.reserved.length)a.intent='attack';else if(command)a.intent=command.intent;
    const before=a.walker?.snapshot();
    if(!a.strike.reserved.length&&!this.recovering(a)&&walking){
-    a.walker??=new UnitWalk(a.rig.unit,a.neutral,[Math.sin(a.spawnYaw),-Math.cos(a.spawnYaw)],this.ground);
+    a.walker??=new UnitWalk(a.rig.unit,a.neutral,[Math.sin(a.spawnYaw),-Math.cos(a.spawnYaw)],this.ground,a.behavior?{movement:a.behavior.traits.movementMultiplier,turning:a.behavior.traits.turnMultiplier}:undefined);
     if(this.arena||maneuver||a.manual||this.actors.length>2){
      const obstacles=this.actors.filter(b=>b!==a&&!b.fall).map(b=>{const parts=b.rig.snapshot().segments;return {parts,ids:b.bodyIds,prior:unitBodyPenetration(a.base,parts,a.bodyIds,b.bodyIds)};});
      const accept=(pose:readonly PhysicsSegmentPose[])=>(!this.arena||this.arena.allowsStep(a.base,pose))&&obstacles.every(o=>unitBodyPenetration(pose,o.parts,a.bodyIds,o.ids)<=o.prior+1e-7);

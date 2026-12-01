@@ -1,3 +1,4 @@
+import {rotateAuthored} from '../rig/authored-upper-body.js';
 import type {Vec3,PhysicsSegmentPose} from '../types.js';
 import type {CompiledUnitAnatomy} from '../session/unit-anatomy.js';
 import {FIXED_DT} from '../fixed-clock.js';
@@ -17,7 +18,7 @@ const mix=(a:Vec3,b:Vec3,t:number):Vec3=>add(a,mul(sub(b,a),t));
 const norm=(a:Vec3,fallback:Vec3):Vec3=>{const n=Math.hypot(...a);return n>1e-8?mul(a,1/n):fallback;};
 const smooth=(t:number)=>{const v=Math.max(0,Math.min(1,t));return v*v*(3-2*v);};
 export interface UnitStrikeRequest {readonly limbId:string;readonly targetId:number;readonly aim:Vec3;readonly targetRadius:number}
-interface ActiveStrike {readonly option:UnitAttackOption;readonly targetId:number;aim:Vec3;readonly start:number;readonly tempo:number;readonly kick?:UnitKickBalance;resolved:boolean}
+interface ActiveStrike {readonly option:UnitAttackOption;readonly targetId:number;aim:Vec3;readonly start:number;readonly tempo:number;readonly kick?:UnitKickBalance;readonly pole?:Vec3;resolved:boolean}
 export interface UnitStrikeSnapshot {readonly limbId:string;readonly source:string;readonly targetId:number;readonly phase:StrikePhase;readonly resolved:boolean}
 export function supportsUnitStrikeChain(unit:CompiledUnitAnatomy,o:Pick<UnitAttackOption,'chain'>):boolean{
  if(o.chain.length<1||o.chain.length>3)return false;
@@ -57,7 +58,7 @@ function executeChain(unit:CompiledUnitAnatomy,pose:readonly PhysicsSegmentPose[
   const end=add(origin,mul(norm(sub(target,origin),norm(sub(upper.b,origin),[0,-1,0])),unit.anatomy.get(upper.id)!.nominalLength));
   return pose.map(p=>p.id===upper.id?{...p,b:end}:p);
  }
- const pole=norm(sub(upper.b,origin),[0,-1,0]),limit=unit.joints.get(lower.id)!.max[0];
+ const pole=a.pole??norm(sub(upper.b,origin),[0,-1,0]),limit=unit.joints.get(lower.id)!.max[0];
  const ik=solveLimitedTwoBone(origin,target,unit.anatomy.get(upper.id)!.nominalLength,unit.anatomy.get(lower.id)!.nominalLength,pole,{min:0,max:limit});
  return pose.map(p=>p.id===upper.id?{...p,b:ik.joint}:p.id===lower.id?{...p,a:ik.joint,b:ik.end}:p.id===tip?.id?{...p,a:ik.end,b:ik.end}:p);
 }
@@ -96,7 +97,7 @@ export class UnitStrikeState {
    if(seen.has(option.limbId))continue;
    if(option.role==='leg'&&!kicks.has(option.limbId))kicks.set(option.limbId,planUnitKick(this.unit,base,planted,option.limbId,tactics.heading??[0,0,-1],this.ground));
    const kick=kicks.get(option.limbId);if(option.role==='leg'&&!kick)continue;
-   const a:ActiveStrike={option,targetId,aim:request.aim,start:tick,tempo,resolved:false,...(kick?{kick}:{})};
+   const a:ActiveStrike={option,targetId,aim:request.aim,start:tick,tempo,resolved:false,...this.authoredPole(option,tactics.heading??[0,0,-1]),...(kick?{kick}:{})};
    const prep=kick?KICK_PREP_TICKS:0,begin=prep+Math.ceil(W*tempo),end=prep+Math.ceil((W+T)*tempo);
    if(kick&&!this.safeKick(base,a))continue;
    let previous=strikeChain(this.unit,base,a,tick+begin-1);
@@ -107,6 +108,10 @@ export class UnitStrikeState {
    }
   }
   return choices[sequence%choices.length]??null;
+ }
+ private authoredPole(option:UnitAttackOption,heading:Vec3):{pole?:Vec3}{
+  const reference=this.unit.authoredMotion?.[option.role==='arm'?'punch':'kick']?.get(option.chain[0]!);
+  return reference?{pole:rotateAuthored(norm(sub(reference.b,reference.a),[0,-1,0]),Math.atan2(heading[0],-heading[2]))}:{};
  }
  private safeKick(base:readonly PhysicsSegmentPose[],a:ActiveStrike):boolean{
   if(!a.kick)return true;
@@ -125,7 +130,7 @@ export class UnitStrikeState {
   const tempo=this.stamina.attackTempo;
   const kick=option.role==='leg'?planUnitKick(this.unit,pose,planted,option.limbId,heading,this.ground):null;
   if(option.role==='leg'&&(this.active.length>0||!kick||this.stamina.fraction<.35))return false;
-  const active:ActiveStrike={option,targetId:request.targetId,aim:[...request.aim],start:tick,tempo,resolved:false,...(kick?{kick}:{})};
+  const active:ActiveStrike={option,targetId:request.targetId,aim:[...request.aim],start:tick,tempo,resolved:false,...this.authoredPole(option,heading),...(kick?{kick}:{})};
   if(!this.safeKick(pose,active))return false;
   this.active.push(active);
   this.last.set(option.limbId,tick+Math.ceil(C*tempo)+(kick?KICK_PREP_TICKS+KICK_RETURN_TICKS:0));this.stamina.spend(option.staminaCost,tick);return true;

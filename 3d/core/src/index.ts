@@ -120,3 +120,6 @@ export {unitViewDirection,unitAimHit,UNIT_VIEW_REACH} from './combat/unit-manual
 export type {UnitAim,UnitAimTarget,UnitAimHit} from './combat/unit-manual-aim.js';
 export type {UnitDuelOptions} from './session/unit-duel-state.js';
 export {towerBossSpawns} from './session/tower-boss-runtime.js';
+
+export type {UnitWalkTempo} from './rig/unit-walk.js';
+export {standardAuthoredRest} from './rig/standard-authored-rest.js';

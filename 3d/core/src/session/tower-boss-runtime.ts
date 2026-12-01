@@ -1,3 +1,4 @@
+import type {AuthoredMotion} from '../rig/authored-motion.js';
 import type {TowerBossEncounter,TowerProfileId} from './tower.js';
 import {nativeProfile} from './tower.js';
 import {standardUnit} from './standard-unit.js';
@@ -9,13 +10,13 @@ export interface TowerBossSpawn {readonly id:number;readonly offset:readonly [nu
 /** Resource-to-runtime bridge. Arena spawn coordinates are supplied by
  * the caller; never silently replace a missing boss asset with a patient.
  * No save/progression mutation or gameplay page activation here. */
-export function towerBossActors(encounter:TowerBossEncounter,spawns:readonly TowerBossSpawn[],boss:TowerBossResource):readonly UnitDuelActorConfig[]{
+export function towerBossActors(encounter:TowerBossEncounter,spawns:readonly TowerBossSpawn[],boss:TowerBossResource,patientMotion?:AuthoredMotion):readonly UnitDuelActorConfig[]{
  if(encounter.participants.length!==4||spawns.length!==4||new Set(spawns.map(s=>s.id)).size!==4||new Set(encounter.participants.map(p=>p.id)).size!==4||encounter.participants.filter(p=>p.player).length!==1||encounter.participants.filter(p=>p.unitType.startsWith('boss-')).length!==1)throw Error('Invalid boss roster');
  return encounter.participants.map(p=>{
   const spawn=spawns.find(s=>s.id===p.id);if(!spawn||!spawn.offset.every(Number.isFinite)||!Number.isFinite(spawn.yaw))throw Error('Invalid boss spawn');
   const isBoss=p.unitType.startsWith('boss-');
   if(isBoss&&boss.unit.document.id!==p.unitType)throw Error('Wrong boss resource');
-  return {id:p.id,unit:isBoss?boss.unit:standardUnit(p.unitType as TowerProfileId),...(isBoss?{profile:boss.profile}:{}),offset:spawn.offset,yaw:spawn.yaw,manual:p.player,seed:encounter.seed,patientProfile:nativeProfile(p.stats)};
+  return {id:p.id,unit:isBoss?boss.unit:standardUnit(p.unitType as TowerProfileId,patientMotion),...(isBoss?{profile:boss.profile}:{}),offset:spawn.offset,yaw:spawn.yaw,manual:p.player,seed:encounter.seed,patientProfile:nativeProfile(p.stats)};
  });
 }
 

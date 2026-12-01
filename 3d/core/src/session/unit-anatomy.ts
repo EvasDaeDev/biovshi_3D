@@ -4,7 +4,8 @@ import {JointRig,type JointDefinition} from '../rig/joint-rig.js';
 import {LimbRoles,type LimbDefinition} from '../rig/limb-roles.js';
 import {DamageRules,type DamagePolicy} from '../combat/damage-rules.js';
 import {OilRules,type LeakOverrides} from '../combat/oil-rules.js';
-import type {Vec3} from '../types.js';
+import type {AuthoredMotion} from '../rig/authored-motion.js';
+import type {PhysicsSegmentPose,Vec3} from '../types.js';
 
 export interface UnitAnatomyDocument {
  readonly schemaVersion:1;
@@ -26,6 +27,8 @@ export interface CompiledUnitAnatomy {
  readonly limbs:LimbRoles;
  readonly damage:DamageRules;
  readonly oil:OilRules;
+ readonly authoredMotion?:AuthoredMotion;
+ readonly authoredRest?:readonly PhysicsSegmentPose[];
 }
 const record=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null&&!Array.isArray(v);
 const id=(v:unknown):v is string=>typeof v==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$/.test(v);

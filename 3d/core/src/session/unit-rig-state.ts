@@ -1,3 +1,4 @@
+import {boneFrame} from '../rig/bone-frame.js';
 import type {Vec3,PhysicsSegmentPose} from '../types.js';
 import {DamageState,type DamageResult,type HealthSnapshot} from '../combat/damage.js';
 import {OilState,type OilSnapshot} from '../combat/oil.js';
@@ -57,10 +58,15 @@ export class UnitRigState {
   const grounded=groundedUnitPose(unit),pivot=grounded.frames.get(unit.transforms.rootId)!.pivot;
   this.origin=[pivot[0]+offset[0],pivot[1],pivot[2]+offset[1]];
   const neutral=this.orient(offset[0]||offset[1]?unit.joints.solve(this.origin):grounded);
-  this.neutral=neutral.segments;
-  this.neutralFrames=neutral.frames;this.frames=neutral.frames;
+  const authored=unit.authoredRest?.map(p=>{const point=(v:Vec3):Vec3=>{const r=rotateAuthored(v,yaw);return [r[0]+offset[0],r[1],r[2]+offset[1]];};return {...p,a:point(p.a),b:point(p.b)};});
+  this.neutral=authored??neutral.segments;
+  this.neutralFrames=authored?new Map(authored.map(p=>{const f=boneFrame(p.a,p.b,[Math.sin(yaw),0,-Math.cos(yaw)]),link=unit.transforms.get(p.id)!,pivot:Vec3=[p.a[0]+(p.b[0]-p.a[0])*link.childT,p.a[1]+(p.b[1]-p.a[1])*link.childT,p.a[2]+(p.b[2]-p.a[2])*link.childT];return [p.id,{...f,pivot,angles:[0,0,0] as Vec3}];})):neutral.frames;this.frames=this.neutralFrames;
   this.visualYaw=yaw;
-  this.parts=unitVisualPose(unit,neutral.segments,this.neutral,this.neutralFrames,[],yaw,0,neutral.frames);
+  this.parts=this.authoredHead(unitVisualPose(unit,this.neutral,this.neutral,this.neutralFrames,[],yaw,0,authored?undefined:neutral.frames),yaw);
+ }
+ private authoredHead(parts:readonly PhysicsSegmentPose[],yaw:number):readonly PhysicsSegmentPose[]{
+  const orientation=this.unit.authoredRest?.find(p=>p.id==='head')?.orientation;if(!orientation)return parts;
+  return parts.map(p=>p.id==='head'?{...p,orientation:{up:rotateAuthored(orientation.up,yaw),forward:rotateAuthored(orientation.forward,yaw)}}:p);
  }
  private orient(pose:JointPose):JointPose{
   if(!this.yaw)return pose;
@@ -103,7 +109,7 @@ export class UnitRigState {
  stepCombatPose(parts:readonly PhysicsSegmentPose[],yaw=this.yaw):void{
   if(this.health.endurance===0)return;
   if(parts.length!==this.parts.length||parts.some((p,i)=>{const old=this.parts[i]!;return p.id!==old.id||p.radius!==old.radius||![...p.a,...p.b].every(Number.isFinite)||Math.abs(Math.hypot(p.b[0]-p.a[0],p.b[1]-p.a[1],p.b[2]-p.a[2])-this.unit.anatomy.get(p.id)!.nominalLength)>1e-6;}))throw Error('Invalid combat pose');
-  const previous=this.parts;this.walker=null;this.combatPose=true;this.frames=this.neutralFrames;this.parts=unitVisualPose(this.unit,parts,this.neutral,this.neutralFrames,previous,this.yaw,yaw-this.visualYaw);this.visualYaw=yaw;
+  const previous=this.parts;this.walker=null;this.combatPose=true;this.frames=this.neutralFrames;this.parts=this.authoredHead(unitVisualPose(this.unit,parts,this.neutral,this.neutralFrames,previous,this.yaw,yaw-this.visualYaw),yaw);this.visualYaw=yaw;
   this.advance(1);this.motion=captureSegmentMotion(previous,this.parts,FIXED_DT);
  }
  /** Manual diagnostic motion, one fixed tick at a time. No autonomous
@@ -116,7 +122,7 @@ export class UnitRigState {
   for(let i=0;i<ticks;i++){
    if(this.health.endurance===0)break;
    const previous=this.parts;
-   this.parts=unitVisualPose(this.unit,this.walker.step(this.active),this.neutral,this.neutralFrames,previous,this.yaw);
+   this.parts=this.authoredHead(unitVisualPose(this.unit,this.walker.step(this.active),this.neutral,this.neutralFrames,previous,this.yaw),this.yaw);
    this.advance(1);
    this.motion=captureSegmentMotion(previous,this.parts,FIXED_DT);
   }
@@ -127,8 +133,8 @@ export class UnitRigState {
   const support=analyzeSupport(this.parts,this.ground),[x,z]=support.correction,n=Math.hypot(x,z);
   const direction:Vec3=n>1e-8?[-x/n,0,-z/n]:[0,0,-1];
   const frames=this.walker?captureUnitIKFrames(this.unit,this.parts,this.neutralFrames):this.frames;
-  const procedural=this.walker!==null||this.combatPose;
-  const angularLimits=captureRagdollAngularLimits(this.unit,this.parts,frames,procedural,true).filter(l=>!this.combatPose||!this.unit.limbs.limbs.some(chain=>chain.chain.includes(l.id)));
+  const procedural=this.walker!==null||this.combatPose||!!this.unit.authoredRest;
+  const angularLimits=this.unit.authoredRest?[]:captureRagdollAngularLimits(this.unit,this.parts,frames,procedural,true).filter(l=>!this.combatPose||!this.unit.limbs.limbs.some(chain=>chain.chain.includes(l.id)));
   return {pose:this.parts.map(p=>({...p,a:[...p.a] as Vec3,b:[...p.b] as Vec3})),motion:this.motion.map(p=>({...p,linear:[...p.linear] as Vec3,angular:[...p.angular] as Vec3})),direction,hinges:captureRagdollHinges(this.unit,this.parts,frames,procedural),angularLimits};
  }
  snapshot():UnitRigSnapshot{

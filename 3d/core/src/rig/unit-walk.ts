@@ -7,9 +7,10 @@ const STRIDE=.30,PREPARE_TICKS=12,SWING_TICKS=24,LIFT=.09,DROP=.10;
 const MAX_SHIFT=.26,SHIFT_PER_TICK=.018;
 type Foot={id:string;chain:readonly [string,string,string];rest:Vec3;plant:Vec3;hip:Vec3;upper:number;lower:number;maxFlexion:number};
 export type UnitWalkDirection=-1|0|1;
+export interface UnitWalkTempo {readonly movement:number;readonly turning:number}
 export interface UnitSteering {readonly sideways:UnitWalkDirection;readonly turn:number}
-interface StepPlan {direction:UnitWalkDirection;sideways:UnitWalkDirection;turn:number;delta:PointXZ;steered:boolean}
-interface Swing extends StepPlan {id:string;start:Vec3;end:Vec3;tick:number;safeOffset:PointXZ}
+interface StepPlan {direction:UnitWalkDirection;sideways:UnitWalkDirection;turn:number;delta:PointXZ;steered:boolean;prepareTicks:number;swingTicks:number}
+interface Swing extends StepPlan {id:string;start:Vec3;end:Vec3;tick:number;safeOffset:PointXZ;supportCount:number}
 interface Preparation extends StepPlan {id:string;tick:number}
 export interface UnitWalkSnapshot {
  readonly distance:number;readonly translation:PointXZ;readonly turn:number;readonly swing:string|null;readonly steps:number;readonly stopped:boolean;
@@ -45,7 +46,8 @@ export class UnitWalk {
  private stanceMargin:number|null=null;
  private priorMargin:number|null=null;
  private reachError=0;
- constructor(private readonly unit:CompiledUnitAnatomy,private readonly neutral:readonly PhysicsSegmentPose[],private readonly heading:PointXZ=[0,-1],private readonly ground?: (x:number,z:number)=>number){
+ constructor(private readonly unit:CompiledUnitAnatomy,private readonly neutral:readonly PhysicsSegmentPose[],private readonly heading:PointXZ=[0,-1],private readonly ground?: (x:number,z:number)=>number,private readonly tempo:UnitWalkTempo={movement:1,turning:1}){
+  if(![tempo.movement,tempo.turning].every(v=>Number.isFinite(v)&&v>=.5&&v<=2))throw Error('Invalid walk tempo');
   if(!heading.every(Number.isFinite)||Math.abs(Math.hypot(...heading)-1)>1e-6)throw Error('Invalid walking heading');
   const byId=new Map(neutral.map(p=>[p.id,p])),root=byId.get(unit.transforms.rootId)!;
   this.pivot=[(root.a[0]+root.b[0])/2,(root.a[2]+root.b[2])/2];
@@ -73,12 +75,12 @@ export class UnitWalk {
    const live=new Set(this.unit.limbs.availability(active).filter(l=>l.role==='leg'&&l.support).map(l=>l.id));
    if(!this.swing||!live.has(this.swing.id)||live.size<2)return this.step(active,0);
    const swing=this.swing,feet=this.feet.filter(f=>live.has(f.id)),foot=feet.find(f=>f.id===swing.id)!;
-   const increment=1/(SWING_TICKS*Math.max(1,this.live.size));
+   const increment=1/(swing.swingTicks*swing.supportCount);
    this.live=live;for(const id of this.targets.keys())if(!live.has(id))this.targets.delete(id);
    this.distance-=swing.direction*Math.hypot(...swing.delta)*increment;
    this.translation=[this.translation[0]-swing.delta[0]*increment,this.translation[1]-swing.delta[1]*increment];this.turn-=swing.turn*increment;
    swing.tick=Math.max(0,swing.tick-1);
-   this.targets.set(foot.id,this.swingTarget(foot,swing,swing.tick/SWING_TICKS));
+   this.targets.set(foot.id,this.swingTarget(foot,swing,swing.tick/swing.swingTicks));
    if(swing.tick===0){foot.plant=this.groundFoot(foot,swing.start);this.targets.set(foot.id,foot.plant);this.swing=null;this.liftMargin=null;}
    return this.balancedPose(active,feet);
   },accept);
@@ -132,11 +134,12 @@ export class UnitWalk {
     const steered=!!this.ground||!!steering||Math.abs(this.turn)>1e-8;
     const lag=(f:Foot)=>{if(!steered)return -direction*((f.plant[0]-f.rest[0])*this.heading[0]+(f.plant[2]-f.rest[2])*this.heading[1]);const end=this.position(f.rest,0,[0,0],[this.translation[0]+delta[0],this.translation[1]+delta[1]],this.turn+turn);return Math.hypot(end[0]-f.plant[0],end[2]-f.plant[2]);};
     for(const candidate of feet)if(lag(candidate)>lag(foot)+1e-9)foot=candidate;
-    this.preparation={id:foot.id,tick:0,direction,sideways,turn,delta,steered};
+    const speed=direction||sideways?this.tempo.movement:this.tempo.turning,rate=turn&&(direction||sideways)?Math.min(speed,this.tempo.turning):speed;
+    this.preparation={id:foot.id,tick:0,direction,sideways,turn,delta,steered,prepareTicks:Math.max(1,Math.round(PREPARE_TICKS/rate)),swingTicks:Math.max(1,Math.round(SWING_TICKS/rate))};
     this.preparationStartMargin=null;this.liftMargin=null;
    }
    const prep=this.preparation;
-   if(prep.tick<PREPARE_TICKS){
+   if(prep.tick<prep.prepareTicks){
     // All feet stay planted. Shift toward the future stance polygon
     // before lifting the selected foot. No root travel during preparation.
     const result=this.balancedPose(active,feet,prep.id);
@@ -152,13 +155,13 @@ export class UnitWalk {
    this.swing=plan;this.safeOffset=plan.safeOffset;
   }
   const swing=this.swing,foot=feet.find(f=>f.id===swing.id)!;
-  const increment=1/(SWING_TICKS*feet.length);
+  const increment=1/(swing.swingTicks*swing.supportCount);
   this.distance+=swing.direction*Math.hypot(...swing.delta)*increment;
   this.translation=[this.translation[0]+swing.delta[0]*increment,this.translation[1]+swing.delta[1]*increment];this.turn+=swing.turn*increment;
   swing.tick++;
-  const phase=swing.tick/SWING_TICKS,p=this.swingTarget(foot,swing,phase);
+  const phase=swing.tick/swing.swingTicks,p=this.swingTarget(foot,swing,phase);
   this.targets.set(foot.id,p);
-  if(swing.tick>=SWING_TICKS){foot.plant=this.groundFoot(foot,swing.end);this.targets.set(foot.id,foot.plant);this.swing=null;this.steps++;}
+  if(swing.tick>=swing.swingTicks){foot.plant=this.groundFoot(foot,swing.end);this.targets.set(foot.id,foot.plant);this.swing=null;this.steps++;}
   return this.balancedPose(active,feet);
  }
  private position(p:Vec3,drop:number,offset:PointXZ,translation=this.translation,turn=this.turn):Vec3{
@@ -167,15 +170,15 @@ export class UnitWalk {
  }
  private makeSwing(foot:Foot,plan:StepPlan,scale:number):Swing{
   const delta:PointXZ=[plan.delta[0]*scale,plan.delta[1]*scale],turn=plan.turn*scale;
-  return {...plan,delta,turn,id:foot.id,start:[...foot.plant],end:this.groundFoot(foot,this.position(foot.rest,0,[0,0],[this.translation[0]+delta[0],this.translation[1]+delta[1]],this.turn+turn)),tick:0,safeOffset:[...this.offset]};
+  return {...plan,delta,turn,id:foot.id,start:[...foot.plant],end:this.groundFoot(foot,this.position(foot.rest,0,[0,0],[this.translation[0]+delta[0],this.translation[1]+delta[1]],this.turn+turn)),tick:0,safeOffset:[...this.offset],supportCount:this.live.size};
  }
  /** Preflight the complete swing against a fixed reachable body offset.
   * Shorten a turn or sidestep rather than sliding a planted foot. */
  private planSwing(foot:Foot,feet:readonly Foot[],plan:StepPlan):Swing|null{
   for(const scale of [1,.5,.25,.125]){
    const swing=this.makeSwing(foot,plan,scale);let valid=true;
-   for(let i=1;i<=SWING_TICKS;i++){
-    const phase=i/SWING_TICKS,p=this.swingTarget(foot,swing,phase),fraction=phase/feet.length;
+   for(let i=1;i<=swing.swingTicks;i++){
+    const phase=i/swing.swingTicks,p=this.swingTarget(foot,swing,phase),fraction=phase/swing.supportCount;
     const translation:PointXZ=[this.translation[0]+swing.delta[0]*fraction,this.translation[1]+swing.delta[1]*fraction];
     if(!this.fits(swing.safeOffset,feet,translation,this.turn+swing.turn*fraction,foot.id,p)){valid=false;break;}
    }
