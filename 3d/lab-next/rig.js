@@ -1,3 +1,4 @@
+import {scaledBossFighter} from '../core/dist/session/scaled-boss.js';
 import {compileUnitAnatomy} from '../core/dist/session/unit-anatomy.js';
 import {BattlefieldAudio} from './footstep-audio.js';
 import {mountAudioSettings} from './audio-settings.js';
@@ -234,6 +235,7 @@ if(towerRun&&!/^\d+$/.test(towerToken))throw Error('Некорректная п�
 const towerLaunch=towerRun?launchTowerAttempt(towerRun,Number(towerToken)):null;
 let towerCommitted=false;
 const launch=towerLaunch??(query.get('play')==='1'?resolveMatchLaunch(Object.fromEntries(query),authoredLocations):null);
+const scaledBossRoster=!!launch&&!towerRun&&query.get('boss')==='boss-brute';
 const match=launch?new MatchFlow(document.getElementById('match-preparation'),document.getElementById('match-result')):null;
 if(launch){
  const setup=new URL(towerRun?'./tower.html':'./play.html',location.href);
@@ -352,7 +354,8 @@ function scenarioConfig(){
  if(mode.startsWith('location-')){
   const location=selectedLocation();if(!location)throw Error('Неизвестная авторская 3D арена');
   const config=createAuthoredCombatConfig(roundSeed(),location,Number(patientCount.value));
-  return towerRun?applyTowerProfiles(config,towerRun.progress,towerRun.plan.options[towerRun.selected]):config;
+  if(towerRun)return applyTowerProfiles(config,towerRun.progress,towerRun.plan.options[towerRun.selected]);
+  return scaledBossRoster?{...config,fighters:config.fighters.map((f,i)=>i===config.fighters.length-1?scaledBossFighter(f,config.patientScale??1):f)}:config;
  }
 if(mode==='normal')return {...cfg,labContactFracture:true,labDynamicBalance:true};const f=cfg.fighters[0];if(mode==='duel-traits')return {...cfg,combatEnabled:true,expandedStrikes:true,fighters:[{...f,origin:[0,0,1.2],yawRad:0,profile:{movement:4,critical:2,turning:3,temperament:'impulsive'}},{...cfg.fighters[1],origin:[0,0,-1.2],yawRad:Math.PI,profile:{movement:2,critical:4,turning:3,temperament:'hesitant'}}]};if(mode==='duel-prone')return {...cfg,combatEnabled:true,expandedStrikes:true,fighters:[{...f,origin:[0,0,1.05],yawRad:0,segmentIds:f.segmentIds.filter(s=>!/\.(upperLeg|lowerLeg|foot)$/.test(s))},{...cfg.fighters[1],origin:[0,0,-1.05],yawRad:Math.PI,segmentIds:cfg.fighters[1].segmentIds.filter(s=>!/\.(upperLeg|lowerLeg|foot)$/.test(s))}]};if(mode==='duel'||mode==='duel-mixed')return {...cfg,combatEnabled:true,expandedStrikes:mode==='duel-mixed',fighters:[{...f,origin:[0,0,1.2],yawRad:0},{...cfg.fighters[1],origin:[0,0,-1.2],yawRad:Math.PI}]};if(mode==='corpse')return {...cfg,fighters:[{...f,origin:[0,0,2.4]},{...cfg.fighters[1],origin:[0,0,0],yawRad:0}],labContactFracture:false};if(mode==='fall')return {...cfg,labDynamicBalance:true,labContactFracture:false,fighters:[{...f,origin:[0,0,0],yawRad:0},{...cfg.fighters[1],origin:[.08,0,0],yawRad:0}]};let ids=mode==='walk'||mode==='damage'?f.segmentIds:mode==='one-leg'?f.segmentIds.filter(s=>!/^R\.(upperLeg|lowerLeg|foot)$/.test(s)):f.segmentIds.filter(s=>!/\.(upperLeg|lowerLeg|foot)$/.test(s));if(mode==='one-arm')ids=ids.filter(s=>!s.startsWith('R.'));if(mode==='stump')ids=ids.filter(s=>!/\.(upperArm|lowerArm|hand)$/.test(s)||s==='L.upperArm');if(mode==='head'||mode==='torso')ids=ids.filter(s=>!/\.(upperArm|lowerArm|hand)$/.test(s));if(mode==='torso')ids=ids.filter(s=>s!=='head'&&s!=='neck');return {...cfg,fighters:[{...f,segmentIds:ids}],labContactFracture:false};}
 function arenaShape(points){
@@ -368,7 +371,7 @@ function reset(savedFloor=null,surface=null){try{if(frameRequest)cancelAnimation
  roundPortraits=assignPatientPortraits(config.fighters,portraits);
  const previousIdentities=roundIdentities;
  roundIdentities=new Map(config.fighters.map(f=>[f.id,unitIdentity(f)]));
- roundAnatomies=new Map(config.fighters.filter(f=>f.unitAnatomy&&trialUnits.get(f.unitType)).map(f=>[f.id,trialUnits.get(f.unitType)]));
+ roundAnatomies=new Map(config.fighters.filter(f=>f.unitAnatomy&&!f.bossTactics&&trialUnits.get(f.unitType)).map(f=>[f.id,trialUnits.get(f.unitType)]));
  nameplates.reset(roundIdentities);
  for(const [key,mesh] of meshes)if(key.endsWith(':head')||previousIdentities.get(Number(key.split(':')[0]))?.unitType!==roundIdentities.get(Number(key.split(':')[0]))?.unitType){
   scene.remove(mesh);disposePatientVisual(mesh);meshes.delete(key);
@@ -779,7 +782,7 @@ function frame(now){frameRequest=0;const cpuStart=performance.now();try{const dt
   stats.dataset.bodyCones=String(terrain.mounds.filter(m=>m.source==='body').length);
  }
  stats.dataset.staticRemains=String(staticRemains.count);
- stats.dataset.hitParticles=String(hitParticles.draw(s.tick));stats.dataset.hitTint=tinted.join(',');stats.dataset.segmentGeometry=isBossTrial()?'mixed-fallback':unitModels.fallback?'glb':'ellipsoid';stats.dataset.bossSegments=isBossTrial()?String(s.health[1].segments.length):'';stats.dataset.bossEndurance=isBossTrial()?String(s.health[1].baseEndurance):'';
+ stats.dataset.hitParticles=String(hitParticles.draw(s.tick));stats.dataset.hitTint=tinted.join(',');stats.dataset.segmentGeometry=isBossTrial()?'mixed-fallback':unitModels.fallback?'glb':'ellipsoid';const bossIndex=isBossTrial()?1:s.bossTactics?.findIndex(Boolean)??-1;stats.dataset.bossSegments=bossIndex>=0?String(s.health[bossIndex].segments.length):'';stats.dataset.bossEndurance=bossIndex>=0?String(s.health[bossIndex].baseEndurance):'';stats.dataset.bossPhase=bossIndex>=0?String(s.bossTactics?.[bossIndex]?.phase??''):'';
  stats.dataset.unitModels=String(unitModels.count);
  if(oilState!==s){
   oilState=s;

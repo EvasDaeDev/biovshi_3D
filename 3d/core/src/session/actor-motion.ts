@@ -8,7 +8,7 @@ export function actorMotionResolver(defaultScale:number,source:PoseDocument|unde
  const cache=new Map<PoseDocument,AuthoredMotion>();if(source&&defaultMotion)cache.set(source,defaultMotion);
  const resolve=(fighter:FighterDefinition)=>{
   const scale=fighter.patientScale??defaultScale;
-  if(!Number.isFinite(scale)||scale<=0||fighter.patientScale!==undefined&&scale!==defaultScale&&(scale<.6||scale>1))throw new RangeError('Unsupported actor scale');
+  if(!Number.isFinite(scale)||scale<=0||fighter.patientScale!==undefined&&scale!==defaultScale&&(scale<.6||scale>1)&&!(fighter.bossTactics===true&&Math.abs(scale-defaultScale*1.5)<1e-9))throw new RangeError('Unsupported actor scale');
   let authored=defaultMotion;
   if(fighter.patientPoses!==undefined){
    authored=cache.get(fighter.patientPoses);

@@ -8,7 +8,7 @@ import { firstStrikeContact } from './swept-contact.js';
 export interface ExtraChoice extends PunchChoice {kind:'leg'|'head'}
 /** Evaluate real attack geometry before committing to a kick or head strike.
  * Bounded candidate list; actual contact still resolved at fixed ticks. */
-export function chooseExtra(pose:readonly PhysicsSegmentPose[],ids:readonly string[],victim:readonly PhysicsSegmentPose[],yaw:number,eligible:(id:string)=>boolean,kind:'leg'|'head',ground:(x:number,z:number)=>number,motion?:AuthoredMotion,groundTarget=false,score?:(choice:PunchChoice)=>number,reserve=false):ExtraChoice|null{
+export function chooseExtra(pose:readonly PhysicsSegmentPose[],ids:readonly string[],victim:readonly PhysicsSegmentPose[],yaw:number,eligible:(id:string)=>boolean,kind:'leg'|'head',ground:(x:number,z:number)=>number,motion?:AuthoredMotion,groundTarget=false,score?:(choice:PunchChoice)=>number,reserve=false,allowSide?:(side:'L'|'R')=>boolean):ExtraChoice|null{
  let best:ExtraChoice|null=null;
  const rangeTarget=reserve?reserveTarget(pose,victim):victim;
  const targets=kind==='head'?['head','neck','chest','L.upperArm','R.upperArm']:['pelvis','abdomen','L.upperLeg','R.upperLeg','L.lowerLeg','R.lowerLeg','L.foot','R.foot'];
@@ -20,7 +20,7 @@ export function chooseExtra(pose:readonly PhysicsSegmentPose[],ids:readonly stri
   const part=victim.find(v=>v.id===id);if(!part)continue;
   const sides=kind==='head'?['L'] as const:['L','R'] as const;
   for(const side of sides){
-   if(!usableStrike(ids,kind,side))continue;
+   if(allowSide&&!allowSide(side)||!usableStrike(ids,kind,side))continue;
    const origin=pose.find(v=>v.id===strikeOrigin(kind,side))?.a;if(!origin)continue;
    const aim=closestAim(origin,part),distance=Math.hypot(aim[0]-origin[0],aim[1]-origin[1],aim[2]-origin[2]);
    const tip=pose.find(v=>v.id===strikeSource(kind,side,ids));if(!tip)continue;

@@ -1,3 +1,4 @@
+import type {BossTactics} from './combat/boss-tactics.js';
 import type {HeadFrame} from './rig/head-frame.js';
 import type {UnitType} from './session/unit-visual.js';
 import type {UnitAnatomyDocument} from './session/unit-anatomy.js';
@@ -52,6 +53,8 @@ export interface FighterDefinition {
   readonly segmentIds: readonly SegmentId[];
     /** Validated per-actor anatomy. Articulated two-sided combat pilot uses declared world dimensions. */
   readonly unitAnatomy?: UnitAnatomyDocument;
+  /** Opt-in additional AI tactics on the ordinary scaled P4 skeleton. */
+  readonly bossTactics?: boolean;
   /** Optional per-actor P4 world scale and authored pose resource. The
    * world defaults remain compatible; U1b validates a bounded override. */
   readonly patientScale?: number;
@@ -108,6 +111,7 @@ export interface WorldSnapshot {
   readonly raids?: readonly RaidSnapshot[];
   readonly patientTraits?: readonly (PatientTraits & {readonly targetId:number|null;readonly noticedAt:number;readonly nextAttack:number})[];
   readonly strikes?: readonly StrikeSnapshot[];
+  readonly bossTactics?: readonly (ReturnType<BossTactics['snapshot']>|null)[];
   readonly fight?: Readonly<{ended:boolean;winnerId:number|null}>;
   readonly stamina?: readonly import('./combat/stamina.js').StaminaSnapshot[];
   readonly health?: readonly HealthSnapshot[];
