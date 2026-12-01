@@ -29,7 +29,7 @@ export function unitKickBase(unit:CompiledUnitAnatomy,base:readonly PhysicsSegme
 /** A bounded geometric transfer of weight onto the other planted feet.
  * Only contiguous two-bone legs are accepted. Unsupported or unreachable
  * poses are rejected, rather than letting an attack slide a support foot. */
-export function planUnitKick(unit:CompiledUnitAnatomy,base:readonly PhysicsSegmentPose[],planted:readonly string[],limbId:string,pole:Vec3):UnitKickBalance|null{
+export function planUnitKick(unit:CompiledUnitAnatomy,base:readonly PhysicsSegmentPose[],planted:readonly string[],limbId:string,pole:Vec3,ground:(x:number,z:number)=>number=floor):UnitKickBalance|null{
  const live=unit.limbs.availability(base.map(p=>p.id)).filter(l=>l.role==='leg'&&l.support);
  if(!live.some(l=>l.id===limbId)||live.some(l=>!planted.includes(l.id)))return null;
  const supports=live.filter(l=>l.id!==limbId);
@@ -43,7 +43,7 @@ export function planUnitKick(unit:CompiledUnitAnatomy,base:readonly PhysicsSegme
   legs.push([u,m,f]);
  }
  const supportTips=supports.map(l=>l.source!),eligible=new Set(supportTips);
- const initial=analyzeSupport(base,floor,eligible);
+ const initial=analyzeSupport(base,ground,eligible);
  if(initial.margin===null)return null;
  // Move slightly inside the support patch, with a limited crouch to
  // preserve reach of all planted feet. Check intermediate poses as well.
@@ -54,12 +54,12 @@ export function planUnitKick(unit:CompiledUnitAnatomy,base:readonly PhysicsSegme
   let result:readonly PhysicsSegmentPose[]|null=null,valid=true;
   for(let i=1;i<=KICK_PREP_TICKS;i++){result=unitKickBase(unit,base,plan,i/KICK_PREP_TICKS);if(!result){valid=false;break;}}
   if(!valid||!result)continue;
-  const margin=analyzeSupport(result,floor,eligible).margin;
+  const margin=analyzeSupport(result,ground,eligible).margin;
   if(margin!==null&&margin>=-.015)return plan;
  }
  return null;
 }
-export function unitKickSupported(pose:readonly PhysicsSegmentPose[],plan:UnitKickBalance):boolean{
- const s=analyzeSupport(pose,floor,new Set(plan.supportTips));
+export function unitKickSupported(pose:readonly PhysicsSegmentPose[],plan:UnitKickBalance,ground:(x:number,z:number)=>number=floor):boolean{
+ const s=analyzeSupport(pose,ground,new Set(plan.supportTips));
  return plan.supportTips.every(id=>s.contacts.some(c=>c.segmentId===id))&&s.margin!==null&&s.margin>=-.08;
 }

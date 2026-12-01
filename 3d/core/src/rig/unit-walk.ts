@@ -45,7 +45,7 @@ export class UnitWalk {
  private stanceMargin:number|null=null;
  private priorMargin:number|null=null;
  private reachError=0;
- constructor(private readonly unit:CompiledUnitAnatomy,private readonly neutral:readonly PhysicsSegmentPose[],private readonly heading:PointXZ=[0,-1]){
+ constructor(private readonly unit:CompiledUnitAnatomy,private readonly neutral:readonly PhysicsSegmentPose[],private readonly heading:PointXZ=[0,-1],private readonly ground?: (x:number,z:number)=>number){
   if(!heading.every(Number.isFinite)||Math.abs(Math.hypot(...heading)-1)>1e-6)throw Error('Invalid walking heading');
   const byId=new Map(neutral.map(p=>[p.id,p])),root=byId.get(unit.transforms.rootId)!;
   this.pivot=[(root.a[0]+root.b[0])/2,(root.a[2]+root.b[2])/2];
@@ -66,8 +66,18 @@ export class UnitWalk {
  stepChecked(active:readonly string[],direction:UnitWalkDirection,steering:UnitSteering|undefined,accept:(pose:readonly PhysicsSegmentPose[])=>boolean):readonly PhysicsSegmentPose[]|null{
   const state={swing:this.swing?{...this.swing}:null,preparation:this.preparation?{...this.preparation}:null,preparationStartMargin:this.preparationStartMargin,liftMargin:this.liftMargin,distance:this.distance,translation:this.translation,turn:this.turn,safeOffset:this.safeOffset,steps:this.steps,stopped:this.stopped,live:this.live,targets:new Map(this.targets),offset:this.offset,stanceMargin:this.stanceMargin,priorMargin:this.priorMargin,reachError:this.reachError};
   const plants=this.feet.map(f=>f.plant);
-  const pose=this.step(active,direction,steering);if(accept(pose))return pose;
+  const pose=this.step(active,direction,steering);if((!this.ground||this.reachError<1e-6)&&accept(pose))return pose;
   Object.assign(this,state);this.feet.forEach((f,i)=>{f.plant=plants[i]!;});return null;
+ }
+ /** A newly settled cone may change ground under a stationary foot.
+  * Keep its XZ anchor; update height through the same IK as a step. */
+ needsGroundUpdate():boolean{
+  return !!this.ground&&this.feet.some(f=>this.live.has(f.id)&&Math.abs(f.plant[1]-this.groundFoot(f,f.plant)[1])>1e-7);
+ }
+ private groundFoot(foot:Foot,p:Vec3):Vec3{return this.ground?[p[0],foot.rest[1]+this.ground(p[0],p[2]),p[2]]:p;}
+ private swingTarget(foot:Foot,swing:Swing,phase:number):Vec3{
+  const t=phase*phase*(3-2*phase),p=mix(swing.start,swing.end,t),y=p[1]+Math.sin(Math.PI*phase)*LIFT;
+  return [p[0],this.ground?Math.max(y,this.groundFoot(foot,p)[1]):y,p[2]];
  }
  /** Reconcile capability before every tick; never schedule a severed leg. */
  step(active:readonly string[],direction:UnitWalkDirection=1,steering?:UnitSteering):readonly PhysicsSegmentPose[]{
@@ -80,6 +90,10 @@ export class UnitWalk {
   const feet=this.feet.filter(f=>this.live.has(f.id));
   for(const id of this.targets.keys())if(!this.live.has(id))this.targets.delete(id);
   if(this.swing&&!this.live.has(this.swing.id)){this.swing=null;this.liftMargin=null;}
+  if(this.ground)for(const f of feet){if(this.swing?.id===f.id)continue;
+   const target=this.groundFoot(f,f.plant),dy=Math.max(-.025,Math.min(.025,target[1]-f.plant[1]));
+   if(Math.abs(dy)>1e-8){f.plant=[f.plant[0],f.plant[1]+dy,f.plant[2]];this.targets.set(f.id,f.plant);}
+  }
   // Replan if the intended lifting foot OR any future support was lost.
   if(this.preparation&&changed){this.preparation=null;this.preparationStartMargin=null;this.liftMargin=null;}
   this.stopped=feet.length<2;
@@ -95,7 +109,7 @@ export class UnitWalk {
    if(!this.preparation){
     let foot=feet[0]!;
     const h=rotate(this.heading,this.turn),scale=STRIDE/Math.max(1,Math.hypot(direction,sideways)),delta:PointXZ=[(h[0]*direction-h[1]*sideways)*scale,(h[1]*direction+h[0]*sideways)*scale];
-    const steered=!!steering||Math.abs(this.turn)>1e-8;
+    const steered=!!this.ground||!!steering||Math.abs(this.turn)>1e-8;
     const lag=(f:Foot)=>{if(!steered)return -direction*((f.plant[0]-f.rest[0])*this.heading[0]+(f.plant[2]-f.rest[2])*this.heading[1]);const end=this.position(f.rest,0,[0,0],[this.translation[0]+delta[0],this.translation[1]+delta[1]],this.turn+turn);return Math.hypot(end[0]-f.plant[0],end[2]-f.plant[2]);};
     for(const candidate of feet)if(lag(candidate)>lag(foot)+1e-9)foot=candidate;
     this.preparation={id:foot.id,tick:0,direction,sideways,turn,delta,steered};
@@ -122,9 +136,9 @@ export class UnitWalk {
   this.distance+=swing.direction*Math.hypot(...swing.delta)*increment;
   this.translation=[this.translation[0]+swing.delta[0]*increment,this.translation[1]+swing.delta[1]*increment];this.turn+=swing.turn*increment;
   swing.tick++;
-  const phase=swing.tick/SWING_TICKS,t=phase*phase*(3-2*phase),p=mix(swing.start,swing.end,t);
-  this.targets.set(foot.id,[p[0],p[1]+Math.sin(Math.PI*phase)*LIFT,p[2]]);
-  if(swing.tick>=SWING_TICKS){foot.plant=swing.end;this.targets.set(foot.id,foot.plant);this.swing=null;this.steps++;}
+  const phase=swing.tick/SWING_TICKS,p=this.swingTarget(foot,swing,phase);
+  this.targets.set(foot.id,p);
+  if(swing.tick>=SWING_TICKS){foot.plant=this.groundFoot(foot,swing.end);this.targets.set(foot.id,foot.plant);this.swing=null;this.steps++;}
   return this.balancedPose(active,feet);
  }
  private position(p:Vec3,drop:number,offset:PointXZ,translation=this.translation,turn=this.turn):Vec3{
@@ -133,7 +147,7 @@ export class UnitWalk {
  }
  private makeSwing(foot:Foot,plan:StepPlan,scale:number):Swing{
   const delta:PointXZ=[plan.delta[0]*scale,plan.delta[1]*scale],turn=plan.turn*scale;
-  return {...plan,delta,turn,id:foot.id,start:[...foot.plant],end:this.position(foot.rest,0,[0,0],[this.translation[0]+delta[0],this.translation[1]+delta[1]],this.turn+turn),tick:0,safeOffset:[...this.offset]};
+  return {...plan,delta,turn,id:foot.id,start:[...foot.plant],end:this.groundFoot(foot,this.position(foot.rest,0,[0,0],[this.translation[0]+delta[0],this.translation[1]+delta[1]],this.turn+turn)),tick:0,safeOffset:[...this.offset]};
  }
  /** Preflight the complete swing against a fixed reachable body offset.
   * Shorten a turn or sidestep rather than sliding a planted foot. */
@@ -141,18 +155,34 @@ export class UnitWalk {
   for(const scale of [1,.5,.25,.125]){
    const swing=this.makeSwing(foot,plan,scale);let valid=true;
    for(let i=1;i<=SWING_TICKS;i++){
-    const phase=i/SWING_TICKS,t=phase*phase*(3-2*phase),p=mix(swing.start,swing.end,t),fraction=phase/feet.length;
+    const phase=i/SWING_TICKS,p=this.swingTarget(foot,swing,phase),fraction=phase/feet.length;
     const translation:PointXZ=[this.translation[0]+swing.delta[0]*fraction,this.translation[1]+swing.delta[1]*fraction];
-    if(!this.fits(swing.safeOffset,feet,translation,this.turn+swing.turn*fraction,foot.id,[p[0],p[1]+Math.sin(Math.PI*phase)*LIFT,p[2]])){valid=false;break;}
+    if(!this.fits(swing.safeOffset,feet,translation,this.turn+swing.turn*fraction,foot.id,p)){valid=false;break;}
    }
    if(valid)return swing;
   }
   return null;
  }
+ /** Intersect the hip-height intervals of all complete legs. The body
+  * rises with the mean support elevation, constrained by real IK reach.
+  * This adds no rigid bodies and never scales a bone. */
+ private elevation(offset:PointXZ,feet:readonly Foot[],translation=this.translation,turn=this.turn,movingId?:string,movingTarget?:Vec3):number{
+  if(!this.ground||!feet.length)return 0;
+  let lo=-Infinity,hi=Infinity,total=0;
+  for(const f of feet){
+   const hip=this.position(f.hip,DROP,offset,translation,turn),target=f.id===movingId&&movingTarget?movingTarget:this.targets.get(f.id)??f.plant;
+   const horizontal=(hip[0]-target[0])**2+(hip[2]-target[2])**2,max=f.upper+f.lower,min=Math.hypot(f.upper-f.lower,2*Math.sqrt(f.upper*f.lower)*Math.cos(f.maxFlexion/2));
+   const base=target[1]-hip[1];lo=Math.max(lo,base+Math.sqrt(Math.max(0,min*min-horizontal)));hi=Math.min(hi,base+Math.sqrt(Math.max(0,max*max-horizontal)));
+   total+=this.ground(target[0],target[2]);
+  }
+  const desired=total/feet.length;
+  return lo<=hi?Math.max(lo,Math.min(hi,desired)):desired;
+ }
  private fits(offset:PointXZ,feet:readonly Foot[],translation=this.translation,turn=this.turn,movingId?:string,movingTarget?:Vec3):boolean{
+  const elevation=this.elevation(offset,feet,translation,turn,movingId,movingTarget);
   return feet.every(f=>{
    const hip=this.position(f.hip,DROP,offset,translation,turn),target=f.id===movingId&&movingTarget?movingTarget:this.targets.get(f.id)??f.plant;
-   const d=Math.hypot(hip[0]-target[0],hip[1]-target[1],hip[2]-target[2]);
+   const d=Math.hypot(hip[0]-target[0],hip[1]+elevation-target[1],hip[2]-target[2]);
    const min=Math.hypot(f.upper-f.lower,2*Math.sqrt(f.upper*f.lower)*Math.cos(f.maxFlexion/2));
    return d<=f.upper+f.lower+1e-9&&d>=min-1e-9;
   });
@@ -174,7 +204,7 @@ export class UnitWalk {
   const reference=this.fits(this.safeOffset,feet)?this.safeOffset:zero;
   const base=this.fitOffset(this.offset,reference,feet);
   const eligible=new Set(feet.filter(f=>f.id!==excluded).map(f=>f.chain[2]));
-  let result=this.pose(active,base),support=analyzeSupport(result,()=>0,eligible);
+  let result=this.pose(active,base),support=analyzeSupport(result,this.ground??(()=>0),eligible);
   this.priorMargin=support.margin;
   this.offset=base;
   if(support.margin!==null&&support.margin<0){
@@ -182,7 +212,7 @@ export class UnitWalk {
    const desired=bound(base[0]+delta[0],base[1]+delta[1],MAX_SHIFT);
    const fitted=this.fitOffset(desired,base,feet);
    if(fitted[0]!==base[0]||fitted[1]!==base[1]){
-    const candidate=this.pose(active,fitted),next=analyzeSupport(candidate,()=>0,eligible);
+    const candidate=this.pose(active,fitted),next=analyzeSupport(candidate,this.ground??(()=>0),eligible);
     if(next.margin!==null&&next.margin>=support.margin-1e-9){this.offset=fitted;result=candidate;support=next;}
    }
   }
@@ -194,7 +224,8 @@ export class UnitWalk {
  }
  private pose(active:readonly string[],offset:PointXZ):readonly PhysicsSegmentPose[]{
   const ids=new Set(active),out=new Map<string,PhysicsSegmentPose>();
-  for(const p of this.neutral)if(ids.has(p.id))out.set(p.id,{...p,a:this.position(p.a,DROP,offset),b:this.position(p.b,DROP,offset)});
+  const elevation=this.elevation(offset,this.feet.filter(f=>this.live.has(f.id))),position=(v:Vec3):Vec3=>{const p=this.position(v,DROP,offset);return [p[0],p[1]+elevation,p[2]];};
+  for(const p of this.neutral)if(ids.has(p.id))out.set(p.id,{...p,a:position(p.a),b:position(p.b)});
   for(const foot of this.feet){
    if(!this.live.has(foot.id))continue;
    const [u,l,f]=foot.chain,upper=out.get(u)!,lower=out.get(l)!,tip=out.get(f)!;

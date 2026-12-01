@@ -46,7 +46,7 @@ export class UnitRigState {
  private readonly neutral:readonly PhysicsSegmentPose[];
  private readonly neutralFrames:ReadonlyMap<string,JointFrame>;
  private frames:ReadonlyMap<string,JointFrame>;
- constructor(readonly unit:CompiledUnitAnatomy,seed=1,offset:readonly [number,number]=[0,0],private readonly yaw=0){
+ constructor(readonly unit:CompiledUnitAnatomy,seed=1,offset:readonly [number,number]=[0,0],private readonly yaw=0,private readonly ground:(x:number,z:number)=>number=()=>0){
   if(!Number.isFinite(yaw))throw Error('Invalid diagnostic yaw');
   if(offset.length!==2||!offset.every(Number.isFinite))throw Error('Invalid diagnostic offset');
   if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff)throw Error('Invalid diagnostic seed');
@@ -124,7 +124,7 @@ export class UnitRigState {
  /** Transfer only surviving geometry and its last observable motion.
   * A manual pose or a stationary clock advance has no inherited velocity. */
  handoff(){
-  const support=analyzeSupport(this.parts,()=>0),[x,z]=support.correction,n=Math.hypot(x,z);
+  const support=analyzeSupport(this.parts,this.ground),[x,z]=support.correction,n=Math.hypot(x,z);
   const direction:Vec3=n>1e-8?[-x/n,0,-z/n]:[0,0,-1];
   const frames=this.walker?captureUnitIKFrames(this.unit,this.parts,this.neutralFrames):this.frames;
   const procedural=this.walker!==null||this.combatPose;
@@ -132,7 +132,7 @@ export class UnitRigState {
   return {pose:this.parts.map(p=>({...p,a:[...p.a] as Vec3,b:[...p.b] as Vec3})),motion:this.motion.map(p=>({...p,linear:[...p.linear] as Vec3,angular:[...p.angular] as Vec3})),direction,hinges:captureRagdollHinges(this.unit,this.parts,frames,procedural),angularLimits};
  }
  snapshot():UnitRigSnapshot{
-  const limbs=this.unit.limbs.availability(this.active),support=analyzeSupport(this.parts,()=>0);
+  const limbs=this.unit.limbs.availability(this.active),support=analyzeSupport(this.parts,this.ground);
   const contacts=new Set(support.contacts.map(c=>c.segmentId));
   const planted=limbs.filter(l=>l.support&&l.source!==null&&contacts.has(l.source)).map(l=>l.id);
   return {tick:this.tick,segments:this.parts,health:this.health.snapshot(),oil:this.oil.snapshot(),limbs,support,planted,emitted:this.emitted,walk:this.walker?.snapshot()??null};

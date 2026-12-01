@@ -4,8 +4,9 @@ import {UnitRagdollWorld} from './unit-ragdoll.js';
 /** A single physics clock owns all ragdolls and all cut branches. */
 export class UnitDuelWorld{
  constructor(R,config,options={}){
-  this.R=R;this.config=new Map(config.map(c=>[c.id,c.unit]));this.core=new UnitDuelState(config,options);
-  this.detached=new UnitDetachedWorld(R,options);this.falls=new Map();this.branchOwners=new Map();this.contacts=0;this.hits=0;this.last=null;
+  this.R=R;this.config=new Map(config.map(c=>[c.id,c.unit]));
+  this.detached=new UnitDetachedWorld(R,options);
+  try{this.core=new UnitDuelState(config,options.location?{...options,ground:(x,z)=>this.detached.groundHeight(x,z)}:options);}catch(e){this.detached.dispose();throw e;}this.falls=new Map();this.branchOwners=new Map();this.contacts=0;this.hits=0;this.last=null;
  }
  accept(events){
   for(const e of events){

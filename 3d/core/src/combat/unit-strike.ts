@@ -67,7 +67,7 @@ function executeChain(unit:CompiledUnitAnatomy,pose:readonly PhysicsSegmentPose[
 export class UnitStrikeState {
  private active:ActiveStrike[]=[];
  private last=new Map<string,number>();
- constructor(private readonly unit:CompiledUnitAnatomy,private readonly stamina:StaminaState,private readonly maxChannels=2){
+ constructor(private readonly unit:CompiledUnitAnatomy,private readonly stamina:StaminaState,private readonly maxChannels=2,private readonly ground:(x:number,z:number)=>number=()=>0){
   if(!Number.isSafeInteger(maxChannels)||maxChannels<1||maxChannels>8)throw Error('Invalid channel count');
  }
  get reserved():readonly string[]{return this.active.map(a=>a.option.limbId);}
@@ -94,7 +94,7 @@ export class UnitStrikeState {
   // on consecutive decisions where multiple valid candidates exist.
   for(const {option,request} of options.slice(0,8)){
    if(seen.has(option.limbId))continue;
-   if(option.role==='leg'&&!kicks.has(option.limbId))kicks.set(option.limbId,planUnitKick(this.unit,base,planted,option.limbId,tactics.heading??[0,0,-1]));
+   if(option.role==='leg'&&!kicks.has(option.limbId))kicks.set(option.limbId,planUnitKick(this.unit,base,planted,option.limbId,tactics.heading??[0,0,-1],this.ground));
    const kick=kicks.get(option.limbId);if(option.role==='leg'&&!kick)continue;
    const a:ActiveStrike={option,targetId,aim:request.aim,start:tick,tempo,resolved:false,...(kick?{kick}:{})};
    const prep=kick?KICK_PREP_TICKS:0,begin=prep+Math.ceil(W*tempo),end=prep+Math.ceil((W+T)*tempo);
@@ -113,7 +113,7 @@ export class UnitStrikeState {
   // Check every active sample: no support foot slides, no loss of the
   // geometric COM margin while lifting, striking or returning.
   const end=KICK_PREP_TICKS+Math.ceil((W+T+R)*a.tempo);
-  for(let t=KICK_PREP_TICKS;t<end;t++)if(!unitKickSupported(strikeChain(this.unit,base,a,a.start+t),a.kick))return false;
+  for(let t=KICK_PREP_TICKS;t<end;t++)if(!unitKickSupported(strikeChain(this.unit,base,a,a.start+t),a.kick,this.ground))return false;
   return true;
  }
  start(tick:number,pose:readonly PhysicsSegmentPose[],planted:readonly string[],request:UnitStrikeRequest,heading:Vec3=[0,0,-1]):boolean{
@@ -123,7 +123,7 @@ export class UnitStrikeState {
   const option=unitAttackOptions(this.unit,pose,q).find(o=>o.limbId===request.limbId);
   if(!option||option.gap>1e-6||!supportsUnitStrikeChain(this.unit,option))return false;
   const tempo=this.stamina.attackTempo;
-  const kick=option.role==='leg'?planUnitKick(this.unit,pose,planted,option.limbId,heading):null;
+  const kick=option.role==='leg'?planUnitKick(this.unit,pose,planted,option.limbId,heading,this.ground):null;
   if(option.role==='leg'&&(this.active.length>0||!kick||this.stamina.fraction<.35))return false;
   const active:ActiveStrike={option,targetId:request.targetId,aim:[...request.aim],start:tick,tempo,resolved:false,...(kick?{kick}:{})};
   if(!this.safeKick(pose,active))return false;

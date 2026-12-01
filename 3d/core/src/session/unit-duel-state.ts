@@ -32,7 +32,7 @@ export type UnitDuelEvent=
  | {readonly type:'contact';readonly tick:number;readonly attackerId:number;readonly fighterId:number;readonly limbId:string;readonly contact:StrikeContactDetail}
  | {readonly type:'damage';readonly tick:number;readonly attackerId:number|null;readonly fighterId:number;readonly hit:UnitRigHit}
  | {readonly type:'fall';readonly tick:number;readonly fighterId:number;readonly reason:UnitFallReason;readonly handoff:ReturnType<UnitRigState['handoff']>};
-export interface UnitDuelOptions {readonly location?:NativeLocation;readonly trackResult?:boolean}
+export interface UnitDuelOptions {readonly location?:NativeLocation;readonly trackResult?:boolean;readonly ground?:(x:number,z:number)=>number}
 export interface UnitMoveCommand {readonly direction:UnitWalkDirection;readonly sideways:UnitWalkDirection;readonly turn:number}
 interface ArmRecovery {readonly limbId:string;readonly chain:readonly string[];readonly from:readonly PhysicsSegmentPose[];readonly start:number}
 interface Actor {
@@ -46,18 +46,19 @@ export class UnitDuelState{
  private tick=0;
  private readonly arena:UnitArena|null;
  private readonly trackResult:boolean;
+ private readonly ground:((x:number,z:number)=>number)|undefined;
  private result:MatchResult|null=null;
  private tainted=false;private hits=0;private detachedCount=0;
  constructor(config:readonly UnitDuelActorConfig[],options:UnitDuelOptions={}){
-  this.arena=options.location?new UnitArena(options.location):null;this.trackResult=options.trackResult===true;
+  this.arena=options.location?new UnitArena(options.location):null;this.trackResult=options.trackResult===true;this.ground=options.ground;
   if(options.location&&config.length>options.location.capacity)throw Error('Too many fighters for arena');
   if(config.length<2||config.length>10||new Set(config.map(c=>c.id)).size!==config.length||config.some(c=>!Number.isSafeInteger(c.id)||c.id<0||!Number.isSafeInteger(c.damage??1)||(c.damage??1)<=0))throw Error('Invalid duel configuration');
   this.actors=[...config].sort((a,b)=>a.id-b.id).map(c=>{
    const yaw=c.yaw??0,profile=c.profile?compileUnitCombatProfile(c.profile):DEFAULT_UNIT_COMBAT_PROFILE;
-   const rig=new UnitRigState(c.unit,c.seed??1,c.offset??[0,0],yaw),s=rig.snapshot(),stamina=createUnitStamina(c.unit,s.segments.map(p=>p.id)),monitor=new UnitFallMonitor();
+   const rig=new UnitRigState(c.unit,c.seed??1,c.offset??[0,0],yaw,this.ground),s=rig.snapshot(),stamina=createUnitStamina(c.unit,s.segments.map(p=>p.id)),monitor=new UnitFallMonitor();
    if(this.arena&&!this.arena.allowsPose(s.segments))throw Error('Invalid arena spawn: '+c.id);
    monitor.observe(s);
-   return {id:c.id,rig,base:s.segments,stamina,strike:new UnitStrikeState(c.unit,stamina,profile.maxChannels),monitor,damage:c.damage??1,fall:null,sequence:0,profile,neutral:s.segments,walker:null,spawnYaw:yaw,yaw,resting:false,intent:'hold' as UnitDuelIntent,nextDecision:0,pressure:new CombatPressure(),countering:false,recovery:[],kickRecovery:null,failedRecovery:false,bodyIds:unitBodyIds(c.unit),blockedSteps:0,manual:c.manual===true,targetId:null,behavior:c.patientProfile?new PatientBehavior(c.seed??1,c.id,c.patientProfile):null,route:null};
+   return {id:c.id,rig,base:s.segments,stamina,strike:new UnitStrikeState(c.unit,stamina,profile.maxChannels,this.ground),monitor,damage:c.damage??1,fall:null,sequence:0,profile,neutral:s.segments,walker:null,spawnYaw:yaw,yaw,resting:false,intent:'hold' as UnitDuelIntent,nextDecision:0,pressure:new CombatPressure(),countering:false,recovery:[],kickRecovery:null,failedRecovery:false,bodyIds:unitBodyIds(c.unit),blockedSteps:0,manual:c.manual===true,targetId:null,behavior:c.patientProfile?new PatientBehavior(c.seed??1,c.id,c.patientProfile):null,route:null};
   });
  }
  get currentTick():number{return this.tick;}
@@ -221,13 +222,13 @@ export class UnitDuelState{
    if(a.kickRecovery&&this.tick-a.kickRecovery.start>UNIT_KICK_RECOVERY_TICKS)a.kickRecovery=null;
    const free=!a.strike.reserved.length&&!this.recovering(a),manual=a.manual&&free?manualMoves.get(a.id):undefined;
    const command:UnitManeuverCommand|null=a.manual?(manual?{...manual,intent:manual.direction===1?'approach':manual.direction===-1?'retreat':manual.sideways?'circle':manual.turn?'turn':'hold'}:null):mobile&&maneuver&&free&&other?this.maneuver(a,other,old,target):null;
-   const direction=!free?0:command?command.direction:!a.manual&&other?this.direction(a,other,old,target,mobile):0,walking=direction!==0||!!command&&(command.sideways!==0||Math.abs(command.turn)>1e-5)||this.moving(a);
+   const direction=!free?0:command?command.direction:!a.manual&&other?this.direction(a,other,old,target,mobile):0,walking=direction!==0||!!command&&(command.sideways!==0||Math.abs(command.turn)>1e-5)||this.moving(a)||!!a.walker?.needsGroundUpdate()||!a.walker&&!!this.ground&&old.segments.some(p=>a.rig.unit.limbs.limbs.some(l=>l.role==='leg'&&l.chain.at(-1)===p.id)&&p.a[1]-p.radius<this.ground!(p.a[0],p.a[2])-1e-7);
    if(!command&&!other&&!a.strike.reserved.length)a.intent='hold';
    if(a.manual&&!command)a.intent=a.strike.reserved.length?'attack':'hold';
    if(this.recovering(a))a.intent='recover';else if(a.strike.reserved.length)a.intent='attack';else if(command)a.intent=command.intent;
    const before=a.walker?.snapshot();
    if(!a.strike.reserved.length&&!this.recovering(a)&&walking){
-    a.walker??=new UnitWalk(a.rig.unit,a.neutral,[Math.sin(a.spawnYaw),-Math.cos(a.spawnYaw)]);
+    a.walker??=new UnitWalk(a.rig.unit,a.neutral,[Math.sin(a.spawnYaw),-Math.cos(a.spawnYaw)],this.ground);
     if(this.arena||maneuver||a.manual||this.actors.length>2){
      const obstacles=this.actors.filter(b=>b!==a&&!b.fall).map(b=>{const parts=b.rig.snapshot().segments;return {parts,ids:b.bodyIds,prior:unitBodyPenetration(a.base,parts,a.bodyIds,b.bodyIds)};});
      const candidate=a.walker.stepChecked([...live],direction,command??undefined,pose=>(!this.arena||this.arena.allowsStep(a.base,pose))&&obstacles.every(o=>unitBodyPenetration(pose,o.parts,a.bodyIds,o.ids)<=o.prior+1e-7));
