@@ -19,7 +19,7 @@ export function standardAuthoredRest(unit:CompiledUnitAnatomy,motion:AuthoredMot
  const root=mid(byId.get('pelvis')!),feet=unit.limbs.limbs.filter(l=>l.role==='leg').map(l=>byId.get(l.chain[2]!)!);
  const floor=Math.min(...feet.map(p=>p.a[1]-p.radius));
  const point=(v:Vec3):Vec3=>[v[0]-root[0],v[1]-floor,v[2]-root[2]];
- const out=new Map(fitted.map(p=>[p.id,{...p,a:point(p.a),b:point(p.b)}]));
+ const out=new Map<string,PhysicsSegmentPose>(fitted.map(p=>[p.id,{...p,a:point(p.a),b:point(p.b)}]));
  for(const limb of unit.limbs.limbs){
   const [u,l,f]=limb.chain as readonly [string,string,string],upper=out.get(u)!,lower=out.get(l)!,tip=out.get(f)!;
   if(limb.role==='leg'){
