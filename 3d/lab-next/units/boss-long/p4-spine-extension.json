@@ -1,0 +1,9 @@
+{
+  "id": "boss-long-p4",
+  "model": "boss-long.glb",
+  "segments": [
+    {"id":"abdomen.ext.1","meshKey":"abdomen","length":0.16,"radius":0.13,"hp":4,"joint":{"bind":[0,0,0],"min":[-0.25,-0.2,-0.25],"max":[0.25,0.2,0.25]}},
+    {"id":"abdomen.ext.2","meshKey":"abdomen","length":0.16,"radius":0.13,"hp":4,"joint":{"bind":[0,0,0],"min":[-0.25,-0.2,-0.25],"max":[0.25,0.2,0.25]}},
+    {"id":"abdomen.ext.3","meshKey":"abdomen","length":0.16,"radius":0.13,"hp":4,"joint":{"bind":[0,0,0],"min":[-0.25,-0.2,-0.25],"max":[0.25,0.2,0.25]}}
+  ]
+}
