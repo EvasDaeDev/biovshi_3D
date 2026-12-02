@@ -13,6 +13,13 @@ export function mobilityFor(segments:readonly string[],layout:P4LimbLayout=STAND
  const arm=(side:P4Side)=>livePrefix(layout[side].arm,segments);
  const left=leg('L'),right=leg('R'),arms=[arm('L'),arm('R')] as const;
  const base={support:[left,right] as const,arms};
+ // The two primary-side flags remain for the existing fall/crawl pose.
+ // In the internal four-leg path, upright eligibility uses all physical feet.
+ if(layout.additionalLegs?.length){
+  const count=Number(left)+Number(right)+layout.additionalLegs.filter(({limb})=>livePrefix(limb,segments)>=limb.supportMin).length;
+  if(count>=2)return {...base,mode:'biped',prone:false,speedScale:1,canSprint:false};
+  if(count===1)return {...base,mode:'single-support',prone:false,speedScale:.30,canSprint:false};
+ }
  if(left&&right)return {...base,mode:'biped',prone:false,speedScale:1,canSprint:true};
  if(left||right)return {...base,mode:'single-support',prone:false,speedScale:.30,canSprint:false};
  if(arms[0]||arms[1])return {...base,mode:'arm-crawl',prone:true,speedScale:arms[0]&&arms[1]?.24:.13,canSprint:false};

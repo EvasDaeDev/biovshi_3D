@@ -1,5 +1,5 @@
 import {applyAuthoredNeck,rotateAuthored} from './authored-upper-body.js';
-import {physicalCapsule} from './shared-anatomy.js';
+import {physicalCapsule,fitSharedAnatomy} from './shared-anatomy.js';
 import {braceFall,type FallBrace} from '../animation/fall-brace.js';
 import {compensateHead} from '../animation/body-compensation.js';
 import {POUNCE} from './pounce-timing.js';
@@ -8,7 +8,8 @@ import {pivotPlan} from '../animation/turn-motion.js';
 import {kickTravelLimit} from '../combat/strike-locomotion.js';
 import {KnockdownMotion} from '../animation/knockdown-motion.js';
 import {localImpact,type ImpactMotionSample} from '../animation/impact-motion.js';
-import {balanceSpinePose} from '../session/spine-extension.js';
+import {balanceSpinePose,extendSpinePose} from '../session/spine-extension.js';
+import {MultiFootPlan,mountMultiLegs,solveMultiSupport,availableSupports} from './multi-support.js';
 import type {AuthoredMotion} from './authored-motion.js';
 import {BASE_MOTION_PROFILE,type MotionProfile} from '../animation/motion-profile.js';
 import {LocomotionMotion,organicSwing} from '../animation/locomotion-motion.js';
@@ -45,6 +46,7 @@ export class PatientGait {
   get recoveringSupport():boolean{return this.recoveryFoot!==null;}
   /** Start from the current (possibly airborne) foot, with a reachable world-space landing. */
   recoverSupport(root:Vec3,yaw:number,dx:number,dz:number,ground:(x:number,z:number)=>number,clear:(x:number,z:number)=>boolean):boolean{
+    if(this.multiFeet)return false; // Four-leg catch/landing parity is a later admission gate.
     const n=Math.hypot(dx,dz);
     if(!this.organic||this.recoveringSupport||this.recoveryCooldown>0||this.mobility.prone||this.proneAmount!==0||this.hopSample.phase!=='idle'||n<1e-8)return false;
     const right=dx*Math.cos(yaw)+dz*Math.sin(yaw);
@@ -66,8 +68,36 @@ export class PatientGait {
     }
     return false;
   }
-  get stepCount():number{return this.steps;}
-  get footStates(){return this.feet.map(f=>({moving:f.moving,target:[...f.target] as Vec3,point:[...f.plant] as Vec3}));}
+  private readonly multiFeet:MultiFootPlan|undefined;
+  /** Sample the accepted P4 torso, attach the resource-defined branches,
+   * and fit authored dimensions BEFORE solving independent foot anchors. */
+  private multiBase(full:readonly RigPose[],yaw:number,active:readonly string[]):readonly RigPose[]{
+    const layout=this.authored!.multiSupport!;
+    const mounted=mountMultiLegs(extendSpinePose(full,this.authored!.spine!,1),layout,active,yaw).filter(p=>active.includes(p.id));
+    return fitSharedAnatomy(mounted,this.authored!.anatomy,layout.unit.transforms);
+  }
+  updateMultiSupport(full:readonly RigPose[],yaw:number,dt:number,ground:(x:number,z:number)=>number,active:readonly string[]):boolean{
+    const layout=this.authored?.multiSupport,plan=this.multiFeet;
+    if(!layout||!plan)return true;
+    if(this.proneAmount!==0||!availableSupports(layout,active).length){plan.reset();return true;}
+    const pose=this.multiBase(full,yaw,active),before=plan.snapshot();
+    // Initial placement must be at the current, not a rejected proposed root.
+    if(!before.length){if(dt!==0)return false;plan.advance(pose,active,yaw,0,ground);return true;}
+    if(dt===0)return true;
+    return plan.tryAdvance(pose,active,yaw,dt,ground).accepted;
+  }
+  sampleMultiSupport(pose:readonly RigPose[],active:readonly string[],yaw:number,ground:(x:number,z:number)=>number):readonly RigPose[]{
+    const layout=this.authored?.multiSupport,plan=this.multiFeet;
+    if(!layout||!plan||this.proneAmount!==0||!availableSupports(layout,active).length)return pose;
+    const targets=plan.snapshot();
+    // Snapshot/render/strike queries must never advance a foot.
+    if(!targets.length)return solveMultiSupport(pose,layout,active,new MultiFootPlan(layout).advance(pose,active,yaw,0,ground),yaw,ground).pose;
+    return solveMultiSupport(pose,layout,active,targets,yaw,ground).pose;
+  }
+  retainMultiSupports(active:readonly string[]):void{this.multiFeet?.retain(active);}
+  clearMultiSupports():void{this.multiFeet?.reset();}
+  get stepCount():number{return this.multiFeet?.stepCount??this.steps;}
+  get footStates():readonly {readonly moving:boolean;readonly target:Vec3;readonly point:Vec3;readonly limbId?:string}[]{return this.multiFeet?this.multiFeet.footStates():this.feet.map(f=>({moving:f.moving,target:[...f.target] as Vec3,point:[...f.plant] as Vec3}));}
   private expression:PoseTransition;
   private carriage:ArmCarriage;
   private expressive:ReadonlyMap<string,RigPose>|undefined;
@@ -131,6 +161,9 @@ export class PatientGait {
   residualSupport(pose:readonly RigPose[]):ResidualTraction|null{return this.proneAmount===1?residualTraction(pose,this.mobility,this.crawlPhase,this.ground):null;}
   travel(dt:number,speed:number,mobility:Mobility,id:number,root:Vec3,yaw:number,t:number,ground:(x:number,z:number)=>number,jump=false,driveRequested=true,kickSupport?:'L'|'R',pounce=false,travelYaw=yaw,playerMomentum=false):number{
     if(this.downAnchorWeight>0){this.downAnchorWeight=0;this.anchors.reset();}
+    // Internal four-leg admission: same navigation/acceleration, bounded
+    // travel proposal checked against actual supports. Sprint/jump await parity.
+    if(this.multiFeet&&!mobility.prone)return this.proneAmount===0&&availableSupports(this.authored!.multiSupport!,this.active).length>=2?Math.max(-.65,Math.min(.65,speed))*dt:0;
     let groundedLeap=false;
     if(mobility.mode==='biped'&&this.groundedStride){
       const idle=this.hopSample.phase==='idle';
@@ -201,6 +234,7 @@ export class PatientGait {
   private lastRoot:Vec3;
   constructor(root:Vec3,yaw=0,private readonly groundedStride=false,private readonly authored?:AuthoredMotion,private readonly motionProfile:MotionProfile=BASE_MOTION_PROFILE,private readonly exactRestPose=true,private readonly layout:P4LimbLayout=STANDARD_P4_LIMBS){
     this.lastRoot=root;
+    this.multiFeet=authored?.multiSupport?new MultiFootPlan(authored.multiSupport):undefined;
     this.motion=new LocomotionMotion(motionProfile);
     this.carriage=new ArmCarriage(this.motionProfile);
     this.anchors=new CrawlAnchors(this.organic);
@@ -223,6 +257,7 @@ export class PatientGait {
     const support=mobility.support;
     if(this.recoveryFoot!==null&&!support[this.recoveryFoot])this.recoveryFoot=null;
     if(forcedProne!==undefined){
+      this.multiFeet?.reset();
       this.recoveryFoot=null;
       this.sprintCycle=false;this.sprintBob=0;this.sprintSlow=0;this.leapQueued=0;
       this.carriage.advanceMotion(dt,0,0,false,false);
@@ -246,6 +281,12 @@ export class PatientGait {
     this.knockdownMotion=null;this.knockdownRising=false;this.fallBrace=null;
     if(this.downAnchorWeight>0){this.downAnchorWeight=0;this.anchors.reset();}
     this.proneAmount=clamp(this.proneAmount+(mobility.prone?1:-1)*dt/.65);
+    if(this.multiFeet&&mobility.prone)this.multiFeet.reset();
+    if(this.multiFeet&&!mobility.prone&&this.proneAmount===0){
+      this.signedSpeed=speed;this.moveAmount+=(clamp(Math.abs(speed)/MOVEMENT.walkSpeed)-this.moveAmount)*(1-Math.exp(-4*dt));
+      this.runAmount=0;this.supportDrop=0;this.sprintCycle=false;this.motion.clearPreparation();this.motion.advance(dt,speed,0,0);
+      this.carriage.advanceMotion(dt,speed,driveSpeed,false,true);return;
+    }
     if(mobility.prone){
       const desired=mobility.speedScale>0?clamp(Math.abs(speed)/(MOVEMENT.walkSpeed*mobility.speedScale)):0;
       this.crawlEffort+=(desired-this.crawlEffort)*(1-Math.exp(-7*dt));
@@ -516,7 +557,10 @@ export class PatientGait {
     put('neck',chestPose,add(looking,[0,-.14,0]));put('head',looking);
     for(let i=0;i<2;i++){
       const side=i===0?-1:1,key=i===0?'L.':'R.',hipRoot=hipAt(side),shoulder=shoulderAt(side);
-      const foot=local(this.feet[i]!.plant);
+      let foot=local(this.feet[i]!.plant);
+      // These are only neutral IK goals for the base sample. The four
+      // authoritative world anchors belong to MultiFootPlan.
+      if(this.multiFeet&&this.proneAmount===0){const [wide,stagger]=this.restingFoot(side),nominal=world([wide,0,stagger]);foot=local([nominal[0],this.ground(nominal[0],nominal[2])+FOOT_RADIUS,nominal[2]]);}
       const ankle=add(foot,[0,.04,.055]),ik=solveTwoBone(hipRoot,ankle,.49,.50,[0,.02,-1]);
       put(key+'upperLeg',hipRoot,ik.joint);put(key+'lowerLeg',ik.joint,ik.end);put(key+'foot',add(ik.end,[0,-.04,-.055]));
       const swing=secondary?side*secondary.arms*.85*style.armSwing:moving*Math.max(-1,Math.min(1,-foot[2]/.36));
@@ -561,6 +605,7 @@ export class PatientGait {
         fixed=applyAuthoredNeck(fixed,ref,yaw,neckWeight);
        }
       }
+      if(this.multiFeet&&this.proneAmount===0)return steady(fixed);
       const single=this.mobility.mode==='single-support';
       if(single){const i=this.mobility.support[0]?0:1;fixed=balanceSpinePose(fixed,this.authored?.spine,pose=>balanceSingleSupport(pose,this.active,i===0?'L':'R',this.feet[i]!.plant,this.ground,undefined,1,undefined,this.layout),this.authored?.armMounts,yaw);}
       if(!single&&lift>0&&this.authored?.jump&&this.hopSample.phase==='flight'){

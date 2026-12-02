@@ -120,7 +120,7 @@ export interface WorldSnapshot {
   readonly lifeStates?: readonly ('active'|'incapacitated')[];
   readonly balanceStates?: readonly BalancePhase[];
   readonly stepCounts?: readonly number[];
-  readonly footStates?: readonly (readonly {readonly moving:boolean;readonly target:Vec3;readonly point:Vec3}[])[];
+  readonly footStates?: readonly (readonly {readonly moving:boolean;readonly target:Vec3;readonly point:Vec3;readonly limbId?:string}[])[];
   readonly hopHeights?: readonly number[];
   readonly hopPhases?: readonly ('idle'|'prepare'|'flight'|'pause')[];
   readonly postures?: readonly ('upright'|'falling'|'prone')[];

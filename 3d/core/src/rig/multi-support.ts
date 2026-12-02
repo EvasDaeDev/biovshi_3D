@@ -133,10 +133,12 @@ export function solveMultiSupport(pose:readonly PhysicsSegmentPose[],layout:Mult
 }
 interface FootState {point:Vec3;start:Vec3;target:Vec3;phase:number;moving:boolean}
 /** Independent world-space foot anchors. Called once per fixed tick by a
- * future PatientGait adapter; sampling does not mutate state. At most one
+ * PatientGait adapter; sampling does not mutate state. At most one
  * swing with >=2 live supports, never schedule a severed or attacking leg. */
 export class MultiFootPlan {
  private readonly feet=new Map<string,FootState>();
+ private steps=0;
+ get stepCount():number{return this.steps;}
  constructor(private readonly layout:MultiSupportLayout){}
  private ideal(leg:Leg,parts:ReadonlyMap<string,PhysicsSegmentPose>,yaw:number,ground:(x:number,z:number)=>number):Vec3|undefined{
   const root=socket(leg,this.layout,parts,yaw);if(!root)return undefined;
@@ -165,7 +167,7 @@ export class MultiFootPlan {
    // Evaluate the future stance using the same fixed-length geometry.
    // The caller must wait/transfer weight if no candidate can be lifted.
    const best=candidates.find(({id})=>{const probe=this.snapshot().map(f=>f.limbId===id?{...f,moving:true}:f);const result=solveMultiSupport(pose,this.layout,active,probe,yaw,ground);return result.reachError<1e-6&&result.support.margin!==null&&result.support.margin>=-.01;});
-   if(best){best.f.start=best.f.point;best.f.target=goals.get(best.id)!;best.f.phase=0;best.f.moving=true;}
+   if(best){best.f.start=best.f.point;best.f.target=goals.get(best.id)!;best.f.phase=0;best.f.moving=true;this.steps++;}
   }
   return this.snapshot();
  }
@@ -173,16 +175,19 @@ export class MultiFootPlan {
   * Rejected travel does not move a planted anchor or advance swing time.
   * Damage remains authoritative: never restore an unavailable foot. */
  tryAdvance(pose:readonly PhysicsSegmentPose[],active:readonly string[],yaw:number,dt:number,ground:(x:number,z:number)=>number,excluded?:string):MultiSupportTrial{
-  const before=new Map([...this.feet].map(([id,f])=>[id,{...f}]));
+  const before=new Map([...this.feet].map(([id,f])=>[id,{...f}])),beforeSteps=this.steps;
   const targets=this.advance(pose,active,yaw,dt,ground,excluded);
   const result=solveMultiSupport(pose,this.layout,active,targets,yaw,ground);
   const accepted=result.reachError<1e-6&&result.support.margin!==null&&result.support.margin>=-.01;
   if(!accepted){
+   this.steps=beforeSteps;
    const live=new Set(availableSupports(this.layout,active,excluded));this.feet.clear();
    for(const [id,f] of before)if(live.has(id))this.feet.set(id,f);
   }
   return {accepted,result};
  }
+ footStates():readonly {readonly limbId:string;readonly point:Vec3;readonly target:Vec3;readonly moving:boolean}[]{return [...this.feet].map(([limbId,f])=>({limbId,point:[...f.point] as Vec3,target:[...f.target] as Vec3,moving:f.moving}));}
+ retain(active:readonly string[]):void{const live=new Set(availableSupports(this.layout,active));for(const id of this.feet.keys())if(!live.has(id))this.feet.delete(id);}
  reset():void{this.feet.clear();}
  snapshot():readonly SupportTarget[]{return [...this.feet].map(([limbId,f])=>({limbId,point:[...f.point] as Vec3,moving:f.moving}));}
 }

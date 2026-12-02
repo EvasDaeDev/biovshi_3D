@@ -20,3 +20,11 @@ export function multiArmBossFighter(fighter:FighterDefinition,patientScale:numbe
  if(unit.limbs.limbs.length!==6||unit.limbs.limbs.filter(l=>l.role==='arm').length!==4)throw Error('Expected four-arm boss');
  return {...boss,unitType:type,displayName:type==='boss-arms'?'Многорукий':'Длинный многорукий',spineExtension:spec,segmentIds:unit.anatomy.segments.map(p=>p.id)};
 }
+
+/** Internal four-leg locomotion fixture. Not a public roster entry until
+ * attack, impaired-support and landing preview parity has been verified. */
+export function multiLegBossFighter(fighter:FighterDefinition,patientScale:number,type:'boss-legs'|'boss-long_legs',spec:BossVariantSpec):FighterDefinition{
+ const boss=scaledBossFighter(fighter,patientScale),unit=compileBossVariant(type,spec);
+ if(unit.limbs.limbs.length!==6||unit.limbs.limbs.filter(l=>l.role==='leg').length!==4)throw Error('Expected four-leg boss');
+ return {...boss,unitType:type,displayName:type==='boss-legs'?'Многоногий':'Длинный многоногий',spineExtension:spec,segmentIds:unit.anatomy.segments.map(p=>p.id)};
+}
