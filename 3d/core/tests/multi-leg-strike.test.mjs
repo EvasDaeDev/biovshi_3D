@@ -34,7 +34,7 @@ test('four independent legs use physical source IDs and no fallback to another f
   assert.equal(state.snapshot(1).source,leg.chain[2]);
   state.advance(2,true,missing);assert.equal(state.snapshot(2).source,null);
   const ball=(id,a)=>({id,a,b:a,radius:.1});
-  const target=[ball('head',[0,0,0])],fixed=[ball(leg.anchor,[0,3,0]),ball(leg.chain[0],[0,3,0]),ball(leg.chain[1],[0,3,0]),ball('R.upperLeg',[0,3,0]),ball('R.lowerLeg',[0,3,0]),ball('R.foot',[0,3,0])];
+  const target=[ball('head',[0,0,0])],fixed=[ball('pelvis',[0,3,0]),ball(leg.anchor,[0,3,0]),ball(leg.chain[0],[0,3,0]),ball(leg.chain[1],[0,3,0]),ball('R.upperLeg',[0,3,0]),ball('R.lowerLeg',[0,3,0]),ball('R.foot',[0,3,0])];
   const a=[...fixed,ball('L.foot',[-1,0,0]),ball(leg.chain[2],[-1,3,0])],b=[...fixed,ball('L.foot',[1,0,0]),ball(leg.chain[2],[1,3,0])];
   assert.equal(firstStrikeContactDetail(a,b,target,target,'L','leg',undefined,layout,leg.id),null);
   const c=[...fixed,ball(leg.chain[2],[-1,0,0])],d=[...fixed,ball(leg.chain[2],[1,0,0])];
