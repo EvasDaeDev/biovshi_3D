@@ -35,8 +35,8 @@ segmentSelect.value='L.upperArm';
 let data={schemaVersion:1,pivotVersion:2,stature:1.65,slots:{}};
 try{
  data=readPoseDraft(localStorage)??data;
- status.textContent='Правки сохраняются в этом браузере.';
-}catch(error){status.textContent='Исходная поза загружена. Черновик недоступен.';}
+ // Keep the loading status until the models, handlers and initial pose are ready.
+}catch(error){status.textContent='Загрузка исходной позы. Черновик недоступен.';}
 async function loadDefaults(){
  const response=await fetch(new URL('./patient-poses.json',import.meta.url));
  if(!response.ok)throw new Error('Не удалось загрузить исходные позы.');
@@ -487,3 +487,11 @@ new ResizeObserver(()=>{
  renderer.setSize(workspace.clientWidth,workspace.clientHeight,false);draw();
 }).observe(workspace);
 refresh();
+// Module evaluation awaits asset loading. A visible tab is not ready until
+// its click handler and the initial pose are installed. Never lose a click
+// or a pose selection during a cold load or reload.
+for(const tab of tabs)tab.disabled=false;
+poseSelect.disabled=false;
+workspace.dataset.state='ready';
+if(status.textContent==='Загрузка редактора…')status.textContent='Правки сохраняются в этом браузере.';
+else if(status.textContent==='Загрузка исходной позы. Черновик недоступен.')status.textContent='Исходная поза загружена. Черновик недоступен.';

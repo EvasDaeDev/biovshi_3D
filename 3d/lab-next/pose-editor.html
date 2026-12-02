@@ -15,7 +15,7 @@
  <main>
   <section class="viewport" aria-label="Просмотр пациента">
    <div class="toolbar">
-    <label>Поза <select id="pose"></select></label>
+    <label>Поза <select disabled id="pose"></select></label>
     <div class="views">
      <button data-view="front">Спереди</button><button data-view="side">Сбоку</button><button data-view="perspective" aria-pressed="true">3/4</button>
     </div>
@@ -26,14 +26,14 @@
     <label><input type="checkbox" id="show-bones" checked> Кости</label>
     <label><input type="checkbox" id="show-colliders" checked> Коллайдеры</label>
    </div>
-   <div id="viewport"></div>
+   <div id="viewport" data-state="loading"></div>
    <p class="hint">Перетаскивание вращает камеру. Колесо меняет масштаб.</p>
   </section>
   <aside aria-label="Настройки редактора">
    <div class="settings-tabs" role="tablist" aria-label="Разделы редактора">
-    <button id="tab-anatomy" role="tab" aria-selected="true" aria-controls="panel-anatomy">Анатомия</button>
-    <button id="tab-effects" role="tab" aria-selected="false" aria-controls="panel-effects" tabindex="-1">Постэффекты</button>
-    <button id="tab-lighting" role="tab" aria-selected="false" aria-controls="panel-lighting" tabindex="-1">Освещение</button>
+    <button disabled id="tab-anatomy" role="tab" aria-selected="true" aria-controls="panel-anatomy">Анатомия</button>
+    <button disabled id="tab-effects" role="tab" aria-selected="false" aria-controls="panel-effects" tabindex="-1">Постэффекты</button>
+    <button disabled id="tab-lighting" role="tab" aria-selected="false" aria-controls="panel-lighting" tabindex="-1">Освещение</button>
    </div>
    <section id="panel-anatomy" role="tabpanel" aria-labelledby="tab-anatomy">
    <h2>Анатомия</h2>

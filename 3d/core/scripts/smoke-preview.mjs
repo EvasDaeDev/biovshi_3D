@@ -404,7 +404,8 @@ try{
   assert.equal(await page.locator('#stats').getAttribute('data-arena-geometry'),expectedRingGeometry);
   assert.equal(await page.locator('#stats').getAttribute('data-segment-geometry'),expectedGeometry);
   await page.goto(base+'/3d/lab-next/pose-editor.html');
-  await page.waitForFunction(()=>document.getElementById('viewport')?.dataset.segments==='17',{},{timeout:45000});
+  await page.waitForFunction(()=>document.getElementById('viewport')?.dataset.state==='ready',{},{timeout:45000});
+  assert.equal(await page.locator('#viewport').getAttribute('data-segments'),'17');
   assert.equal(await page.locator('#viewport').getAttribute('data-geometry'),expectedGeometry);
   assert.ok(modules.length>0&&modules.every(url=>url.includes('/releases/'+assetRelease+'/')),JSON.stringify(modules));
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
@@ -1008,7 +1009,8 @@ try{
  },{release,session:quickFloorSession,arena:quickFloor.arena});
  assert.deepEqual(retained,{visuals:quickFloor.visuals,mounds:quickFloor.mounds,png:quickFloor.png});
  await page.goto(base+'/3d/lab-next/pose-editor.html');
- await page.waitForFunction(()=>document.getElementById('viewport')?.dataset.segments==='17',{},{timeout:45000});
+ await page.waitForFunction(()=>document.getElementById('viewport')?.dataset.state==='ready',{},{timeout:45000});
+  assert.equal(await page.locator('#viewport').getAttribute('data-segments'),'17');
  const editorViewport=page.locator('#viewport'),reference=page.locator('#reference-geometry');
  assert.equal(await editorViewport.getAttribute('data-geometry'),expectedGeometry);
  assert.equal(await reference.isVisible(),expectedGeometry==='glb');
@@ -1025,8 +1027,27 @@ try{
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('eccepry:camera-effects:v1')));
  assert.equal(saved.gopro.grain,.12);
  assert.equal(saved.corner.grain,.15);
- await page.reload();
+ // Hold a real startup dependency during reload to exercise the readiness
+ // gate deterministically, rather than relying on a slow CI machine.
+ const defaultsPattern='**/patient-poses.json';
+ let releaseDefaults,requestedDefaults;
+ const defaultsGate=new Promise(resolve=>{releaseDefaults=resolve;});
+ const defaultsRequested=new Promise(resolve=>{requestedDefaults=resolve;});
+ const delayDefaults=async route=>{requestedDefaults();await defaultsGate;await route.continue();};
+ await page.route(defaultsPattern,delayDefaults);
+ try{
+  await page.reload({waitUntil:'domcontentloaded'});
+  await defaultsRequested;
+  assert.equal(await editorViewport.getAttribute('data-state'),'loading');
+  assert.ok(await page.locator('#tab-effects').isDisabled());
+  assert.ok(await page.locator('#tab-anatomy').isDisabled());
+  assert.ok(await page.locator('#tab-lighting').isDisabled());
+  assert.ok(await page.locator('#pose').isDisabled());
+ }finally{releaseDefaults();await page.unroute(defaultsPattern,delayDefaults);}
+ await page.waitForFunction(()=>document.getElementById('viewport')?.dataset.state==='ready',{},{timeout:45000});
  await page.locator('#tab-effects').click();
+ assert.equal(await page.locator('#tab-effects').getAttribute('aria-selected'),'true');
+ await page.locator('#panel-effects').waitFor({state:'visible'});
  await page.locator('#effects-profile').selectOption('gopro');
  assert.equal(await grain.inputValue(),'12');
  await page.locator('#reset-effects').click();
@@ -1076,7 +1097,8 @@ try{
  const download=await downloadPromise, poseFile=await download.path();
  const exported=JSON.parse(await readFile(poseFile,'utf8'));
  assert.equal(exported.slots.tPose.find(part=>part.id==='L.upperArm').radius,.14);
- await page.reload();
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>document.getElementById('viewport')?.dataset.state==='ready',{},{timeout:45000});
  await page.locator('#pose').selectOption('punch');
  await page.waitForFunction(()=>document.getElementById('viewport')?.dataset.segments==='14');
  await page.locator('#reset-pose').click();
