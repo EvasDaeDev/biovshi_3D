@@ -1,3 +1,4 @@
+import {articulateSpine} from '../rig/spine-articulation.js';
 import {plantPunchDrive} from './punch-drive.js';
 import {strikeBearing} from './strike-sector.js';
 import {counterArms} from '../animation/body-compensation.js';
@@ -11,7 +12,8 @@ const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
 const yaw=(v:Vec3,a:number):Vec3=>[v[0]*Math.cos(a)+v[2]*Math.sin(a),v[1],-v[0]*Math.sin(a)+v[2]*Math.cos(a)];
 const pitch=(v:Vec3,a:number):Vec3=>[v[0],v[1]*Math.cos(a)-v[2]*Math.sin(a),v[1]*Math.sin(a)+v[2]*Math.cos(a)];
 /** Coherent torso turn. The abdomen starts at its original attachment;
- * the chest and all upper descendants follow the same rigid transform.
+ * the extended spine inherits each local joint rotation before the chest
+ * and its descendants are transformed. The standard path stays intact.
  * Kick pelvis is reconnected to the legs by the shared support IK. */
 export function coordinatedStrikeBody(pose:readonly PhysicsSegmentPose[],p:Punch,amount:number,motion:AuthoredMotion,drive=0):readonly PhysicsSegmentPose[]{
  if(amount===0&&drive===0)return pose;
@@ -55,27 +57,18 @@ export function coordinatedStrikeBody(pose:readonly PhysicsSegmentPose[],p:Punch
  // Continue the curvature in the same direction, rather than undoing
  // lumbar pitch. Thorax adds a smaller local bend on top of the lower
  // spine angle. Rotate around the actual upper abdomen attachment.
- const spine=motion.spine,tip=spine?pose.find(v=>v.id===spine.segmentIds[spine.segmentIds.length-1])??abdomen:abdomen;
- const localYaw=p.yaw-baseYaw;
- let flexedBody=body;
- const flexedParts=new Map<string,PhysicsSegmentPose>();
- if(spine){
-  const bendOrigin=kind==='head'?pose.find(v=>v.id==='head')?.a??leanOrigin:shoulder;
-  const flex=supported?clamp(Math.max(0,amount)*clamp((bendOrigin[1]-p.aim[1]-.1)*1.2,0,1),0,1):0;
-  for(const id of spine.segmentIds){
-   const part=pose.find(v=>v.id===id);if(!part)continue;
-   const prev=flexedBody,at=prev(part.a),joint=spine.unit.joints.get(id)!,angle=joint.min[0]*flex;
-   if(angle!==0)flexedBody=(point:Vec3):Vec3=>add(at,yaw(pitch(yaw(sub(prev(point),at),localYaw),angle),-localYaw));
-   flexedParts.set(id,{...part,a:at,b:flexedBody(part.b)});
-  }
- }
- const upperPivot=flexedBody(tip.b);
- const thorax=(point:Vec3):Vec3=>add(upperPivot,yaw(pitch(yaw(sub(flexedBody(point),upperPivot),localYaw),bend*.22-Math.max(0,amount)*((edit?.thorax??0)-(edit?.spine??0))),-localYaw));
+ const spine=motion.spine,localYaw=p.yaw-baseYaw;
+ const thoraxPitch=bend*.22-Math.max(0,amount)*((edit?.thorax??0)-(edit?.spine??0));
+ const bendOrigin=kind==='head'?pose.find(v=>v.id==='head')?.a??leanOrigin:shoulder;
+ const flex=supported?clamp(Math.max(0,amount)*clamp((bendOrigin[1]-p.aim[1]-.1)*1.2,0,1),0,1):0;
+ const chain=spine?articulateSpine(pose,spine,abdomen,body,localYaw,flex,thoraxPitch):undefined;
+ const upperPivot=body(abdomen.b);
+ const thorax=chain?.upper??((point:Vec3):Vec3=>add(upperPivot,yaw(pitch(yaw(sub(body(point),upperPivot),localYaw),thoraxPitch),-localYaw)));
  const chestCenter=thorax(mid(chest));
  const upper=(point:Vec3):Vec3=>add(chestCenter,yaw(sub(thorax(point),chestCenter),kind==='leg'?-turn*.55:kind==='arm'?turn*(planted?.42:.55):0));
  const moved=pose.map(v=>{
   if(kind==='leg'&&v.id==='pelvis')return {...v,a:body(v.a),b:body(v.b)};
-  const extensionPart=flexedParts.get(v.id);if(extensionPart)return extensionPart;
+  const extensionPart=chain?.parts.get(v.id);if(extensionPart)return extensionPart;
   if(v.id==='abdomen')return {...v,a:body(v.a),b:body(v.b)};
   if(v.id==='chest'||v.id==='neck'||v.id==='head'||/Arm$|hand$/.test(v.id))return {...v,a:upper(v.a),b:upper(v.b)};
   return v;

@@ -65,25 +65,52 @@ test('extended boss bends down and lands standing arm strikes without changing b
  const c=new LabSimulationCore();try{
   for(const gap of [.65,.85,1.05,3]){
    c.initialize(fixture(gap));const initial=c.getSnapshot().rigSegments[1],lengths=new Map(initial.map(p=>[p.id,Math.hypot(...delta(p.b,p.a))]));
-   let hits=0,drop=0,maxFlex=0;
+   let hits=0;const maxFlex=ext.segmentIds.map(()=>0);
    for(let t=0;t<80;t++){
     c.step(FIXED_DT,{commands:[cmd(0),cmd(1,{attack:t===1,attackKind:'arm',player:{yawDelta:0,pitch:-1.2,crouch:false}})]});
     const s=c.getSnapshot(),pose=s.rigSegments[1],strike=s.strikes[1],parts=chain(pose);
     for(const p of pose)assert.ok(Math.abs(Math.hypot(...delta(p.b,p.a))-lengths.get(p.id))<1e-7,p.id);
     if(strike.phase==='thrust'){
      assert.equal(s.postures[1],'upright');assert.ok(!strike.crouch);
-     const id=strike.source[0]+'.upperArm',shoulder=pose.find(p=>p.id===id).a,rest=initial.find(p=>p.id===id).a;
-     drop=Math.max(drop,rest[1]-shoulder[1]);
      for(let i=1;i<parts.length;i++){
       const u=delta(parts[i-1].b,parts[i-1].a),v=delta(parts[i].b,parts[i].a);
       const angle=Math.acos(Math.max(-1,Math.min(1,u.reduce((n,x,j)=>n+x*v[j],0)/(Math.hypot(...u)*Math.hypot(...v)))));
-      maxFlex=Math.max(maxFlex,angle);assert.ok(angle<=.250001);
+      maxFlex[i-1]=Math.max(maxFlex[i-1],angle);assert.ok(angle<=.250001);
      }
     }
     hits+=c.drainEvents().filter(e=>e.type==='fighter-damaged'&&e.attackerId===1).length;
    }
-   assert.ok(drop>.65&&maxFlex>.05,'actual standing forward articulation');
+   assert.ok(maxFlex.every(angle=>angle>.05),'every inserted joint rotates during standing strike');
    if(gap===3)assert.equal(hits,0,'no free damage at distant target');else assert.ok(hits>0,'standing hit at '+gap);
   }
+ }finally{c.dispose();}
+});
+
+/** Signed sagittal rotation at each link, rather than shoulder height.
+ * The chest capsule is transverse, so its longitudinal axis is the
+ * actual attachment-to-center vector. Neck/head retain their own IK. */
+function spinePitchAngles(s){
+ const pose=s.rigSegments[1],get=id=>pose.find(p=>p.id===id),yaw=s.roots[7],pitch=v=>Math.atan2(v[0]*Math.sin(yaw)-v[2]*Math.cos(yaw),v[1]);
+ const center=p=>p.a.map((v,i)=>(v+p.b[i])*.5),parts=['abdomen',...ext.segmentIds].map(get);
+ const vectors=[delta(parts[0].a,center(get('pelvis'))),...parts.map(p=>delta(p.b,p.a)),delta(center(get('chest')),parts.at(-1).b)];
+ const absolute=vectors.map(pitch);
+ return absolute.slice(1).map((v,i)=>Math.atan2(Math.sin(v-absolute[i]),Math.cos(v-absolute[i])));
+}
+test('every back joint rotates forward at actual standing arm contact and the inserted chain unfolds again',()=>{
+ const c=new LabSimulationCore();try{
+  c.initialize(fixture(.85));const rest=spinePitchAngles(c.getSnapshot());let contact=null;
+  for(let t=0;t<80;t++){
+   c.step(FIXED_DT,{commands:[cmd(0),cmd(1,{attack:t===1,attackKind:'arm',player:{yawDelta:0,pitch:-1.2,crouch:false}})]});
+   const s=c.getSnapshot(),events=c.drainEvents();chain(s.rigSegments[1]);
+   if(events.some(e=>e.type==='fighter-damaged'&&e.attackerId===1)){
+    assert.equal(s.postures[1],'upright');assert.ok(!s.strikes[1].crouch);
+    contact=spinePitchAngles(s);assert.ok(contact[0]-rest[0]>.2,'lumbar rotation');
+    for(let i=1;i<=ext.segmentIds.length;i++)assert.ok(contact[i]-rest[i]>.05&&contact[i]<=.250001,ext.segmentIds[i-1]);
+    assert.ok(contact.at(-1)-rest.at(-1)>.03,'thorax rotation');
+   }
+  }
+  assert.ok(contact,'physical contact must occur');
+  const recovered=spinePitchAngles(c.getSnapshot());
+  for(let i=0;i<=ext.segmentIds.length;i++)assert.ok(Math.abs(recovered[i]-rest[i])<1e-7,'spine returns to its neutral joint angle');
  }finally{c.dispose();}
 });
