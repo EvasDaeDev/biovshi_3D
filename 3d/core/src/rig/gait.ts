@@ -8,6 +8,7 @@ import {pivotPlan} from '../animation/turn-motion.js';
 import {kickTravelLimit} from '../combat/strike-locomotion.js';
 import {KnockdownMotion} from '../animation/knockdown-motion.js';
 import {localImpact,type ImpactMotionSample} from '../animation/impact-motion.js';
+import {balanceSpinePose} from '../session/spine-extension.js';
 import type {AuthoredMotion} from './authored-motion.js';
 import {BASE_MOTION_PROFILE,type MotionProfile} from '../animation/motion-profile.js';
 import {LocomotionMotion,organicSwing} from '../animation/locomotion-motion.js';
@@ -561,7 +562,7 @@ export class PatientGait {
        }
       }
       const single=this.mobility.mode==='single-support';
-      if(single){const i=this.mobility.support[0]?0:1;fixed=balanceSingleSupport(fixed,this.active,i===0?'L':'R',this.feet[i]!.plant,this.ground,undefined,1,undefined,this.layout);}
+      if(single){const i=this.mobility.support[0]?0:1;fixed=balanceSpinePose(fixed,this.authored?.spine,pose=>balanceSingleSupport(pose,this.active,i===0?'L':'R',this.feet[i]!.plant,this.ground,undefined,1,undefined,this.layout));}
       if(!single&&lift>0&&this.authored?.jump&&this.hopSample.phase==='flight'){
        const reference=this.authored.jump;
        const flying=standing.map(part=>{
@@ -577,7 +578,7 @@ export class PatientGait {
       }
       if(lift>0)return steady(fixed.map(p=>({...p,a:add(p.a,[0,lift,0]),b:add(p.b,[0,lift,0])})),lift);
       const stance=[this.layout.L.leg.chain[2]!,this.layout.R.leg.chain[2]!].filter((id,i)=>this.active.includes(id)&&!this.feet[i]!.moving);
-      const upright=single?steady(fixed):steady(balanceStandingPose(fixed,this.active,stance,this.ground,this.organic?{points:[this.feet[0].plant,this.feet[1].plant],weight:secondary?.weight??0,yaw}:undefined,this.layout));
+      const upright=single?steady(fixed):steady(balanceSpinePose(fixed,this.authored?.spine,pose=>balanceStandingPose(pose,this.active,stance,this.ground,this.organic?{points:[this.feet[0].plant,this.feet[1].plant],weight:secondary?.weight??0,yaw}:undefined,this.layout)));
       if(rising&&this.proneAmount>0){
         const grounded=pronePose(root,yaw,this.crawlPhase,this.crawlEffort,this.crawlDirection,this.mobility,this.ground,this.organic);
         const floorPose=this.bracedFall(blendGroundPose(upright,grounded,this.proneAmount,this.active,this.ground,true,true,'rise'),grounded);

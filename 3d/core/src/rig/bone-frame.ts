@@ -27,7 +27,7 @@ export function anatomicalBoneFrame(p:PhysicsSegmentPose,parts:readonly PhysicsS
  const lateral:Vec3=girdle?norm(sub(girdle.b,girdle.a)):[Math.cos(yaw),0,Math.sin(yaw)];
  const axis=sub(p.b,p.a);
  if(p.id==='chest'||p.id==='pelvis'){
-  const abdomen=parts.find(v=>v.id==='abdomen');
+  const abdomen=(p.id==='chest'?parts.filter(v=>v.id.startsWith('abdomen.ext.')).at(-1):undefined)??parts.find(v=>v.id==='abdomen');
   if(abdomen){
    const up=p.id==='chest'?sub(mid(p),abdomen.b):sub(abdomen.a,mid(p));
    const front=cross(up,axis);
@@ -51,7 +51,7 @@ export function anatomicalBoneFrame(p:PhysicsSegmentPose,parts:readonly PhysicsS
   // Transport the transverse axis from the resting downward direction.
   // Unlike cross(lateral,axis), it remains continuous as a limb crosses
   // the lateral axis in a strike. The sole antipode is straight overhead.
-  const y=norm(axis),spine=parts.find(v=>v.id==='abdomen');
+  const y=norm(axis),spine=(p.id.endsWith('Arm')?parts.filter(v=>v.id.startsWith('abdomen.ext.')).at(-1):undefined)??parts.find(v=>v.id==='abdomen');
   const rawDown:Vec3=spine?sub(spine.a,spine.b):[0,-1,0];
   const down=project(rawDown,lateral),rest:Vec3=dot(down,down)>1e-8?norm(down):[0,-1,0];
   const c=Math.max(-1,Math.min(1,dot(rest,y))),k=cross(rest,y);
@@ -60,7 +60,7 @@ export function anatomicalBoneFrame(p:PhysicsSegmentPose,parts:readonly PhysicsS
   const x=project(transported,y);
   if(dot(x,x)>1e-8)return boneFrame(p.a,p.b,cross(norm(x),y));
  }
- if(p.id==='abdomen'||p.id==='neck'||/Arm$|Leg$/.test(p.id)){
+ if(p.id==='abdomen'||p.id.startsWith('abdomen.ext.')||p.id==='neck'||/Arm$|Leg$/.test(p.id)){
   // The transverse axis is stable throughout a crawl. If a limb becomes
   // almost exactly lateral, use the torso's dorsal axis instead of a
   // fixed world-axis fallback.

@@ -1,4 +1,5 @@
-import {scaledBossFighter} from '../core/dist/session/scaled-boss.js';
+import {compileSpineExtension} from '../core/dist/session/spine-extension.js';
+import {scaledBossFighter,longBossFighter} from '../core/dist/session/scaled-boss.js';
 import {compileUnitAnatomy} from '../core/dist/session/unit-anatomy.js';
 import {BattlefieldAudio} from './footstep-audio.js';
 import {mountAudioSettings} from './audio-settings.js';
@@ -53,6 +54,8 @@ const trialUnits=new Map(await Promise.all(['boss-brute','boss-long'].map(async 
  try{const response=await fetch(new URL('./units/'+type+'/anatomy.json',import.meta.url));if(!response.ok)throw Error('Anatomy HTTP '+response.status);return [type,compileUnitAnatomy(await response.json())];}
  catch(error){console.warn('Boss trial resource',type,error);return [type,null];}
 })));
+const longSpineSpec=await fetch(new URL('./units/boss-long/p4-spine-extension.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('Spine resource HTTP '+r.status);return r.json();}).catch(error=>{console.warn('P4 long boss resource unavailable',error);return null;});
+const longSpineMeshes=new Map((longSpineSpec?.segments??[]).map(p=>[p.id,p.meshKey]));
 let roundPortraits=new Map(),roundIdentities=new Map(),roundAnatomies=new Map();
 window.labStartup.show('Создание физического мира…');
 const debris=new DebrisWorld(RAPIER),debrisMeshes=new Map();
@@ -139,8 +142,12 @@ const cooling=new RemainsCooling(),colorSpace=THREE.SRGBColorSpace;
 const baseHsl=materials.map(m=>m.color.getHSL({},colorSpace));
 const cooledColors=baseHsl.map(({h,s,l})=>new THREE.Color().setHSL(h,s*COOLED_SATURATION,l,colorSpace));
 function makePatientVisual(id,radius,length,fighterId,portrait,type=roundIdentities.get(fighterId)?.unitType){
- const palette=materials[fighterId===0?0:1],model=trialUnits.has(type)&&(roundAnatomies.has(fighterId)||!['head','neck','chest','abdomen','pelvis','L.upperArm','L.lowerArm','L.hand','R.upperArm','R.lowerArm','R.hand','L.upperLeg','L.lowerLeg','L.foot','R.upperLeg','R.lowerLeg','R.foot'].includes(id))?null:unitModels.get(type);
- return model?model.create(id,radius,length,palette,portrait):createSegmentVisual(id,radius,length,palette.clone(),portrait);
+ const palette=materials[fighterId===0?0:1],extraMesh=type==='boss-long'?longSpineMeshes.get(id):undefined;
+ const p4Long=type==='boss-long'&&(!!extraMesh||!!longSpineSpec&&roundAnatomies.get(fighterId)?.document.id===longSpineSpec.id);
+ const standard=['head','neck','chest','abdomen','pelvis','L.upperArm','L.lowerArm','L.hand','R.upperArm','R.lowerArm','R.hand','L.upperLeg','L.lowerLeg','L.foot','R.upperLeg','R.lowerLeg','R.foot'].includes(id);
+ const model=p4Long&&(standard||extraMesh)?unitModels.get(type):trialUnits.has(type)&&(roundAnatomies.has(fighterId)||!standard)?null:unitModels.get(type);
+ const key=extraMesh&&model&&!model.has(extraMesh)?'abdomen':extraMesh??id;
+ return model&&model.has(key)?model.create(id,radius,length,palette,portrait,key):createSegmentVisual(id,radius,length,palette.clone(),portrait);
 }
 const noTint={strength:0,critical:false};
 function debrisVisual(d,face,type=roundIdentities.get(d.fighterId)?.unitType){
@@ -235,7 +242,9 @@ if(towerRun&&!/^\d+$/.test(towerToken))throw Error('Некорректная п�
 const towerLaunch=towerRun?launchTowerAttempt(towerRun,Number(towerToken)):null;
 let towerCommitted=false;
 const launch=towerLaunch??(query.get('play')==='1'?resolveMatchLaunch(Object.fromEntries(query),authoredLocations):null);
-const scaledBossRoster=!!launch&&!towerRun&&query.get('boss')==='boss-brute';
+const requestedBoss=query.get('boss');
+const scaledBossRoster=!!launch&&!towerRun&&['boss-brute','boss-long'].includes(requestedBoss);
+if(scaledBossRoster&&requestedBoss==='boss-long'&&!longSpineSpec)throw Error('Не загружена анатомия длиннотелого босса');
 const match=launch?new MatchFlow(document.getElementById('match-preparation'),document.getElementById('match-result')):null;
 if(launch){
  const setup=new URL(towerRun?'./tower.html':'./play.html',location.href);
@@ -355,7 +364,7 @@ function scenarioConfig(){
   const location=selectedLocation();if(!location)throw Error('Неизвестная авторская 3D арена');
   const config=createAuthoredCombatConfig(roundSeed(),location,Number(patientCount.value));
   if(towerRun)return applyTowerProfiles(config,towerRun.progress,towerRun.plan.options[towerRun.selected]);
-  return scaledBossRoster?{...config,fighters:config.fighters.map((f,i)=>i===config.fighters.length-1?scaledBossFighter(f,config.patientScale??1):f)}:config;
+  return scaledBossRoster?{...config,fighters:config.fighters.map((f,i)=>i===config.fighters.length-1?(requestedBoss==='boss-long'?longBossFighter(f,config.patientScale??1,longSpineSpec):scaledBossFighter(f,config.patientScale??1)):f)}:config;
  }
 if(mode==='normal')return {...cfg,labContactFracture:true,labDynamicBalance:true};const f=cfg.fighters[0];if(mode==='duel-traits')return {...cfg,combatEnabled:true,expandedStrikes:true,fighters:[{...f,origin:[0,0,1.2],yawRad:0,profile:{movement:4,critical:2,turning:3,temperament:'impulsive'}},{...cfg.fighters[1],origin:[0,0,-1.2],yawRad:Math.PI,profile:{movement:2,critical:4,turning:3,temperament:'hesitant'}}]};if(mode==='duel-prone')return {...cfg,combatEnabled:true,expandedStrikes:true,fighters:[{...f,origin:[0,0,1.05],yawRad:0,segmentIds:f.segmentIds.filter(s=>!/\.(upperLeg|lowerLeg|foot)$/.test(s))},{...cfg.fighters[1],origin:[0,0,-1.05],yawRad:Math.PI,segmentIds:cfg.fighters[1].segmentIds.filter(s=>!/\.(upperLeg|lowerLeg|foot)$/.test(s))}]};if(mode==='duel'||mode==='duel-mixed')return {...cfg,combatEnabled:true,expandedStrikes:mode==='duel-mixed',fighters:[{...f,origin:[0,0,1.2],yawRad:0},{...cfg.fighters[1],origin:[0,0,-1.2],yawRad:Math.PI}]};if(mode==='corpse')return {...cfg,fighters:[{...f,origin:[0,0,2.4]},{...cfg.fighters[1],origin:[0,0,0],yawRad:0}],labContactFracture:false};if(mode==='fall')return {...cfg,labDynamicBalance:true,labContactFracture:false,fighters:[{...f,origin:[0,0,0],yawRad:0},{...cfg.fighters[1],origin:[.08,0,0],yawRad:0}]};let ids=mode==='walk'||mode==='damage'?f.segmentIds:mode==='one-leg'?f.segmentIds.filter(s=>!/^R\.(upperLeg|lowerLeg|foot)$/.test(s)):f.segmentIds.filter(s=>!/\.(upperLeg|lowerLeg|foot)$/.test(s));if(mode==='one-arm')ids=ids.filter(s=>!s.startsWith('R.'));if(mode==='stump')ids=ids.filter(s=>!/\.(upperArm|lowerArm|hand)$/.test(s)||s==='L.upperArm');if(mode==='head'||mode==='torso')ids=ids.filter(s=>!/\.(upperArm|lowerArm|hand)$/.test(s));if(mode==='torso')ids=ids.filter(s=>s!=='head'&&s!=='neck');return {...cfg,fighters:[{...f,segmentIds:ids}],labContactFracture:false};}
 function arenaShape(points){
@@ -371,7 +380,7 @@ function reset(savedFloor=null,surface=null){try{if(frameRequest)cancelAnimation
  roundPortraits=assignPatientPortraits(config.fighters,portraits);
  const previousIdentities=roundIdentities;
  roundIdentities=new Map(config.fighters.map(f=>[f.id,unitIdentity(f)]));
- roundAnatomies=new Map(config.fighters.filter(f=>f.unitAnatomy&&!f.bossTactics&&trialUnits.get(f.unitType)).map(f=>[f.id,trialUnits.get(f.unitType)]));
+ roundAnatomies=new Map(config.fighters.flatMap(f=>f.spineExtension?[[f.id,compileSpineExtension(f.unitAnatomy,f.spineExtension).unit]]:f.unitAnatomy&&!f.bossTactics&&trialUnits.get(f.unitType)?[[f.id,trialUnits.get(f.unitType)]]:[]));
  nameplates.reset(roundIdentities);
  for(const [key,mesh] of meshes)if(key.endsWith(':head')||previousIdentities.get(Number(key.split(':')[0]))?.unitType!==roundIdentities.get(Number(key.split(':')[0]))?.unitType){
   scene.remove(mesh);disposePatientVisual(mesh);meshes.delete(key);

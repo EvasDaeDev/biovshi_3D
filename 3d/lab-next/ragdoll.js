@@ -36,6 +36,7 @@ export function createRagdoll(R,world,pose,direction,slot=-1,motion=[],layout=nu
  const parts=new Map(pose.map(p=>[p.id,p])),order=pose.map(p=>p.id),nodes=[],byPart=new Map(),joints=[];
  const hinges=new Map(configuredHinges.map(h=>[h.id,h]));
  const angularLimits=new Map(configuredAngularLimits.map(h=>[h.id,h]));
+ const p4Spine=layout?.rootId==='pelvis'&&layout.get('chest')?.parent?.startsWith('abdomen.ext.');
  const groups=layout?pose.map(p=>[p]):[pose.filter(p=>torsoIds.has(p.id)),...pose.filter(p=>!torsoIds.has(p.id)).map(p=>[p])].filter(g=>g.length);
  for(const group of groups){
   const node=createCompound(R,world,group,{groups:ragdollCollisionGroups(slot,!layout),linearDamping:.85,angularDamping:1.35,friction:.9});
@@ -49,10 +50,11 @@ export function createRagdoll(R,world,pose,direction,slot=-1,motion=[],layout=nu
   // Use the anatomical joint, not the sphere centre, for the shared pivot.
   // The actual captured child pivot already includes the configured
   // parent socket and offsets, including IK and any axial roll.
-  const pivot=layout?child.a.map((v,i)=>v+(child.b[i]-v)*link.childT):child.id==='head'||child.id.endsWith('.foot')||child.id.endsWith('.hand')?parent.b:child.a;
+  const legacyPoint=child.id==='head'||child.id.endsWith('.foot')||child.id.endsWith('.hand');
+  const pivot=(!layout||p4Spine)&&legacyPoint?parent.b:layout?child.a.map((v,i)=>v+(child.b[i]-v)*link.childT):child.a;
   const anchorA=vec(sub(pivot,center(a.rb))),anchorB=vec(sub(pivot,center(b.rb)));
   const configured=layout?hinges.get(child.id):undefined;
-  const hinge=!layout&&/\.(lowerArm|lowerLeg)$/.test(child.id);
+  const hinge=(!layout||p4Spine)&&/\.(lowerArm|lowerLeg)$/.test(child.id);
   let data;
   if(configured){
    data=R.JointData.revolute(anchorA,anchorB,vec(configured.axis));

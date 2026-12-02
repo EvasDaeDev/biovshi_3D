@@ -47,7 +47,7 @@ export function preparePatientModel(root){
  let face;
  root.traverse(node=>{
   const id=node.userData.segment_id;
-  if(ids.has(id)){
+  if(typeof id==='string'&&(ids.has(id)||/^abdomen\.ext\.[A-Za-z0-9_-]+$/.test(id))){
    if(nodes.has(id))throw new Error('Duplicate segment '+id);
    nodes.set(id,node);
   }
@@ -56,7 +56,7 @@ export function preparePatientModel(root){
    face=node;
   }
  });
- if(nodes.size!==ids.size||!face)throw new Error('Expected all 17 segment_id nodes and face');
+ if([...ids].some(id=>!nodes.has(id))||!face)throw new Error('Expected all 17 segment_id nodes and face');
  const refs=new Map();
  for(const [id,node] of nodes){
   const {bone_a_blender:a,bone_b_blender:b,bone_length_m:length,radius_m:radius}=node.userData;
@@ -79,7 +79,7 @@ export function preparePatientModel(root){
   // Torso vertical frames in anatomicalBoneFrame use +Z; the other
   // bind frames use -Z. A horizontal T-pose arm uses the hanging-arm
   // roll convention so it faces forward in normal locomotion.
-  const front=id==='abdomen'||id==='neck'?[0,0,1]:[0,0,-1];
+  const front=id==='abdomen'||id.startsWith('abdomen.ext.')||id==='neck'?[0,0,1]:[0,0,-1];
   const f=boneFrame([0,0,0],axis.toArray(),front);
   const bindFrame=new Matrix4().makeBasis(new Vector3(...f.x),new Vector3(...f.y),new Vector3(...f.z)).setPosition(center);
   const transform=bindFrame.clone().invert();
@@ -99,8 +99,9 @@ export function preparePatientModel(root){
   entries.set(id,{templates,length,radius,bindFrame});
  }
  return {
-  create(id,radius,length,palette,portrait){
-   const entry=entries.get(id);
+  has(id){return entries.has(id);},
+  create(id,radius,length,palette,portrait,meshKey=id){
+   const entry=entries.get(meshKey);
    if(!entry)throw new Error('Unknown segment '+id);
    const group=new Group(),bodyMaterials=[];
    const radial=radius/entry.radius,axial=entry.length>0?length/entry.length:radial;

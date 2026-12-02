@@ -55,12 +55,27 @@ export function coordinatedStrikeBody(pose:readonly PhysicsSegmentPose[],p:Punch
  // Continue the curvature in the same direction, rather than undoing
  // lumbar pitch. Thorax adds a smaller local bend on top of the lower
  // spine angle. Rotate around the actual upper abdomen attachment.
- const upperPivot=body(abdomen.b),localYaw=p.yaw-baseYaw;
- const thorax=(point:Vec3):Vec3=>add(upperPivot,yaw(pitch(yaw(sub(body(point),upperPivot),localYaw),bend*.22-Math.max(0,amount)*((edit?.thorax??0)-(edit?.spine??0))),-localYaw));
+ const spine=motion.spine,tip=spine?pose.find(v=>v.id===spine.segmentIds[spine.segmentIds.length-1])??abdomen:abdomen;
+ const localYaw=p.yaw-baseYaw;
+ let flexedBody=body;
+ const flexedParts=new Map<string,PhysicsSegmentPose>();
+ if(spine){
+  const bendOrigin=kind==='head'?pose.find(v=>v.id==='head')?.a??leanOrigin:shoulder;
+  const flex=supported?clamp(Math.max(0,amount)*clamp((bendOrigin[1]-p.aim[1]-.1)*1.2,0,1),0,1):0;
+  for(const id of spine.segmentIds){
+   const part=pose.find(v=>v.id===id);if(!part)continue;
+   const prev=flexedBody,at=prev(part.a),joint=spine.unit.joints.get(id)!,angle=joint.min[0]*flex;
+   if(angle!==0)flexedBody=(point:Vec3):Vec3=>add(at,yaw(pitch(yaw(sub(prev(point),at),localYaw),angle),-localYaw));
+   flexedParts.set(id,{...part,a:at,b:flexedBody(part.b)});
+  }
+ }
+ const upperPivot=flexedBody(tip.b);
+ const thorax=(point:Vec3):Vec3=>add(upperPivot,yaw(pitch(yaw(sub(flexedBody(point),upperPivot),localYaw),bend*.22-Math.max(0,amount)*((edit?.thorax??0)-(edit?.spine??0))),-localYaw));
  const chestCenter=thorax(mid(chest));
  const upper=(point:Vec3):Vec3=>add(chestCenter,yaw(sub(thorax(point),chestCenter),kind==='leg'?-turn*.55:kind==='arm'?turn*(planted?.42:.55):0));
  const moved=pose.map(v=>{
   if(kind==='leg'&&v.id==='pelvis')return {...v,a:body(v.a),b:body(v.b)};
+  const extensionPart=flexedParts.get(v.id);if(extensionPart)return extensionPart;
   if(v.id==='abdomen')return {...v,a:body(v.a),b:body(v.b)};
   if(v.id==='chest'||v.id==='neck'||v.id==='head'||/Arm$|hand$/.test(v.id))return {...v,a:upper(v.a),b:upper(v.b)};
   return v;

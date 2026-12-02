@@ -61,7 +61,7 @@ const clamp=(v:number,limit:number)=>Math.max(-limit,Math.min(limit,v));
 export function withHeadRotationLimits(frame:HeadFrame|null,parts:readonly PhysicsSegmentPose[],bodyYaw:number):HeadFrame|null{
  if(!frame)return null;
  const bodyRight:Vec3=[Math.cos(bodyYaw),0,Math.sin(bodyYaw)];
- const chest=parts.find(p=>p.id==='chest'),spine=parts.find(p=>p.id==='abdomen');
+ const chest=parts.find(p=>p.id==='chest'),spine=parts.filter(p=>p.id.startsWith('abdomen.ext.')).at(-1)??parts.find(p=>p.id==='abdomen');
  const right=chest?norm(sub(chest.b,chest.a),bodyRight):bodyRight;
  const spineUp=spine?sub(spine.b,spine.a):[0,1,0] as Vec3;
  const fallbackUp=norm(project([0,1,0],right),[0,0,1]);

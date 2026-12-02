@@ -1,3 +1,4 @@
+import {compileSpineExtension,extendSpinePose} from './session/spine-extension.js';
 import {BossTactics,BOSS_ATTACK_PAUSE_TICKS} from './combat/boss-tactics.js';
 import {ArticulatedP4Body} from './rig/p4-actor-body.js';
 import {compileUnitAnatomy} from './session/unit-anatomy.js';
@@ -152,12 +153,17 @@ export class LabSimulationCore implements SimulationCore {
         throw new RangeError('Invalid transform');
       if (new Set(f.segmentIds).size !== f.segmentIds.length || f.segmentIds.some(s => !s))
         throw new RangeError('Invalid segment IDs');
-      const motion=resolveMotion(f),authored=motion.authored;
+      const motion=resolveMotion(f);
+      const spine=f.spineExtension&&f.unitAnatomy?compileSpineExtension(f.unitAnatomy,f.spineExtension):undefined;
+      if(f.spineExtension&&(!spine||!motion.authored?.stalk||!f.bossTactics||!config.combatEnabled||!config.tacticalCombat||config.labContactFracture))throw Error('Spine extension requires authored scaled boss combat');
+      const authored=spine&&motion.authored?{...motion.authored,spine}:motion.authored;
       const motionProfile=patientMotionProfile(config.seed,f.id,authored?.stalk&&f.profile?(f.profile.temperament??'balanced'):undefined);
       const physicalIds=expandLegacyTorso(f.segmentIds);
       const articulated=f.unitAnatomy&&!f.unitAnatomy.segments.some(p=>p.id==='pelvis');
       if(articulated&&(!config.combatEnabled||f.patientScale!==undefined))throw Error('Articulated P4 requires combat and resource dimensions');
-      const unit=articulated?compileUnitAnatomy(f.unitAnatomy):resolveAnatomy(f.unitAnatomy,physicalIds);
+      const baseUnit=articulated?compileUnitAnatomy(f.unitAnatomy):resolveAnatomy(f.unitAnatomy,spine?physicalIds.filter(id=>!spine.meshKeys.has(id)):physicalIds);
+      const unit=spine?.unit??baseUnit;
+      if(spine&&(articulated||physicalIds.some(id=>!unit.anatomy.get(id))||spine.segmentIds.some(id=>!physicalIds.includes(id))))throw Error('Incomplete spine extension anatomy');
       const body=articulated?new ArticulatedP4Body(unit):undefined;
       if(f.bossTactics===true&&(body||!config.combatEnabled||Math.abs(motion.scale-defaultScale*1.5)>1e-9))throw Error('Boss tactics require the scaled P4 skeleton');
       const boss=f.bossTactics===true?new BossTactics(unit.anatomy.segments.reduce((n,p)=>n+unit.damage.get(p.id)!.maxHp,0),unit.limbs.limbs.length):undefined;
@@ -197,7 +203,8 @@ export class LabSimulationCore implements SimulationCore {
   private actorPose(a:Actor,nominal=false,withoutStrike=false,withoutCrouch=false,rawAnatomy=false):readonly RigPose[]{
     if(a.fixed)return a.physicsPose;
     const full=a.gait.pose(a.id,this.gaitPoint(a,[a.x,a.y,a.z]),a.yaw,this.tick*FIXED_DT,a.impact.active,a.playerPitch===null?a.perception.gaze(a.yaw)-a.yaw:0,a.authored?.stalk?a.impact.reaction:undefined,a.playerPitch??a.gazePitch.pitch);
-    const standing=full.filter(p=>a.segments.includes(p.id));
+    const spine=a.authored?.spine;
+    const standing=(spine?extendSpinePose(full,spine,1):full).filter(p=>a.segments.includes(p.id));
     const amount=a.crouchAmount*a.crouchAmount*(3-2*a.crouchAmount);
     const pose=!withoutCrouch&&amount>0&&a.gait.posture==='upright'&&!a.knockdown.blocked?crouchPunchBase(standing,a.yaw,amount,this.gaitGround(a)):standing;
     const plan=a.throwing.plan;
@@ -210,7 +217,7 @@ export class LabSimulationCore implements SimulationCore {
     const airborne=!!strike?.aimedByPlayer&&a.gait.hopPhase==='flight';
     const support=mobile&&strike?.kind==='leg'&&!strike.pounce&&!airborne?a.gait.footStates[strike.side==='L'?1:0]?.point:undefined;
     const striking=strike&&visual&&compatible&&(!a.knockdown.blocked||!!strike.prone&&(this.combatFloor(a)||a.knockdown.phase==='rising'))&&(!a.authored?.stalk||usableStrike(a.segments,strike.kind??'arm',strike.side,a.limbs))?punchPose(pose,{...strike,airborne,yaw:strike.aimedByPlayer||mobile&&strike.kind!=='leg'?a.yaw:strike.yaw,aim:strike.aimedByPlayer?this.playerAttackAim(a,pose,strike):this.gaitPoint(a,strike.aim),...(strike.secondary?{secondary:{...strike.secondary,aim:this.gaitPoint(a,strike.secondary.aim)}}:{})},visual.tick,this.gaitGround(a),a.authored,visual.weight,support,false,true):undefined;
-    const fitted=striking??(rawAnatomy?pose:fitSharedAnatomy(pose,a.authored?.anatomy));
+    const fitted=striking??(rawAnatomy?pose:fitSharedAnatomy(pose,a.authored?.anatomy,spine?.unit.transforms));
     const posed=!rawAnatomy&&a.authored?.anatomy?.size&&a.gait.posture!=='upright'?a.gait.replantGroundPose(fitted,pose,!!striking):fitted;
     if(nominal)return posed;
     const world=this.worldPose(posed,a.scale);
@@ -284,7 +291,7 @@ export class LabSimulationCore implements SimulationCore {
       const source=this.actors.find(v=>v.id===attackerId&&v.id!==a.id);
       let dx=source?a.x-source.x:-Math.sin(a.yaw),dz=source?a.z-source.z:Math.cos(a.yaw);
       if(Math.hypot(dx,dz)<1e-8){dx=-Math.sin(a.yaw);dz=Math.cos(a.yaw);}
-      a.impact.hit(a.body?.controlId(segmentId)??segmentId,dx,dz,result.critical);
+      a.impact.hit(a.body?.controlId(segmentId)??(a.authored?.spine?.meshKeys.has(segmentId)?'abdomen':segmentId),dx,dz,result.critical);
       if(source&&(result.critical||a.gait.footStates.some(f=>f.moving))){
         if(this.authoredArenaCombat&&a.authored?.stalk&&result.critical&&a.gait.recoveringSupport&&!mobilityFor(a.segments,a.limbs).prone){
           this.startCombatFall(a,dx,dz,KNOCKDOWN.hardDisplacement,null);
@@ -497,7 +504,7 @@ export class LabSimulationCore implements SimulationCore {
     if(!part)return this.gaitPoint(a,[a.x,a.y,a.z]);
     const pitch=a.playerPitch??0;
     const reach=kind==='leg'?1.1:kind==='arm'?.8:.55;
-    const frame=headFrame(fitSharedAnatomy(pose,a.authored?.anatomy),a.yaw,pitch);
+    const frame=headFrame(fitSharedAnatomy(pose,a.authored?.anatomy,a.authored?.spine?.unit.transforms),a.yaw,pitch);
     if(frame){
       if(kind==='leg'&&!strike.prone){
         const lower=pose.find(p=>p.id===strike.side+'.lowerLeg');
@@ -1145,8 +1152,8 @@ export class LabSimulationCore implements SimulationCore {
        const full=a.gait.pose(a.id,root,a.yaw,this.tick*FIXED_DT,false,a.authored?.stalk?a.perception.gaze(a.yaw)-a.yaw:0,a.authored?.stalk?a.impact.reaction:undefined,a.gazePitch.pitch);
        const parts=full.filter(p=>a.segments.includes(p.id));
       const world=this.worldPose(parts,a.scale);
-      const support=analyzeSupport(a.body?this.actorPose(a):this.gradeContact?.(world,a.baseY)??world,(x,z)=>this.ground(a,x,z));
-      const onset=a.authored?.stalk&&a.scale!==1&&!mobility.prone?(parts.length===full.length?this.actorPose(a,true,false,false,true):full):null;
+      const support=analyzeSupport(a.body||a.authored?.spine?this.actorPose(a):this.gradeContact?.(world,a.baseY)??world,(x,z)=>this.ground(a,x,z));
+      const onset=a.authored?.stalk&&a.scale!==1&&!mobility.prone?(parts.length===full.length&&!a.authored?.spine?this.actorPose(a,true,false,false,true):full):null;
       if(combatBalance)this.startCombatFall(a,a.x-old[0],a.z-old[1],displacement,support.margin);
       else if(a.knockdown.observe(displacement,support.margin,true)){
         if(onset)a.gait.beginKnockdown(root,onset);

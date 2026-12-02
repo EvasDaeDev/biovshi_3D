@@ -210,6 +210,16 @@ try{
  assert.equal(await page.locator('#stats').getAttribute('data-camera'),'gopro');
  assert.equal(await page.locator('#combat-hud').isVisible(),true);
  assert.equal(await page.locator('#control-patient').inputValue(),'0');
+ await page.goto(base+'/3d/lab-next/rig.html?play=1&scenario=location-ring&patients=2&boss=boss-long&player=0&seed=7&poses=stock&session=long-boss-smoke',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>document.getElementById('stats')?.dataset.state==='running',{},{timeout:45000});
+ assert.equal(await page.locator('#stats').getAttribute('data-boss-segments'),'20');
+ assert.equal(await page.locator('#stats').getAttribute('data-boss-endurance'),'55');
+ assert.equal(await page.locator('#stats').getAttribute('data-segment-geometry'),expectedGeometry);
+ await page.locator('#match-preparation').waitFor({state:'hidden',timeout:15000});
+ await page.waitForFunction(()=>Number(document.getElementById('stats')?.dataset.tick)>2);
+ assert.equal(await page.locator('#stats').getAttribute('data-camera'),'gopro');
+ assert.equal(await page.locator('#combat-hud').isVisible(),true);
+ assert.equal(await page.locator('#control-patient').inputValue(),'0');
  await page.goto(base+'/3d/lab-next/rig.html',{waitUntil:'domcontentloaded'});
  try{
   await page.waitForFunction(()=>document.getElementById('stats')?.dataset.state==='running'&&Number(document.getElementById('stats')?.dataset.tick)>2,{},{timeout:45000});

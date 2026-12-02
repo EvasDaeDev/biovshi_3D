@@ -41,16 +41,16 @@ export function physicalCapsule(part:PhysicsSegmentPose):PhysicsSegmentPose{
  return {id:part.id,a:half?sub(center,half):part.a,b:half?add(center,half):part.b,radius};
 }
 
-export function fitSharedAnatomy(pose:readonly PhysicsSegmentPose[],anatomy:SharedAnatomy|undefined):readonly PhysicsSegmentPose[]{
+export function fitSharedAnatomy(pose:readonly PhysicsSegmentPose[],anatomy:SharedAnatomy|undefined,transforms=STANDARD_TRANSFORMS):readonly PhysicsSegmentPose[]{
  if(!anatomy?.size)return pose;
  const old=new Map(pose.map(part=>[part.id,part])),next=new Map<string,PhysicsSegmentPose>();
- const chest=old.get('chest'),abdomen=old.get('abdomen');
+ const chest=old.get('chest'),abdomen=old.get(transforms.get('chest')?.parent??'abdomen');
  const lateral=chest?unit(sub(chest.b,chest.a),[1,0,0]):[1,0,0] as Vec3;
  const thorax=chest&&abdomen?sub(mid(chest),abdomen.b):[0,1,0] as Vec3;
  const across=thorax[0]*lateral[0]+thorax[1]*lateral[1]+thorax[2]*lateral[2];
  const bodyUp=unit(sub(thorax,mul(lateral,across)),[0,1,0]);
  for(const part of pose){
-  const spec=anatomy.get(part.id),link=STANDARD_TRANSFORMS.get(part.id),parent=link?.parent;
+  const spec=anatomy.get(part.id),link=transforms.get(part.id),parent=link?.parent;
   const from=parent?old.get(parent):undefined,to=parent?next.get(parent):undefined;
   let offset=link&&from&&to&&from!==to?sub(attachmentPoint(to,link),attachmentPoint(from,link)):null;
   if(spec?.offset){

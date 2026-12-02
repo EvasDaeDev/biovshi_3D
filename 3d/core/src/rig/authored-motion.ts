@@ -22,6 +22,7 @@ export type AuthoredMotion=Readonly<Partial<Record<PoseSlot,ReadonlyMap<string,R
  readonly anatomy?:SharedAnatomy;
  /** Optional scaled-actor low-strike articulation; not an editor pose slot. */
  readonly bossForwardLean?:boolean;
+ readonly spine?:import('../session/spine-extension.js').SpineExtension;
  readonly headOrientations?:Readonly<Partial<Record<PoseSlot,{readonly up:Vec3;readonly forward:Vec3}>>>;
  readonly torso?:Readonly<Partial<Record<PoseSlot,Pick<StandingAdjustment,'spine'|'thorax'>>>>;
  readonly standing?:Readonly<Partial<Record<'stance'|'aggressive',StandingAdjustment>>>;

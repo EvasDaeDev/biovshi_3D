@@ -121,7 +121,7 @@ export class StrikeState{
 /** Both arm bones drive the distal contact point through IK.
  * Preserve girdle attachment and nominal bone lengths. Aim is locked at start. */
 export function punchPose(pose:readonly PhysicsSegmentPose[],punch:Punch,tick:number,ground:(x:number,z:number)=>number=()=>0,motion?:AuthoredMotion,weight=1,supportPlant?:Vec3,bodyAlreadyCoordinated=false,crouchManaged=false):readonly PhysicsSegmentPose[]{
- return fitSharedAnatomy(strikePose(pose,punch,tick,ground,motion,weight,supportPlant,bodyAlreadyCoordinated,crouchManaged),motion?.anatomy);
+ return fitSharedAnatomy(strikePose(pose,punch,tick,ground,motion,weight,supportPlant,bodyAlreadyCoordinated,crouchManaged),motion?.anatomy,motion?.spine?.unit.transforms);
 }
 function strikePose(pose:readonly PhysicsSegmentPose[],punch:Punch,tick:number,ground:(x:number,z:number)=>number=()=>0,motion?:AuthoredMotion,weight=1,supportPlant?:Vec3,bodyAlreadyCoordinated=false,crouchManaged=false):readonly PhysicsSegmentPose[]{
  weight=Math.max(0,Math.min(1,weight));if(weight===0)return pose;

@@ -24,7 +24,7 @@ export interface SpineExtension {
 }
 /** Extend the accepted P4 skeleton; never replace the girdles or limb IDs.
  * This compiles a resource, not a second locomotion/strike controller.
- * Admission to LabSimulationCore is intentionally separate. */
+ * LabSimulationCore validates admission through FighterDefinition.spineExtension. */
 export function compileSpineExtension(base:UnitAnatomyDocument,spec:SpineExtensionSpec):SpineExtension{
  const original=compileUnitAnatomy(base);
  if(base.segments.length!==17||original.anatomy.rootId!=='pelvis'||original.anatomy.get('abdomen')?.parent!=='pelvis'||original.anatomy.get('chest')?.parent!=='abdomen'||original.transforms.get('chest')?.parent!=='abdomen')throw Error('Expected base P4 torso');
@@ -74,5 +74,14 @@ export function extendSpinePose(source:readonly PhysicsSegmentPose[],extension:S
   parts.push({id,a:start,b:end,radius:spec.radius*scale});start=end;
  }
  const shift=sub(start,abdomen.b);
- return [...source.map(p=>extension.upperIds.has(p.id)?{...p,a:add(p.a,shift),b:add(p.b,shift)}:p),...parts];
+ return source.flatMap(p=>p.id==='abdomen'?[p,...parts]:[extension.upperIds.has(p.id)?{...p,a:add(p.a,shift),b:add(p.b,shift)}:p]);
+}
+
+/** Existing support solver sees the extra mass; retain base slots for fall interpolation. */
+export function balanceSpinePose(source:readonly PhysicsSegmentPose[],extension:SpineExtension|undefined,solve:(parts:readonly PhysicsSegmentPose[])=>readonly PhysicsSegmentPose[]):readonly PhysicsSegmentPose[]{
+ if(!extension)return solve(source);
+ const result=solve(extendSpinePose(source,extension,1));
+ const abdomen=result.find(p=>p.id==='abdomen')!,tip=result.find(p=>p.id===extension.segmentIds[extension.segmentIds.length-1])!;
+ const shift=sub(tip.b,abdomen.b);
+ return result.filter(p=>!extension.meshKeys.has(p.id)).map(p=>extension.upperIds.has(p.id)?{...p,a:sub(p.a,shift),b:sub(p.b,shift)}:p);
 }
