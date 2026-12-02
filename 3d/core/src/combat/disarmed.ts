@@ -7,9 +7,10 @@ import { tacticalEscape, type PointXZ, type EscapeGoalClear } from './escape.js'
 /** Anatomical eligibility, not a promise that an individual hit can connect.
  * The native leg strike requires a second intact leg for support. */
 export function hasAttackSource(ids:readonly string[],expandedStrikes:boolean,layout:P4LimbLayout=STANDARD_P4_LIMBS):boolean{
+ const extraLeg=layout.additionalLegs?.some(({side,limb})=>usableStrike(ids,'leg',side,layout,limb.id));
  const additional=layout.additionalArms?.some(({side,limb})=>usableStrike(ids,'arm',side,layout,limb.id))&&(['L','R'] as const).some(side=>livePrefix(layout[side].leg,ids)>=layout[side].leg.supportMin);
  return usableStrike(ids,'arm','L',layout)||usableStrike(ids,'arm','R',layout)||additional===true||
-  (expandedStrikes&&(usableStrike(ids,'head','L',layout)||usableStrike(ids,'leg','L',layout)||usableStrike(ids,'leg','R',layout)));
+  (expandedStrikes&&(extraLeg===true||usableStrike(ids,'head','L',layout)||usableStrike(ids,'leg','L',layout)||usableStrike(ids,'leg','R',layout)));
 }
 
 export interface FleeActor extends PointXZ {readonly id:number}

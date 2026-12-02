@@ -16,7 +16,7 @@ export function legChoices(layout:P4LimbLayout,side:P4Side):readonly LimbDefinit
  return [layout[side].leg,...(layout.additionalLegs??[]).filter(a=>a.side===side).map(a=>a.limb)];
 }
 export function legById(layout:P4LimbLayout,side:P4Side,id:string|undefined):LimbDefinition|undefined{
- return id===undefined?layout[side].leg:layout.additionalLegs?.find(a=>a.side===side&&a.limb.id===id)?.limb;
+ return id===undefined||id===layout[side].leg.id?layout[side].leg:layout.additionalLegs?.find(a=>a.side===side&&a.limb.id===id)?.limb;
 }
 /** Bind the old two-sided pose controller to declared chains once at load.
  * Extra arms/legs are separate opt-in contracts. The latter is for support

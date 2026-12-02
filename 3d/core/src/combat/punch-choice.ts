@@ -1,3 +1,4 @@
+import {multiStrikeSupported} from './multi-leg-strike.js';
 import {STANDARD_P4_LIMBS,armChoices,type P4LimbLayout} from '../rig/p4-limb-layout.js';
 import {STANDARD_ANATOMY} from '../rig/anatomy.js';
 import type {AuthoredMotion} from '../rig/authored-motion.js';
@@ -6,7 +7,7 @@ import {crouchPunchBase} from './crouch-punch.js';
 import {reserveTarget} from './reach-reserve.js';
 import { punchPose,usableStrike,strikeSource,type Punch } from './strike.js';
 import { firstStrikeContact } from './swept-contact.js';
-export interface PunchChoice {side:'L'|'R';armId?:string;id:string;aim:Vec3;contactId:string;distance:number;crouch?:boolean;pounce?:boolean;sweep?:boolean}
+export interface PunchChoice {side:'L'|'R';/** Legacy field name: explicit additional physical limb ID, also used for legs. */armId?:string;id:string;aim:Vec3;contactId:string;distance:number;crouch?:boolean;pounce?:boolean;sweep?:boolean}
 export function closestAim(origin:Vec3,part:PhysicsSegmentPose):Vec3{
  const v=part.b.map((x,i)=>x-part.a[i]!) as [number,number,number];
  const length=v[0]**2+v[1]**2+v[2]**2;
@@ -38,6 +39,7 @@ export function choosePunch(pose:readonly PhysicsSegmentPose[],ids:readonly stri
    let before=punchPose(pose,punch,19,ground,motion),contactId:string|null=null;
    for(const age of [23,27,31]){
     const after=punchPose(pose,punch,age,ground,motion);
+    if(motion?.multiSupport&&!multiStrikeSupported(after,punch,motion.multiSupport,ground)){before=after;continue;}
     contactId=firstStrikeContact(before,after,rangeTarget,rangeTarget,side,'arm',layout,armId);
     if(contactId&&reserve)contactId=firstStrikeContact(before,after,victim,victim,side,'arm',layout,armId);
     if(contactId)break;

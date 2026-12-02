@@ -22,7 +22,7 @@ export function sweptContact(a0:PhysicsSegmentPose,a1:PhysicsSegmentPose,b0:Phys
 export interface StrikeContactDetail {readonly id:string;readonly source:string;readonly time:number;readonly point:Vec3}
 export function firstStrikeContactDetail(previous:readonly PhysicsSegmentPose[],current:readonly PhysicsSegmentPose[],victimPrevious:readonly PhysicsSegmentPose[],victimCurrent:readonly PhysicsSegmentPose[],side:'L'|'R',kind:StrikeKind='arm',aim?:{readonly from:Vec3;readonly to:Vec3},layout:P4LimbLayout=STANDARD_P4_LIMBS,armId?:string):StrikeContactDetail|null{
  const ids=current.map(p=>p.id);
- if(armId!==undefined&&!usableStrike(ids,kind,side,layout,armId))return null;
+ if((armId!==undefined||kind==='leg'&&layout.additionalLegs?.length)&&!usableStrike(ids,kind,side,layout,armId))return null;
  const distal=strikeSource(kind,side,ids,layout,armId);
  return firstSourceContactDetail(previous,current,victimPrevious,victimCurrent,distal,kind!=='head'&&distal!==strikeLimb(kind,side,layout,armId).chain.at(-1),aim);
 }

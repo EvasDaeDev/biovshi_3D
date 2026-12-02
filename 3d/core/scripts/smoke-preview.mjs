@@ -245,8 +245,9 @@ try{
  // Real native match, player is the boss: every physical segment must
  // have its own GLB instance (not just a global model availability flag)
  // and independent health entry in the existing combat HUD.
- for(const [type,count] of [['boss-arms',26],['boss-long_arms',28]]){
-  await page.goto(base+'/3d/lab-next/rig.html?play=1&scenario=location-ring&patients=2&boss='+type+'&player=1&seed=7&poses=stock&session=p4-'+type+'-smoke',{waitUntil:'domcontentloaded'});
+ for(const [type,count] of [['boss-arms',26],['boss-long_arms',28],['boss-legs',26],['boss-long_legs',28]]){
+  const testLegs=type.endsWith('legs');
+  await page.goto(base+'/3d/lab-next/rig.html?play=1&scenario=location-ring&patients=2&boss='+type+(testLegs?'&bossTest=1':'')+'&player=1&seed=7&poses=stock&session=p4-'+type+'-smoke',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>document.getElementById('stats')?.dataset.state==='running',{},{timeout:45000});
   assert.equal(await page.locator('#stats').getAttribute('data-boss-segments'),String(count));
   assert.equal(await page.locator('#stats').getAttribute('data-boss-endurance'),'55');
@@ -255,8 +256,7 @@ try{
   assert.equal(await page.locator('#control-patient').inputValue(),'1');
   assert.equal(await page.locator('#combat-hud').isVisible(),true);
   assert.equal(await page.locator('#combat-hud svg rect[data-segment]').count(),count);
-  assert.equal(await page.locator('#combat-hud svg rect[data-segment="L.arm.2.hand"]').count(),1);
-  assert.equal(await page.locator('#combat-hud svg rect[data-segment="R.arm.2.hand"]').count(),1);
+  for(const side of ['L','R'])assert.equal(await page.locator('#combat-hud svg rect[data-segment="'+side+(testLegs?'.leg.2.foot':'.arm.2.hand')+'"]').count(),1);
   await page.locator('#match-preparation').waitFor({state:'hidden',timeout:15000});
   await page.waitForFunction(()=>Number(document.getElementById('stats')?.dataset.tick)>2);
  }

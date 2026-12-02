@@ -1,14 +1,16 @@
 import {compileBossVariant} from '../core/dist/session/boss-variant.js';
-import {scaledBossFighter,longBossFighter,multiArmBossFighter} from '../core/dist/session/scaled-boss.js';
+import {scaledBossFighter,longBossFighter,multiArmBossFighter,multiLegBossFighter} from '../core/dist/session/scaled-boss.js';
 
-// Only types admitted to native P4. The four-legged resources remain
-// available to the anatomy editor, but cannot enter a match yet.
+// Product roster remains separate from explicit opt-in combat previews.
+// Four-leg previews use native P4 but are not yet tower eligible.
 export const P4_BOSS_TYPES=Object.freeze(['boss-brute','boss-long','boss-arms','boss-long_arms']);
+export const P4_BOSS_TEST_TYPES=Object.freeze(['boss-legs','boss-long_legs']);
+const resourceTypes=[...P4_BOSS_TYPES,...P4_BOSS_TEST_TYPES];
 const root=new URL('./units/',import.meta.url);
 const json=async path=>{const response=await fetch(new URL(path,root));if(!response.ok)throw Error('Boss resource HTTP '+response.status);return response.json();};
 export function createP4BossRoster(specs=new Map()){
  const entries=new Map();
- for(const type of P4_BOSS_TYPES){
+ for(const type of resourceTypes){
   const spec=specs.get(type);
   if(type!=='boss-brute'&&!spec)continue;
   const anatomy=compileBossVariant(type,spec);
@@ -17,16 +19,17 @@ export function createP4BossRoster(specs=new Map()){
  return {
   get:type=>entries.get(type),
   meshKeys:()=>[...new Set([...entries.values()].flatMap(e=>Object.values(e.anatomy.document.meshKeys??{})))],
-  fighter(fighter,scale,type){
-   const entry=entries.get(type);if(!entry)throw Error('Не загружена анатомия '+type);
-   return type==='boss-brute'?scaledBossFighter(fighter,scale):type==='boss-long'?longBossFighter(fighter,scale,entry.spec):multiArmBossFighter(fighter,scale,type,entry.spec);
+  fighter(fighter,scale,type,testMode=false){
+   const entry=entries.get(type);
+   if(P4_BOSS_TEST_TYPES.includes(type)&&!testMode)throw Error('Требуется тестовый режим анатомии '+type);if(!entry)throw Error('Не загружена анатомия '+type);
+   return type==='boss-brute'?scaledBossFighter(fighter,scale):type==='boss-long'?longBossFighter(fighter,scale,entry.spec):P4_BOSS_TEST_TYPES.includes(type)?multiLegBossFighter(fighter,scale,type,entry.spec):multiArmBossFighter(fighter,scale,type,entry.spec);
   }
  };
 }
 export async function loadP4BossRoster(read=json){
  let catalog;try{catalog=await read('catalog.json');}catch(error){console.warn('P4 boss catalog unavailable',error);return createP4BossRoster();}
  const specs=new Map();
- await Promise.all(P4_BOSS_TYPES.filter(t=>t!=='boss-brute').map(async type=>{
+ await Promise.all(resourceTypes.filter(t=>t!=='boss-brute').map(async type=>{
   try{
    const path=catalog.units?.[type]?.p4Extension;if(!path)throw Error('Missing extension path');
    const spec=await read(path);compileBossVariant(type,spec);specs.set(type,spec);

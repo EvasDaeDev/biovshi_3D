@@ -1,5 +1,5 @@
 import {bossSweepTarget} from './boss-tactics.js';
-import {STANDARD_P4_LIMBS,armById,type P4LimbLayout} from '../rig/p4-limb-layout.js';
+import {STANDARD_P4_LIMBS,armById,legById,legChoices,type P4LimbLayout} from '../rig/p4-limb-layout.js';
 import {livePrefix,distalSource,type LimbDefinition} from '../rig/limb-roles.js';
 import type {StaminaState} from './stamina.js';
 import {fitSharedAnatomy} from '../rig/shared-anatomy.js';
@@ -12,6 +12,7 @@ import {strikeBody,type AuthoredMotion} from '../rig/authored-motion.js';
 import type { Vec3,PhysicsSegmentPose } from '../types.js';
 import { FIXED_DT } from '../fixed-clock.js';
 import { proneStrikePose } from './prone-strike.js';
+import {supportMultiStrike,multiKickPose} from './multi-leg-strike.js';
 import { extraStrikePose } from './extra-strikes.js';
 import {ARM_REACH,authoredArmStrike} from '../rig/arm-strike-ik.js';
 import { solveTwoBone } from '../rig/two-bone.js';
@@ -25,12 +26,13 @@ export type StrikeKind='arm'|'leg'|'head';
 const CANCEL_TICKS=ticks(.24),FALL_WINDUP_TICKS=ticks(.16),AUTHORED_KICK_WINDUP_TICKS=ticks(.23);
 export interface StrikeVisual {readonly punch:Punch;readonly tick:number;readonly weight:number}
 export interface StrikeChannel {readonly side:'L'|'R';readonly kind:'arm'|'leg';readonly targetId:number;readonly aim:Vec3;readonly targetSegment?:string}
-export interface Punch {/** Explicit extra arm; absence retains the primary P4 chain. */ readonly arm?:LimbDefinition;readonly sweep?:boolean;readonly aimedByPlayer?:boolean;readonly airborne?:boolean;readonly quickWindup?:boolean;readonly fastThrust?:boolean;readonly pounce?:boolean;readonly crouch?:boolean;readonly secondary?:StrikeChannel;readonly kind?:StrikeKind;readonly prone?:boolean;readonly side:'L'|'R';readonly targetId:number;readonly aim:Vec3;readonly start:number;readonly yaw:number;readonly targetSegment?:string;readonly tempo?:number}
+export interface Punch {/** Explicit extra arm; absence retains the primary P4 chain. */ readonly arm?:LimbDefinition;readonly leg?:LimbDefinition;readonly sweep?:boolean;readonly aimedByPlayer?:boolean;readonly airborne?:boolean;readonly quickWindup?:boolean;readonly fastThrust?:boolean;readonly pounce?:boolean;readonly crouch?:boolean;readonly secondary?:StrikeChannel;readonly kind?:StrikeKind;readonly prone?:boolean;readonly side:'L'|'R';readonly targetId:number;readonly aim:Vec3;readonly start:number;readonly yaw:number;readonly targetSegment?:string;readonly tempo?:number}
 export interface StrikeSnapshot {readonly sweep?:boolean;readonly phase:StrikePhase;readonly kind?:StrikeKind;readonly prone?:boolean;readonly source:string|null;readonly targetId:number|null;readonly resolved:boolean;readonly hitIds?:readonly number[];readonly targetIds?:readonly number[];readonly secondarySource?:string;readonly crouch?:boolean;readonly pounce?:boolean}
 export function usableArm(ids:readonly string[],side:'L'|'R',layout:P4LimbLayout=STANDARD_P4_LIMBS):boolean{
  return livePrefix(layout[side].arm,ids)>=2;
 }
 export function usableStrike(ids:readonly string[],kind:StrikeKind,side:'L'|'R',layout:P4LimbLayout=STANDARD_P4_LIMBS,armId?:string):boolean{
+ if(kind==='leg'&&layout.additionalLegs?.length){const limb=legById(layout,side,armId);return !!limb&&livePrefix(limb,ids)>=limb.attackMin&&(['L','R'] as const).flatMap(s=>legChoices(layout,s)).some(l=>l.id!==limb.id&&livePrefix(l,ids)>=l.supportMin);}
  if(armId!==undefined){const arm=kind==='arm'?armById(layout,side,armId):undefined;return !!arm&&livePrefix(arm,ids)>=arm.attackMin;}
  if(kind==='head')return ['chest','neck','head'].every(id=>ids.includes(id));
  const limb=layout[side][kind];
@@ -39,7 +41,7 @@ export function usableStrike(ids:readonly string[],kind:StrikeKind,side:'L'|'R',
  return kind==='arm'||livePrefix(support,ids)>=support.supportMin;
 }
 export function strikeLimb(kind:'arm'|'leg',side:'L'|'R',layout:P4LimbLayout,armId?:string):LimbDefinition{
- const limb=armId===undefined?layout[side][kind]:kind==='arm'?armById(layout,side,armId):undefined;
+ const limb=armId===undefined?layout[side][kind]:kind==='arm'?armById(layout,side,armId):legById(layout,side,armId);
  if(!limb)throw Error('Unknown physical strike limb');return limb;
 }
 export function strikeSource(kind:StrikeKind,side:'L'|'R',ids?:readonly string[],layout:P4LimbLayout=STANDARD_P4_LIMBS,armId?:string):string{
@@ -73,7 +75,7 @@ export function strikeAge(p:Punch,tick:number):number{
  const fast=ticks(AUTHORED_THRUST_SECONDS);
  return age<W+fast?W+(age-W)*T/fast:age+(T-fast);
 }
-const sourcesUsable=(p:Punch,ids:readonly string[],layout:P4LimbLayout)=>strikeChannels(p).every(c=>usableStrike(ids,c.kind??'arm',c.side,layout,c.arm?.id))&&(!p.pounce||usableStrike(ids,'leg','L',layout)&&usableStrike(ids,'leg','R',layout));
+const sourcesUsable=(p:Punch,ids:readonly string[],layout:P4LimbLayout)=>strikeChannels(p).every(c=>usableStrike(ids,c.kind??'arm',c.side,layout,(c.arm??c.leg)?.id))&&(!p.pounce||usableStrike(ids,'leg','L',layout)&&usableStrike(ids,'leg','R',layout));
 export class StrikeState{
  private current:Punch|null=null;private last=-Infinity;private done=false;private sequence=0;
  private contacted=new Set<number>();
@@ -108,17 +110,19 @@ export class StrikeState{
   return {punch:this.cancelled.punch,tick:this.cancelled.tick,weight:1-smooth((tick-this.cancelled.tick)/CANCEL_TICKS)};
  }
  start(tick:number,side:'L'|'R',targetId:number,aim:Vec3,yaw:number,targetSegment?:string,kind:StrikeKind='arm',prone:boolean|'falling'=false,secondary?:StrikeChannel,crouch=false,pounce=false,aimedByPlayer=false,airAttack=false,sweep=false,armId?:string):boolean{
-  const arm=armId!==undefined?armById(this.layout,side,armId):undefined;
+  const arm=armId!==undefined&&kind==='arm'?armById(this.layout,side,armId):undefined;
+  const leg=kind==='leg'&&this.layout.additionalLegs?.length?legById(this.layout,side,armId):undefined;
+  if(this.layout.additionalLegs?.length&&(secondary||pounce||airAttack||crouch||kind==='leg'&&(!leg||prone||this.anatomy!==undefined&&!usableStrike(this.anatomy,kind,side,this.layout,armId))))return false;
   // Extra-arm single upright strikes are the first supported contract.
   // Do not admit dual/pounce/prone until the corresponding preview agrees.
-  if(armId!==undefined&&(!arm||kind!=='arm'||prone||secondary||pounce||airAttack||this.anatomy!==undefined&&!usableStrike(this.anatomy,kind,side,this.layout,armId)))return false;
+  if(armId!==undefined&&(!arm&&!leg||prone||secondary||pounce||airAttack||this.anatomy!==undefined&&!usableStrike(this.anatomy,kind,side,this.layout,armId)))return false;
   if(sweep&&(kind!=='arm'||prone||secondary||crouch||pounce||aimedByPlayer||airAttack))return false;
   if(crouch&&(prone||kind!=='arm'||secondary||pounce)||pounce&&(prone||secondary))return false;
   if(!this.ready(tick)||secondary&&!compatibleChannels({side,kind,targetId,prone:!!prone},secondary))return false;
   this.cancelled=null;
   this.committedTempo=this.tempo*(this.stamina?.attackTempo??1);
   this.stamina?.attack(kind,!!secondary,pounce,tick);
-  this.current={side,kind,...(arm?{arm}:{}),...(sweep?{sweep:true}:{}),...(aimedByPlayer?{aimedByPlayer:true}:{}),prone:!!prone,...(prone==='falling'||airAttack?{quickWindup:true}:{}),targetId,aim:[...aim],start:tick,yaw,...(crouch?{crouch:true}:{}),...(pounce?{pounce:true}:{}),...(this.fastThrust||pounce?{fastThrust:true}:{}),...(secondary?{secondary:{...secondary,aim:[...secondary.aim] as Vec3}}:{}),...(this.committedTempo===1||pounce?{}:{tempo:this.committedTempo}),...(targetSegment===undefined?{}:{targetSegment})};this.last=tick;this.done=false;this.contacted.clear();this.sequence++;return true;
+  this.current={side,kind,...(arm?{arm}:{}),...(leg?{leg}:{}),...(sweep?{sweep:true}:{}),...(aimedByPlayer?{aimedByPlayer:true}:{}),prone:!!prone,...(prone==='falling'||airAttack?{quickWindup:true}:{}),targetId,aim:[...aim],start:tick,yaw,...(crouch?{crouch:true}:{}),...(pounce?{pounce:true}:{}),...(this.fastThrust||pounce?{fastThrust:true}:{}),...(secondary?{secondary:{...secondary,aim:[...secondary.aim] as Vec3}}:{}),...(this.committedTempo===1||pounce?{}:{tempo:this.committedTempo}),...(targetSegment===undefined?{}:{targetSegment})};this.last=tick;this.done=false;this.contacted.clear();this.sequence++;return true;
  }
  /** Track the target only during preparation; commit the aim for thrust. */
  track(tick:number,aim:Vec3,targetId?:number):void{
@@ -132,12 +136,14 @@ export class StrikeState{
  canContact(id:number):boolean{return !!this.current&&!this.exhausted&&!this.contacted.has(id)&&(this.current.sweep||this.current.aimedByPlayer||id===this.current.targetId||id===this.current.secondary?.targetId);}
  resolveTarget(id:number):boolean{if(!this.canContact(id))return false;this.contacted.add(id);this.done=true;return true;}
  resolve():void{if(this.current)for(const p of strikeChannels(this.current))this.contacted.add(p.targetId);this.done=true;}
- snapshot(tick:number):StrikeSnapshot{return {phase:this.phase(tick),kind:this.current?.kind??'arm',prone:this.current?.prone??false,source:this.current?strikeSource(this.current.kind??'arm',this.current.side,this.anatomy,this.layout,this.current.arm?.id):null,targetId:this.current?.aimedByPlayer?null:this.current?.targetId??null,resolved:this.current!==null&&this.done,...(this.current?.crouch?{crouch:true}:{}),...(this.current?.pounce?{pounce:true}:{}),...(this.current?.sweep?{sweep:true,hitIds:[...this.contacted]}:{}),...(this.current&&this.multiTarget?{hitIds:[...this.contacted],targetIds:strikeChannels(this.current).map(p=>p.targetId),secondarySource:strikeSource(this.current.secondary!.kind,this.current.secondary!.side,this.anatomy,this.layout)}:{})};}
+ snapshot(tick:number):StrikeSnapshot{return {phase:this.phase(tick),kind:this.current?.kind??'arm',prone:this.current?.prone??false,source:this.current?strikeSource(this.current.kind??'arm',this.current.side,this.anatomy,this.layout,(this.current.arm??this.current.leg)?.id):null,targetId:this.current?.aimedByPlayer?null:this.current?.targetId??null,resolved:this.current!==null&&this.done,...(this.current?.crouch?{crouch:true}:{}),...(this.current?.pounce?{pounce:true}:{}),...(this.current?.sweep?{sweep:true,hitIds:[...this.contacted]}:{}),...(this.current&&this.multiTarget?{hitIds:[...this.contacted],targetIds:strikeChannels(this.current).map(p=>p.targetId),secondarySource:strikeSource(this.current.secondary!.kind,this.current.secondary!.side,this.anatomy,this.layout)}:{})};}
 }
 /** Both arm bones drive the distal contact point through IK.
  * Preserve girdle attachment and nominal bone lengths. Aim is locked at start. */
 export function punchPose(pose:readonly PhysicsSegmentPose[],punch:Punch,tick:number,ground:(x:number,z:number)=>number=()=>0,motion?:AuthoredMotion,weight=1,supportPlant?:Vec3,bodyAlreadyCoordinated=false,crouchManaged=false):readonly PhysicsSegmentPose[]{
- return fitSharedAnatomy(strikePose(pose,punch,tick,ground,motion,weight,supportPlant,bodyAlreadyCoordinated,crouchManaged),motion?.anatomy,motion?.armMounts?.transforms??motion?.spine?.unit.transforms);
+ const result=strikePose(pose,punch,tick,ground,motion,weight,supportPlant,bodyAlreadyCoordinated,crouchManaged);
+ if(motion?.multiSupport)return supportMultiStrike(pose,result,punch,motion.multiSupport,ground);
+ return fitSharedAnatomy(result,motion?.anatomy,motion?.armMounts?.transforms??motion?.spine?.unit.transforms);
 }
 function strikePose(pose:readonly PhysicsSegmentPose[],punch:Punch,tick:number,ground:(x:number,z:number)=>number=()=>0,motion?:AuthoredMotion,weight=1,supportPlant?:Vec3,bodyAlreadyCoordinated=false,crouchManaged=false):readonly PhysicsSegmentPose[]{
  weight=Math.max(0,Math.min(1,weight));if(weight===0)return pose;
@@ -171,6 +177,7 @@ function strikePose(pose:readonly PhysicsSegmentPose[],punch:Punch,tick:number,g
   const other=strikePose(pose,secondary!,tick,ground,motion,weight,undefined,true);
   return stabilized(strikePose(other,primary!,tick,ground,motion,weight,supportPlant,true));
  }
+ if(punch.kind==='leg'&&motion?.multiSupport)return stabilized(multiKickPose(pose,punch,phase,progress,motion.multiSupport,ground,weight));
  if(punch.kind&&punch.kind!=='arm')return stabilized(extraStrikePose(pose,punch,phase,progress,ground,coordinated?load*weight:1,coordinated,weight,supportPlant));
  const key=punch.side+'.',chain=punch.arm?.chain??[key+'upperArm',key+'lowerArm',key+'hand'];
  const u=pose.find(p=>p.id===chain[0]),l=pose.find(p=>p.id===chain[1]),h=l?pose.find(p=>p.id===chain[2]):undefined;

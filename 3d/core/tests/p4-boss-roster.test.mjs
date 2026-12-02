@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {LabSimulationCore,createAuthoredCombatConfig,FIXED_DT} from '../dist/index.js';
 import {unitIdentity} from '../dist/session/unit-visual.js';
 import {readFloorHistory} from '../dist/arena/floor-history.js';
-import {loadP4BossRoster,bossMeshKey,P4_BOSS_TYPES} from '../../lab-next/p4-boss-roster.js';
+import {loadP4BossRoster,bossMeshKey,P4_BOSS_TYPES,P4_BOSS_TEST_TYPES} from '../../lab-next/p4-boss-roster.js';
 import {DebrisWorld} from '../../lab-next/debris.js';
 import RAPIER from '../node_modules/@dimforge/rapier3d-compat/rapier.es.js';
 import {buildLocationCatalog} from '../scripts/catalog-locations.mjs';
@@ -25,7 +25,14 @@ test('product boss roster uses the shared resource and keeps four-legged variant
   assert.equal(fighter.patientScale,config.patientScale*1.5);
   for(const id of fighter.segmentIds)assert.equal(bossMeshKey(roster,type,id,{liveUnit:entry.anatomy}),entry.anatomy.document.meshKeys?.[id]??id);
  }
- assert.throws(()=>roster.fighter(config.fighters[1],config.patientScale,'boss-legs'),/Не загружена анатомия/);
+ assert.deepEqual(P4_BOSS_TEST_TYPES,['boss-legs','boss-long_legs']);
+ for(const [type,count] of [['boss-legs',26],['boss-long_legs',28]]){
+  assert.throws(()=>roster.fighter(config.fighters[1],config.patientScale,type),/Требуется тестовый режим/);
+  const entry=roster.get(type),fighter=roster.fighter(config.fighters[1],config.patientScale,type,true);
+  assert.equal(fighter.segmentIds.length,count);
+  for(const id of fighter.segmentIds)assert.equal(bossMeshKey(roster,type,id,{liveUnit:entry.anatomy}),entry.anatomy.document.meshKeys?.[id]??id);
+  assert.equal(bossMeshKey(roster,type,'L.leg.2.foot',{archived:true,unitId:entry.spec.id}),'L.foot');
+ }
  const id='L.arm.2.hand',entry=roster.get('boss-arms');
  assert.equal(bossMeshKey(roster,'boss-arms',id,{liveUnit:roster.get('boss-long').anatomy}),null);
  assert.equal(bossMeshKey(roster,'boss-arms',id,{archived:true,unitId:entry.spec.id,liveUnit:roster.get('boss-long').anatomy}),'L.hand');
