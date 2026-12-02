@@ -11,6 +11,8 @@ export interface UnitAnatomyDocument {
  readonly schemaVersion:1;
  readonly id:string;
  readonly model:string;
+ /** Visual template keys are independent of physical segment IDs. */
+ readonly meshKeys?:Readonly<Record<string,string>>;
  readonly segments:readonly AnatomySegment[];
  readonly transforms:readonly TransformLink[];
  readonly joints:readonly JointDefinition[];
@@ -54,6 +56,7 @@ export function compileUnitAnatomy(value:unknown):CompiledUnitAnatomy{
  const doc=raw as unknown as UnitAnatomyDocument;
  for(const part of doc.segments)if(!part||!id(part.id)||part.radius>1||part.nominalLength>3)throw Error('Invalid unit segment dimensions');
  const anatomy=new AnatomyGraph(doc.segments),transforms=new TransformGraph(anatomy,doc.transforms);
+ if(raw.meshKeys!==undefined&&(!record(raw.meshKeys)||Object.entries(raw.meshKeys).some(([partId,key])=>!anatomy.get(partId)||!id(key))))throw Error('Invalid mesh key mapping');
  if(!anatomy.get(doc.eyes))throw Error('Unknown eye segment');
  const joints=new JointRig(anatomy,transforms,doc.joints),limbs=new LimbRoles(anatomy,doc.limbs);
  const damage=new DamageRules(anatomy,doc.damage),oil=new OilRules(anatomy,limbs,doc.leaks);

@@ -1,0 +1,300 @@
+{
+  "id": "boss-long_legs-p4",
+  "model": "boss-long_legs.glb",
+  "segments": [
+    {
+      "id": "abdomen.ext.1",
+      "meshKey": "abdomen",
+      "length": 0.16,
+      "radius": 0.13,
+      "hp": 4,
+      "joint": {
+        "bind": [
+          0,
+          0,
+          0
+        ],
+        "min": [
+          -0.25,
+          -0.2,
+          -0.25
+        ],
+        "max": [
+          0.25,
+          0.2,
+          0.25
+        ]
+      }
+    },
+    {
+      "id": "abdomen.ext.2",
+      "meshKey": "abdomen",
+      "length": 0.16,
+      "radius": 0.13,
+      "hp": 4,
+      "joint": {
+        "bind": [
+          0,
+          0,
+          0
+        ],
+        "min": [
+          -0.25,
+          -0.2,
+          -0.25
+        ],
+        "max": [
+          0.25,
+          0.2,
+          0.25
+        ]
+      }
+    },
+    {
+      "id": "abdomen.ext.3",
+      "meshKey": "abdomen",
+      "length": 0.16,
+      "radius": 0.13,
+      "hp": 4,
+      "joint": {
+        "bind": [
+          0,
+          0,
+          0
+        ],
+        "min": [
+          -0.25,
+          -0.2,
+          -0.25
+        ],
+        "max": [
+          0.25,
+          0.2,
+          0.25
+        ]
+      }
+    },
+    {
+      "id": "abdomen.ext.4",
+      "meshKey": "abdomen",
+      "length": 0.16,
+      "radius": 0.13,
+      "hp": 4,
+      "joint": {
+        "bind": [
+          0,
+          0,
+          0
+        ],
+        "min": [
+          -0.25,
+          -0.2,
+          -0.25
+        ],
+        "max": [
+          0.25,
+          0.2,
+          0.25
+        ]
+      }
+    },
+    {
+      "id": "abdomen.ext.5",
+      "meshKey": "abdomen",
+      "length": 0.16,
+      "radius": 0.13,
+      "hp": 4,
+      "joint": {
+        "bind": [
+          0,
+          0,
+          0
+        ],
+        "min": [
+          -0.25,
+          -0.2,
+          -0.25
+        ],
+        "max": [
+          0.25,
+          0.2,
+          0.25
+        ]
+      }
+    }
+  ],
+  "limbs": [
+    {
+      "id": "L.leg.2",
+      "role": "leg",
+      "side": "L",
+      "anchor": "abdomen.ext.1",
+      "parentT": 0.5,
+      "offset": [
+        -0.2,
+        0,
+        0.24
+      ],
+      "segments": [
+        {
+          "id": "L.leg.2.upperLeg",
+          "meshKey": "L.upperLeg",
+          "length": 0.68,
+          "radius": 0.124,
+          "hp": 4,
+          "joint": {
+            "bind": [
+              0,
+              0,
+              3.141592653589793
+            ],
+            "min": [
+              -0.7,
+              -0.7,
+              -0.7
+            ],
+            "max": [
+              0.7,
+              0.7,
+              0.7
+            ]
+          }
+        },
+        {
+          "id": "L.leg.2.lowerLeg",
+          "meshKey": "L.lowerLeg",
+          "length": 0.7,
+          "radius": 0.103,
+          "hp": 4,
+          "joint": {
+            "bind": [
+              0,
+              0,
+              0
+            ],
+            "min": [
+              0,
+              0,
+              0
+            ],
+            "max": [
+              2.45,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "id": "L.leg.2.foot",
+          "meshKey": "L.foot",
+          "length": 0,
+          "radius": 0.13,
+          "hp": 4,
+          "joint": {
+            "bind": [
+              0,
+              0,
+              0
+            ],
+            "min": [
+              -0.7,
+              -0.7,
+              -0.7
+            ],
+            "max": [
+              0.7,
+              0.7,
+              0.7
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "R.leg.2",
+      "role": "leg",
+      "side": "R",
+      "anchor": "abdomen.ext.1",
+      "parentT": 0.5,
+      "offset": [
+        0.2,
+        0,
+        0.24
+      ],
+      "segments": [
+        {
+          "id": "R.leg.2.upperLeg",
+          "meshKey": "R.upperLeg",
+          "length": 0.68,
+          "radius": 0.124,
+          "hp": 4,
+          "joint": {
+            "bind": [
+              0,
+              0,
+              3.141592653589793
+            ],
+            "min": [
+              -0.7,
+              -0.7,
+              -0.7
+            ],
+            "max": [
+              0.7,
+              0.7,
+              0.7
+            ]
+          }
+        },
+        {
+          "id": "R.leg.2.lowerLeg",
+          "meshKey": "R.lowerLeg",
+          "length": 0.7,
+          "radius": 0.103,
+          "hp": 4,
+          "joint": {
+            "bind": [
+              0,
+              0,
+              0
+            ],
+            "min": [
+              0,
+              0,
+              0
+            ],
+            "max": [
+              2.45,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "id": "R.leg.2.foot",
+          "meshKey": "R.foot",
+          "length": 0,
+          "radius": 0.13,
+          "hp": 4,
+          "joint": {
+            "bind": [
+              0,
+              0,
+              0
+            ],
+            "min": [
+              -0.7,
+              -0.7,
+              -0.7
+            ],
+            "max": [
+              0.7,
+              0.7,
+              0.7
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 import * as T from 'three';
 import {compileUnitAnatomy} from '../core/dist/session/unit-anatomy.js';
+import {compileBossVariant} from '../core/dist/session/boss-variant.js';
+import {loadP4AnatomyModel} from './p4-anatomy-model.js';
 import {unitCapabilities} from '../core/dist/session/unit-capabilities.js';
 import {loadRigidUnitModel} from './unit-model.js';
 import {compileUnitDraft,editUnitSegment,cloneUnitLimb,exportUnitDraft,reparentUnitSegment,addUnitSegment,removeUnitParts} from './unit-authoring.js';
@@ -10,6 +12,8 @@ import {UnitDetachedWorld} from './unit-detached.js';
 import {UnitFallMonitor} from '../core/dist/rig/unit-fall-monitor.js';
 const $=id=>document.getElementById(id);
 const root=new URL('./units/',import.meta.url);
+const p4=new URLSearchParams(location.search).get('p4')==='1';
+if(p4)$('anatomy-mode').textContent='Анатомии на базе P4 · номинальные размеры (в бою масштаб ×1,5 от пациента) · предварительные позы · не продуктовая боевая симуляция';
 const state=$('rig-state'),select=$('unit'),joint=$('joint'),viewport=$('viewport'),angles=new Map(),cache=new Map();
 const labels={'boss-brute':'Громила','boss-long':'Длинный','boss-legs':'Многоногий','boss-arms':'Многорукий','boss-long_legs':'Длинный многоногий','boss-long_arms':'Длинный многорукий'};
 const json=async path=>{const response=await fetch(new URL(path,root));if(!response.ok)throw Error('HTTP '+response.status);return response.json();};
@@ -19,7 +23,7 @@ let capabilities=null,rigidModel=null,modelRevision=0;
 function clearVisualModel(){modelRevision++;rigidModel?.dispose();rigidModel=null;$('model-preview').checked=false;$('model-preview').disabled=true;$('model-status').textContent='Капсулы: GLB не проверен';}
 async function checkVisualModel(file){
  const current=unit,revision=++modelRevision;$('model-status').textContent='Проверка GLB…';
- try{const result=await loadRigidUnitModel(current,file);if(revision!==modelRevision||unit!==current){result.model?.dispose();return;}
+ try{const result=await (p4?loadP4AnatomyModel(current,file):loadRigidUnitModel(current,file));if(revision!==modelRevision||unit!==current){result.model?.dispose();return;}
   rigidModel?.dispose();rigidModel=result.model;const r=result.report;
   $('model-preview').disabled=!rigidModel;$('model-preview').checked=!!rigidModel;
   $('model-status').textContent=rigidModel?'GLB совместим: '+r.nodes.size+' сегм.':'GLB несовместим: отсутствуют '+r.missing.length+', лишние '+r.extra.length+', дубликаты '+r.duplicates.length+', метаданные '+r.invalid.length;
@@ -84,7 +88,7 @@ function redraw(){
  const remains=detached?.snapshot()??[];
  const detachedIds=new Set(remains.flatMap(b=>b.parts.map(p=>p.id)));
  for(const p of [...parts,...remains.flatMap(b=>b.parts)]){
-  if(rigidModel&&$('model-preview').checked){group.add(rigidModel.create(p,[0,0,-1],p.id===joint.value));continue;}
+  if(rigidModel&&$('model-preview').checked){group.add(rigidModel.create(p,[0,0,-1],p.id===joint.value,[...parts,...remains.flatMap(b=>b.parts)]));continue;}
   const a=new T.Vector3(...p.a),b=new T.Vector3(...p.b),axis=b.clone().sub(a),length=axis.length();
   const geometry=length>1e-8?new T.CapsuleGeometry(p.radius,length,6,12):new T.SphereGeometry(p.radius,16,12);
   const material=new T.MeshStandardMaterial({color:detachedIds.has(p.id)?0x777e76:p.id===joint.value?0xd25348:extra.has(p.id)?0x63a48c:0xc2b18a,roughness:.86});
@@ -149,6 +153,7 @@ function showDraft(){
 }
 function segmentDraft(){
  if(!unit)return;const id=joint.value,p=unit.anatomy.get(id),j=unit.joints.get(id),link=unit.transforms.get(id);if(!p||!j||!link)return;
+ $('author-mesh-key').value=unit.document.meshKeys?.[id]??id;
  $('author-radius').value=String(p.radius);$('author-length').value=String(p.nominalLength);$('author-hp').value=String(unit.damage.get(id).maxHp);$('author-protected').checked=p.protected;
  $('author-offset').value=(link.offset??[0,0,0]).join(', ');
  for(const [field,parent] of [['damage-parent',p.parent],['transform-parent',link.parent]]){const el=$(field);el.replaceChildren(...unit.anatomy.segments.filter(v=>v.id!==id).map(v=>new Option(v.id,v.id)));el.disabled=parent===null;if(parent!==null)el.value=parent;}
@@ -169,8 +174,8 @@ function download(name,value){const url=URL.createObjectURL(new Blob([JSON.strin
 async function load(id,entry){
  select.disabled=true;state.dataset.state='loading';
  try{
-  if(!cache.has(id)){const value=compileUnitDraft(await json(entry.anatomy),await json(entry.behavior));if(value.unit.document.id!==id||value.unit.document.model!==entry.model)throw Error('Несоответствие каталога');cache.set(id,value);}
-  clearFall();clearVisualModel();({unit,profile}=cache.get(id));simulation=new UnitRigState(unit);angles.clear();$('damage-feedback').textContent='';joint.replaceChildren(...unit.anatomy.segments.map(p=>new Option(p.id,p.id)));joint.value=unit.anatomy.rootId;resetMonitor();controls();showDraft();redraw();
+  if(!cache.has(id)){const anatomy=p4?compileBossVariant(id,entry.p4Extension?await json(entry.p4Extension):undefined).document:await json(entry.anatomy);const value=compileUnitDraft(anatomy,await json(entry.behavior));if(value.unit.document.id!==id||value.unit.document.model!==entry.model)throw Error('Несоответствие каталога');cache.set(id,value);}
+  clearFall();clearVisualModel();({unit,profile}=cache.get(id));simulation=new UnitRigState(unit);angles.clear();$('damage-feedback').textContent='';joint.replaceChildren(...unit.anatomy.segments.map(p=>new Option(p.id,p.id)));joint.value=unit.anatomy.rootId;resetMonitor();controls();showDraft();redraw();if(p4)await checkVisualModel();
  }catch(error){report(error);}finally{select.disabled=false;}
 }
 try{
@@ -195,7 +200,7 @@ try{
  $('fall-step').onclick=()=>{try{fall.step(60);redraw();}catch(error){report(error);}};
  $('restore-unit').onclick=()=>{clearFall();simulation=new UnitRigState(unit);angles.clear();$('damage-feedback').textContent='';resetMonitor();controls();redraw();};
  $('apply-anatomy').onclick=()=>authorAction(()=>{const d=readDraft();installDraft(d.anatomy,d.behavior);});
- $('apply-segment').onclick=()=>authorAction(()=>{const d=readDraft(),num=id=>{const v=$(id).value.trim();if(!v)throw Error('Пустое числовое поле');return Number(v);};installDraft(editUnitSegment(d.anatomy,joint.value,{radius:num('author-radius'),nominalLength:num('author-length'),hp:num('author-hp'),protected:$('author-protected').checked,offset:vector('author-offset'),bind:vector('author-bind',Math.PI/180),min:vector('author-min',Math.PI/180),max:vector('author-max',Math.PI/180)}),d.behavior);});
+ $('apply-segment').onclick=()=>authorAction(()=>{const d=readDraft(),num=id=>{const v=$(id).value.trim();if(!v)throw Error('Пустое числовое поле');return Number(v);};installDraft(editUnitSegment(d.anatomy,joint.value,{radius:num('author-radius'),nominalLength:num('author-length'),hp:num('author-hp'),meshKey:$('author-mesh-key').value,protected:$('author-protected').checked,offset:vector('author-offset'),bind:vector('author-bind',Math.PI/180),min:vector('author-min',Math.PI/180),max:vector('author-max',Math.PI/180)}),d.behavior);});
  $('apply-parent').onclick=()=>authorAction(()=>{const d=readDraft();installDraft(reparentUnitSegment(d.anatomy,joint.value,$('damage-parent').value,$('transform-parent').value,Number($('parent-t').value),Number($('child-t').value)),d.behavior);});
  $('add-part').onclick=()=>authorAction(()=>{const d=readDraft(),id=$('new-part-id').value.trim();installDraft(addUnitSegment(d.anatomy,id,joint.value),d.behavior);joint.value=id;controls();segmentDraft();redraw();});
  $('remove-part').onclick=()=>authorAction(()=>{const d=readDraft();installDraft(removeUnitParts(d.anatomy,joint.value),d.behavior);});

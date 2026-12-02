@@ -32,6 +32,28 @@ try{
  page.on('pageerror',e=>errors.push(String(e)));
  page.on('console',m=>{if(m.type()==='error'&&/WebGLProgram|Shader Error/.test(m.text()))errors.push(m.text());});
  await page.route('**/*',route=>{if(route.request().url().startsWith(base+'/')){if(route.request().resourceType()==='script')modules.push(route.request().url());return route.continue();}external.push(route.request().url());return route.abort();});
+ // Corrected anatomy editor uses P4 topology and the production GLB templates.
+ await page.goto(base+'/3d/lab-next/unit-rig.html?p4=1',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>document.getElementById('rig-state')?.dataset.state==='ready'&&!document.getElementById('unit').disabled);
+ assert.equal(await page.locator('#rig-state').getAttribute('data-segments'),'17');
+ assert.ok(await page.locator('#model-preview').isChecked());
+ await page.locator('#unit').selectOption('boss-long_arms');
+ await page.waitForFunction(()=>document.getElementById('rig-state')?.dataset.unit==='boss-long_arms'&&!document.getElementById('unit').disabled);
+ assert.equal(await page.locator('#rig-state').getAttribute('data-segments'),'28');
+ assert.ok(await page.locator('#model-preview').isChecked());
+ await page.locator('#authoring summary').click();
+ await page.locator('#joint').selectOption('L.arm.2.lowerArm');
+ assert.equal(await page.locator('#author-mesh-key').inputValue(),'L.lowerArm');
+ await page.locator('#author-mesh-key').fill('R.lowerArm');
+ await page.locator('#author-hp').fill('6');await page.locator('#apply-segment').click();
+ assert.match(await page.locator('#segment-health').textContent(),/6 \/ 6 HP/);
+ assert.equal(JSON.parse(await page.locator('#anatomy-json').inputValue()).meshKeys['L.arm.2.lowerArm'],'R.lowerArm');
+ await page.locator('#unit').selectOption('boss-long_legs');
+ await page.waitForFunction(()=>document.getElementById('rig-state')?.dataset.unit==='boss-long_legs'&&!document.getElementById('unit').disabled);
+ assert.equal(await page.locator('#rig-state').getAttribute('data-segments'),'28');
+ assert.equal(await page.locator('#rig-state').getAttribute('data-planted'),'4');
+ assert.ok(await page.locator('#model-preview').isChecked());
+ // Preserve the historical diagnostic tests and resources.
  await page.goto(base+'/3d/lab-next/unit-rig.html',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>document.getElementById('rig-state')?.dataset.state==='ready');
  assert.equal(await page.locator('#unit option').count(),6);

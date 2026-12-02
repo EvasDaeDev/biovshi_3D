@@ -51,7 +51,7 @@ export function compileSpineExtension(base:UnitAnatomyDocument,spec:SpineExtensi
  }
  const chestSocket=original.oil.socket('chest');
  if(chestSocket?.parent==='abdomen')leaks.chest={...chestSocket,parent:tail};
- const unit=compileUnitAnatomy({...base,id:spec.id,model:spec.model,segments,transforms,joints,damage:{...base.damage,hp,severOverrides},leaks});
+ const unit=compileUnitAnatomy({...base,id:spec.id,model:spec.model,meshKeys:{...base.meshKeys,...Object.fromEntries(extra.map(p=>[p.id,p.meshKey]))},segments,transforms,joints,damage:{...base.damage,hp,severOverrides},leaks});
  return {unit,segmentIds:Object.freeze(extra.map(p=>p.id)),upperIds:new Set(original.anatomy.descendants('chest')),meshKeys:new Map(extra.map(p=>[p.id,p.meshKey]))};
 }
 const add=(a:Vec3,b:Vec3):Vec3=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];

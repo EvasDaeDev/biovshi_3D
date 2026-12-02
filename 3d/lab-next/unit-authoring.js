@@ -14,6 +14,7 @@ export function editUnitSegment(document,id,patch){
  Object.assign(link,{offset:[...patch.offset]});
  Object.assign(joint,{bind:[...patch.bind],min:[...patch.min],max:[...patch.max]});
  next.damage.hp={...next.damage.hp,[id]:patch.hp};
+ if(patch.meshKey!==undefined){const key=String(patch.meshKey).trim();if(!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(key))throw Error('Некорректный ключ меша');if(next.meshKeys||key!==id){next.meshKeys={...next.meshKeys};if(key===id)delete next.meshKeys[id];else next.meshKeys[id]=key;}}
  return next;
 }
 /** Clone a complete limb with new IDs; remap both graphs and leak sockets.
@@ -31,6 +32,7 @@ export function cloneUnitLimb(document,sourceId,newId,offset){
   next.segments.push({...part,id,parent:remap(part.parent)});
   next.transforms.push({...link,id,parent:remap(link.parent),offset:old===source.chain[0]?[...(link.offset??[0,0,0])].map((v,i)=>v+offset[i]):link.offset??[0,0,0]});
   next.joints.push({...joint,id});
+  if(next.meshKeys)next.meshKeys[id]=next.meshKeys[old]??old;
   for(const key of ['hp','traumaWeights'])if(Object.hasOwn(next.damage[key]??{},old))next.damage[key][id]=next.damage[key][old];
   const sever=next.damage.severOverrides?.[old];if(sever&&sever.every(v=>ids.has(v)))next.damage.severOverrides[id]=sever.map(remap);
   if(Object.hasOwn(next.leaks,old)){const leak=next.leaks[old];next.leaks[id]=leak?{...leak,parent:remap(leak.parent)}:null;}
@@ -75,6 +77,6 @@ export function removeUnitParts(document,id,wholeLimb=false){
  for(const key of ['segments','transforms','joints'])next[key]=next[key].filter(p=>!ids.has(p.id));
  if(wholeLimb)next.limbs=next.limbs.filter(l=>l.id!==id);
  for(const key of ['hp','traumaWeights','severOverrides'])for(const part of ids)if(next.damage[key])delete next.damage[key][part];
- for(const part of ids)delete next.leaks[part];
+ for(const part of ids){delete next.leaks[part];if(next.meshKeys)delete next.meshKeys[part];}
  return next;
 }

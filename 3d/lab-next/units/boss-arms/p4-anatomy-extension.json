@@ -1,0 +1,252 @@
+{
+  "id": "boss-arms-p4",
+  "model": "boss-arms.glb",
+  "segments": [
+    {
+      "id": "abdomen.ext.1",
+      "meshKey": "abdomen",
+      "length": 0.16,
+      "radius": 0.13,
+      "hp": 4,
+      "joint": {
+        "bind": [
+          0,
+          0,
+          0
+        ],
+        "min": [
+          -0.25,
+          -0.2,
+          -0.25
+        ],
+        "max": [
+          0.25,
+          0.2,
+          0.25
+        ]
+      }
+    },
+    {
+      "id": "abdomen.ext.2",
+      "meshKey": "abdomen",
+      "length": 0.16,
+      "radius": 0.13,
+      "hp": 4,
+      "joint": {
+        "bind": [
+          0,
+          0,
+          0
+        ],
+        "min": [
+          -0.25,
+          -0.2,
+          -0.25
+        ],
+        "max": [
+          0.25,
+          0.2,
+          0.25
+        ]
+      }
+    },
+    {
+      "id": "abdomen.ext.3",
+      "meshKey": "abdomen",
+      "length": 0.16,
+      "radius": 0.13,
+      "hp": 4,
+      "joint": {
+        "bind": [
+          0,
+          0,
+          0
+        ],
+        "min": [
+          -0.25,
+          -0.2,
+          -0.25
+        ],
+        "max": [
+          0.25,
+          0.2,
+          0.25
+        ]
+      }
+    }
+  ],
+  "limbs": [
+    {
+      "id": "L.arm.2",
+      "role": "arm",
+      "side": "L",
+      "anchor": "abdomen.ext.2",
+      "parentT": 0.5,
+      "offset": [
+        -0.27,
+        0,
+        0.24
+      ],
+      "segments": [
+        {
+          "id": "L.arm.2.upperArm",
+          "meshKey": "L.upperArm",
+          "length": 0.36,
+          "radius": 0.1,
+          "hp": 4,
+          "joint": {
+            "bind": [
+              0,
+              0,
+              3.141592653589793
+            ],
+            "min": [
+              -0.7,
+              -0.7,
+              -0.7
+            ],
+            "max": [
+              0.7,
+              0.7,
+              0.7
+            ]
+          }
+        },
+        {
+          "id": "L.arm.2.lowerArm",
+          "meshKey": "L.lowerArm",
+          "length": 0.32,
+          "radius": 0.083,
+          "hp": 4,
+          "joint": {
+            "bind": [
+              0,
+              0,
+              0
+            ],
+            "min": [
+              0,
+              0,
+              0
+            ],
+            "max": [
+              2.45,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "id": "L.arm.2.hand",
+          "meshKey": "L.hand",
+          "length": 0,
+          "radius": 0.083,
+          "hp": 4,
+          "joint": {
+            "bind": [
+              0,
+              0,
+              0
+            ],
+            "min": [
+              -0.7,
+              -0.7,
+              -0.7
+            ],
+            "max": [
+              0.7,
+              0.7,
+              0.7
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "R.arm.2",
+      "role": "arm",
+      "side": "R",
+      "anchor": "abdomen.ext.2",
+      "parentT": 0.5,
+      "offset": [
+        0.27,
+        0,
+        0.24
+      ],
+      "segments": [
+        {
+          "id": "R.arm.2.upperArm",
+          "meshKey": "R.upperArm",
+          "length": 0.36,
+          "radius": 0.1,
+          "hp": 4,
+          "joint": {
+            "bind": [
+              0,
+              0,
+              3.141592653589793
+            ],
+            "min": [
+              -0.7,
+              -0.7,
+              -0.7
+            ],
+            "max": [
+              0.7,
+              0.7,
+              0.7
+            ]
+          }
+        },
+        {
+          "id": "R.arm.2.lowerArm",
+          "meshKey": "R.lowerArm",
+          "length": 0.32,
+          "radius": 0.083,
+          "hp": 4,
+          "joint": {
+            "bind": [
+              0,
+              0,
+              0
+            ],
+            "min": [
+              0,
+              0,
+              0
+            ],
+            "max": [
+              2.45,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "id": "R.arm.2.hand",
+          "meshKey": "R.hand",
+          "length": 0,
+          "radius": 0.083,
+          "hp": 4,
+          "joint": {
+            "bind": [
+              0,
+              0,
+              0
+            ],
+            "min": [
+              -0.7,
+              -0.7,
+              -0.7
+            ],
+            "max": [
+              0.7,
+              0.7,
+              0.7
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -41,13 +41,14 @@ function bake(mesh,transform){
  geometry.computeBoundingBox();geometry.computeBoundingSphere();
  return geometry;
 }
-export function preparePatientModel(root){
+export function preparePatientModel(root,meshKeys=[]){
+ const requested=new Set(meshKeys);
  root.updateMatrixWorld(true);
  const nodes=new Map();
  let face;
  root.traverse(node=>{
   const id=node.userData.segment_id;
-  if(typeof id==='string'&&(ids.has(id)||/^abdomen\.ext\.[A-Za-z0-9_-]+$/.test(id))){
+  if(typeof id==='string'&&(ids.has(id)||requested.has(id)||/^abdomen\.ext\.[A-Za-z0-9_-]+$/.test(id)||/^[LR]\.(arm|leg)\.[A-Za-z0-9_-]+\.(upperArm|lowerArm|hand|upperLeg|lowerLeg|foot)$/.test(id))){
    if(nodes.has(id))throw new Error('Duplicate segment '+id);
    nodes.set(id,node);
   }
