@@ -512,7 +512,15 @@ export class LabSimulationCore implements SimulationCore {
           (lower?(a.authored?.anatomy?.get(lower.id)?.length??.50):0);
         return manualKickAim(frame,part.a,length,pitch);
       }
-      return headAimPoint(frame,reach);
+      // The elevated camera of an extended spine samples a low aim too
+      // close to the head at the standard depth. Extend the sample along
+      // the SAME gaze ray, proportional to the inserted anatomy and
+      // downward pitch. This is not arm reach: normal torso articulation,
+      // fixed-length IK and swept capsule contact still decide the hit.
+      const spine=a.authored?.spine;
+      const lowArmDepth=spine&&kind==='arm'&&!strike.prone&&a.gait.posture==='upright'&&a.gait.hopPhase==='idle'
+        ?spine.segmentIds.reduce((n,id)=>n+spine.unit.anatomy.get(id)!.nominalLength,0)*Math.max(0,-Math.sin(pitch))*(1-a.crouchAmount):0;
+      return headAimPoint(frame,reach+lowArmDepth);
     }
     return [part.a[0]+Math.sin(a.yaw)*Math.cos(pitch)*reach,part.a[1]+Math.sin(pitch)*reach,part.a[2]-Math.cos(a.yaw)*Math.cos(pitch)*reach];
   }

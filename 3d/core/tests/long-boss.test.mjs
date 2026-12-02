@@ -60,3 +60,30 @@ test('real Rapier handoff preserves intact long boss and separated lower branch 
   world.reset([],floor,'ring',ring,[],new Map([[1,ext.unit]]));assert.equal(world.snapshot().length,20);
  }finally{world.dispose();c.dispose();}
 });
+
+test('extended boss bends down and lands standing arm strikes without changing bone lengths or granting distant damage',()=>{
+ const c=new LabSimulationCore();try{
+  for(const gap of [.65,.85,1.05,3]){
+   c.initialize(fixture(gap));const initial=c.getSnapshot().rigSegments[1],lengths=new Map(initial.map(p=>[p.id,Math.hypot(...delta(p.b,p.a))]));
+   let hits=0,drop=0,maxFlex=0;
+   for(let t=0;t<80;t++){
+    c.step(FIXED_DT,{commands:[cmd(0),cmd(1,{attack:t===1,attackKind:'arm',player:{yawDelta:0,pitch:-1.2,crouch:false}})]});
+    const s=c.getSnapshot(),pose=s.rigSegments[1],strike=s.strikes[1],parts=chain(pose);
+    for(const p of pose)assert.ok(Math.abs(Math.hypot(...delta(p.b,p.a))-lengths.get(p.id))<1e-7,p.id);
+    if(strike.phase==='thrust'){
+     assert.equal(s.postures[1],'upright');assert.ok(!strike.crouch);
+     const id=strike.source[0]+'.upperArm',shoulder=pose.find(p=>p.id===id).a,rest=initial.find(p=>p.id===id).a;
+     drop=Math.max(drop,rest[1]-shoulder[1]);
+     for(let i=1;i<parts.length;i++){
+      const u=delta(parts[i-1].b,parts[i-1].a),v=delta(parts[i].b,parts[i].a);
+      const angle=Math.acos(Math.max(-1,Math.min(1,u.reduce((n,x,j)=>n+x*v[j],0)/(Math.hypot(...u)*Math.hypot(...v)))));
+      maxFlex=Math.max(maxFlex,angle);assert.ok(angle<=.250001);
+     }
+    }
+    hits+=c.drainEvents().filter(e=>e.type==='fighter-damaged'&&e.attackerId===1).length;
+   }
+   assert.ok(drop>.65&&maxFlex>.05,'actual standing forward articulation');
+   if(gap===3)assert.equal(hits,0,'no free damage at distant target');else assert.ok(hits>0,'standing hit at '+gap);
+  }
+ }finally{c.dispose();}
+});
