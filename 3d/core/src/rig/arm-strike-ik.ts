@@ -31,12 +31,13 @@ export function directionBlend(from:Vec3,to:Vec3,t:number):Vec3{
 }
 /** At full weight preserve the analytic IK endpoint; at boundaries blend
  * bone directions instead of a potentially degenerate pole vector. */
-export function authoredArmStrike(upper:PhysicsSegmentPose,lower:PhysicsSegmentPose,target:Vec3,yaw:number,side:'L'|'R',weight:number):TwoBonePose{
+export function authoredArmStrike(upper:PhysicsSegmentPose,lower:PhysicsSegmentPose,target:Vec3,yaw:number,side:'L'|'R',weight:number,lengths:readonly [number,number]=[UPPER_ARM_LENGTH,FOREARM_LENGTH]):TwoBonePose{
  if(weight<=0)return {joint:upper.b,end:lower.b};
- const ik=solveTwoBone(upper.a,target,UPPER_ARM_LENGTH,FOREARM_LENGTH,transportedElbow(upper.a,target,yaw,side));
+ const [upperLength,lowerLength]=lengths;
+ const ik=solveTwoBone(upper.a,target,upperLength,lowerLength,transportedElbow(upper.a,target,yaw,side));
  if(weight>=1)return ik;
  const u=directionBlend(sub(upper.b,upper.a),sub(ik.joint,upper.a),weight);
  const l=directionBlend(sub(lower.b,lower.a),sub(ik.end,ik.joint),weight);
- const joint=add(upper.a,mul(u,UPPER_ARM_LENGTH));
- return {joint,end:add(joint,mul(l,FOREARM_LENGTH))};
+ const joint=add(upper.a,mul(u,upperLength));
+ return {joint,end:add(joint,mul(l,lowerLength))};
 }

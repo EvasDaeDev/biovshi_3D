@@ -1,3 +1,4 @@
+import {mountAdditionalArms,type AdditionalArmMounts} from '../rig/additional-arm-mounts.js';
 import {compileUnitAnatomy,type CompiledUnitAnatomy,type UnitAnatomyDocument} from './unit-anatomy.js';
 import type {PhysicsSegmentPose,Vec3} from '../types.js';
 import type {JointDefinition} from '../rig/joint-rig.js';
@@ -78,10 +79,11 @@ export function extendSpinePose(source:readonly PhysicsSegmentPose[],extension:S
 }
 
 /** Existing support solver sees the extra mass; retain base slots for fall interpolation. */
-export function balanceSpinePose(source:readonly PhysicsSegmentPose[],extension:SpineExtension|undefined,solve:(parts:readonly PhysicsSegmentPose[])=>readonly PhysicsSegmentPose[]):readonly PhysicsSegmentPose[]{
+export function balanceSpinePose(source:readonly PhysicsSegmentPose[],extension:SpineExtension|undefined,solve:(parts:readonly PhysicsSegmentPose[])=>readonly PhysicsSegmentPose[],arms?:AdditionalArmMounts,yaw=0):readonly PhysicsSegmentPose[]{
  if(!extension)return solve(source);
- const result=solve(extendSpinePose(source,extension,1));
+ const expanded=extendSpinePose(source,extension,1);
+ const result=solve(arms?mountAdditionalArms(expanded,arms,yaw):expanded);
  const abdomen=result.find(p=>p.id==='abdomen')!,tip=result.find(p=>p.id===extension.segmentIds[extension.segmentIds.length-1])!;
  const shift=sub(tip.b,abdomen.b);
- return result.filter(p=>!extension.meshKeys.has(p.id)).map(p=>extension.upperIds.has(p.id)?{...p,a:sub(p.a,shift),b:sub(p.b,shift)}:p);
+ return result.filter(p=>!extension.meshKeys.has(p.id)&&!arms?.anchorBySegment.has(p.id)).map(p=>extension.upperIds.has(p.id)?{...p,a:sub(p.a,shift),b:sub(p.b,shift)}:p);
 }

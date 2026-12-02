@@ -1,3 +1,4 @@
+import {STANDARD_P4_LIMBS,armChoices,type P4LimbLayout} from '../rig/p4-limb-layout.js';
 import {STANDARD_ANATOMY} from '../rig/anatomy.js';
 import type {AuthoredMotion} from '../rig/authored-motion.js';
 import type { Vec3,PhysicsSegmentPose } from '../types.js';
@@ -5,7 +6,7 @@ import {crouchPunchBase} from './crouch-punch.js';
 import {reserveTarget} from './reach-reserve.js';
 import { punchPose,usableStrike,strikeSource,type Punch } from './strike.js';
 import { firstStrikeContact } from './swept-contact.js';
-export interface PunchChoice {side:'L'|'R';id:string;aim:Vec3;contactId:string;distance:number;crouch?:boolean;pounce?:boolean;sweep?:boolean}
+export interface PunchChoice {side:'L'|'R';armId?:string;id:string;aim:Vec3;contactId:string;distance:number;crouch?:boolean;pounce?:boolean;sweep?:boolean}
 export function closestAim(origin:Vec3,part:PhysicsSegmentPose):Vec3{
  const v=part.b.map((x,i)=>x-part.a[i]!) as [number,number,number];
  const length=v[0]**2+v[1]**2+v[2]**2;
@@ -15,31 +16,34 @@ export function closestAim(origin:Vec3,part:PhysicsSegmentPose):Vec3{
 /** Select from attacks whose actual fixed-length IK can contact a live
  * damageable capsule in a static preview. The preview does not deal damage;
  * real moving geometry is still tested during thrust. */
-export function choosePunch(pose:readonly PhysicsSegmentPose[],ids:readonly string[],victim:readonly PhysicsSegmentPose[],yaw:number,eligible:(id:string)=>boolean,sequence:number,motion?:AuthoredMotion,ground:(x:number,z:number)=>number=()=>0,score?:(choice:PunchChoice)=>number,crouch=false,reserve=false,options?:{readonly sweep?:boolean;readonly allowSide?:(side:'L'|'R')=>boolean}):PunchChoice|null{
+export function choosePunch(pose:readonly PhysicsSegmentPose[],ids:readonly string[],victim:readonly PhysicsSegmentPose[],yaw:number,eligible:(id:string)=>boolean,sequence:number,motion?:AuthoredMotion,ground:(x:number,z:number)=>number=()=>0,score?:(choice:PunchChoice)=>number,crouch=false,reserve=false,options?:{readonly sweep?:boolean;readonly allowSide?:(side:'L'|'R')=>boolean;readonly layout?:P4LimbLayout}):PunchChoice|null{
  const aimPose=crouch?crouchPunchBase(pose,yaw,1,ground):pose;
- const choices:PunchChoice[]=[];
+ const choices:PunchChoice[]=[],layout=options?.layout??STANDARD_P4_LIMBS;
+ const sources=(['L','R'] as const).flatMap(side=>armChoices(layout,side).map(arm=>({side,arm})));
  const rangeTarget=reserve?reserveTarget(aimPose,victim):victim;
  const order=['chest','L.lowerArm','R.lowerArm','head','abdomen','L.upperArm','R.upperArm','neck','pelvis','L.hand','R.hand','L.upperLeg','R.upperLeg'];
  for(const id of [...order,...victim.map(p=>p.id).filter(id=>!STANDARD_ANATOMY.get(id)&&!order.includes(id))]){
   if(!eligible(id))continue;
   const part=victim.find(p=>p.id===id);if(!part)continue;
-  for(const side of ['L','R'] as const){
-   if(options?.allowSide&&!options.allowSide(side)||!usableStrike(ids,'arm',side))continue;
-   const shoulder=aimPose.find(p=>p.id===side+'.upperArm')!.a,aim=closestAim(shoulder,part);
+  for(const {side,arm} of sources){
+   const armId=arm===layout[side].arm?undefined:arm.id;
+   if(options?.allowSide&&!options.allowSide(side)||!usableStrike(ids,'arm',side,layout,armId))continue;
+   const upper=aimPose.find(p=>p.id===arm.chain[0]);if(!upper)continue;
+   const shoulder=upper.a,aim=closestAim(shoulder,part);
    const distance=Math.hypot(shoulder[0]-aim[0],shoulder[1]-aim[1],shoulder[2]-aim[2]);
-   const tip=aimPose.find(p=>p.id===strikeSource('arm',side,ids));if(!tip)continue;
-   const chain=tip.id.endsWith('.upperArm')?.36:.68;
+   const tip=aimPose.find(p=>p.id===strikeSource('arm',side,ids,layout,armId));if(!tip)continue;
+   const chain=armId===undefined?(tip.id.endsWith('.upperArm')?.36:.68):arm.chain.slice(0,2).reduce((sum,id)=>{const p=aimPose.find(v=>v.id===id);return sum+(p?Math.hypot(p.b[0]-p.a[0],p.b[1]-p.a[1],p.b[2]-p.a[2]):0);},0);
    if(distance>chain+part.radius+tip.radius+(motion?.stalk?.size ? .38 : motion ? .16 : 0))continue;
-   const punch:Punch={side,targetId:0,aim,start:0,yaw,...(crouch?{crouch:true}:{}),...(options?.sweep?{sweep:true}:{})};
+   const punch:Punch={side,targetId:0,aim,start:0,yaw,...(armId!==undefined?{arm}:{}),...(crouch?{crouch:true}:{}),...(options?.sweep?{sweep:true}:{})};
    let before=punchPose(pose,punch,19,ground,motion),contactId:string|null=null;
    for(const age of [23,27,31]){
     const after=punchPose(pose,punch,age,ground,motion);
-    contactId=firstStrikeContact(before,after,rangeTarget,rangeTarget,side);
-    if(contactId&&reserve)contactId=firstStrikeContact(before,after,victim,victim,side);
+    contactId=firstStrikeContact(before,after,rangeTarget,rangeTarget,side,'arm',layout,armId);
+    if(contactId&&reserve)contactId=firstStrikeContact(before,after,victim,victim,side,'arm',layout,armId);
     if(contactId)break;
     before=after;
    }
-   if(contactId&&eligible(contactId))choices.push({side,id,aim,contactId,distance,...(crouch?{crouch:true}:{}),...(options?.sweep?{sweep:true}:{})});
+   if(contactId&&eligible(contactId))choices.push({side,id,aim,contactId,distance,...(armId!==undefined?{armId}:{}),...(crouch?{crouch:true}:{}),...(options?.sweep?{sweep:true}:{})});
   }
  }
  if(score)return choices.reduce<PunchChoice|null>((best,c)=>!best||score(c)>score(best)?c:best,null);

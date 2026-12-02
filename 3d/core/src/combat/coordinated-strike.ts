@@ -34,13 +34,14 @@ export function coordinatedStrikeBody(pose:readonly PhysicsSegmentPose[],p:Punch
  const otherTurn=p.secondary? (p.secondary.side==='L'?-1:1)*amount*.32-strikeBearing(pose,p.secondary.aim,p.yaw)*.18*amount:singleTurn;
  const turn=p.secondary&&kind==='arm'?(singleTurn+otherTurn)*.5:singleTurn;
  const pivot=kind==='leg'?mid(hip):abdomen.a;
- const shoulder=pose.find(v=>v.id===p.side+'.upperArm')?.a??mid(chest);
+ const arm=p.arm?.chain??[p.side+'.upperArm',p.side+'.lowerArm',p.side+'.hand'];
+ const shoulder=pose.find(v=>v.id===arm[0])?.a??mid(chest);
  // Low arm attacks bend toward a real target; no scaling of reach.
  const low=kind==='arm'?clamp((shoulder[1]-p.aim[1]-.35)*.55,0,.48):0;
  // Real shoulder advancement for a punch; counter-lean against the
  // extended kicking leg. No change to bone lengths or damage reach.
- const stump=kind==='arm'&&!pose.some(v=>v.id===p.side+'.hand');
- const armBend=-((planted?.30:.22)+low)*(stump?(pose.some(v=>v.id===p.side+'.lowerArm')?.72:.50):1);
+ const stump=kind==='arm'&&!pose.some(v=>v.id===arm[2]);
+ const armBend=-((planted?.30:.22)+low)*(stump?(pose.some(v=>v.id===arm[1])?.72:.50):1);
  const edit=motion.torso?.[slot];
  // Additional forward articulation for the scaled boss's low single
  // arm/head strikes, using the existing torso transform and source IK.
@@ -61,7 +62,7 @@ export function coordinatedStrikeBody(pose:readonly PhysicsSegmentPose[],p:Punch
  const thoraxPitch=bend*.22-Math.max(0,amount)*((edit?.thorax??0)-(edit?.spine??0));
  const bendOrigin=kind==='head'?pose.find(v=>v.id==='head')?.a??leanOrigin:shoulder;
  const flex=supported?clamp(Math.max(0,amount)*clamp((bendOrigin[1]-p.aim[1]-.1)*1.2,0,1),0,1):0;
- const chain=spine?articulateSpine(pose,spine,abdomen,body,localYaw,flex,thoraxPitch):undefined;
+ const chain=spine?articulateSpine(pose,spine,abdomen,body,localYaw,flex,thoraxPitch,motion.armMounts?.anchors):undefined;
  const upperPivot=body(abdomen.b);
  const thorax=chain?.upper??((point:Vec3):Vec3=>add(upperPivot,yaw(pitch(yaw(sub(body(point),upperPivot),localYaw),thoraxPitch),-localYaw)));
  const chestCenter=thorax(mid(chest));
@@ -69,6 +70,8 @@ export function coordinatedStrikeBody(pose:readonly PhysicsSegmentPose[],p:Punch
  const moved=pose.map(v=>{
   if(kind==='leg'&&v.id==='pelvis')return {...v,a:body(v.a),b:body(v.b)};
   const extensionPart=chain?.parts.get(v.id);if(extensionPart)return extensionPart;
+  const anchor=motion.armMounts?.anchorBySegment.get(v.id);
+  if(anchor){const branch=chain?.branches?.get(anchor);return branch?{...v,a:branch(v.a),b:branch(v.b)}:v;}
   if(v.id==='abdomen')return {...v,a:body(v.a),b:body(v.b)};
   if(v.id==='chest'||v.id==='neck'||v.id==='head'||/Arm$|hand$/.test(v.id))return {...v,a:upper(v.a),b:upper(v.b)};
   return v;

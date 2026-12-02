@@ -1,9 +1,11 @@
 import {compileSpineExtension,extendSpinePose} from './session/spine-extension.js';
+import {compileBossVariant} from './session/boss-variant.js';
+import {compileAdditionalArmMounts,mountAdditionalArms} from './rig/additional-arm-mounts.js';
 import {BossTactics,BOSS_ATTACK_PAUSE_TICKS} from './combat/boss-tactics.js';
 import {ArticulatedP4Body} from './rig/p4-actor-body.js';
 import {compileUnitAnatomy} from './session/unit-anatomy.js';
 import {STANDARD_P4_LIMBS} from './rig/p4-limb-layout.js';
-import {bindP4Limbs,type P4LimbLayout} from './rig/p4-limb-layout.js';
+import {armChoices,bindP4Limbs,type P4LimbLayout} from './rig/p4-limb-layout.js';
 import {StaminaState,STAMINA,staminaCapacity} from './combat/stamina.js';
 import {fitSharedAnatomy,physicalCapsule} from './rig/shared-anatomy.js';
 import type {AuthoredMotion} from './rig/authored-motion.js';
@@ -156,20 +158,27 @@ export class LabSimulationCore implements SimulationCore {
       const motion=resolveMotion(f);
       const spine=f.spineExtension&&f.unitAnatomy?compileSpineExtension(f.unitAnatomy,f.spineExtension):undefined;
       if(f.spineExtension&&(!spine||!motion.authored?.stalk||!f.bossTactics||!config.combatEnabled||!config.tacticalCombat||config.labContactFracture))throw Error('Spine extension requires authored scaled boss combat');
-      const authored=spine&&motion.authored?{...motion.authored,spine}:motion.authored;
+      if(f.spineExtension?.limbs!==undefined&&!Array.isArray(f.spineExtension.limbs))throw Error('Invalid additional limbs');
+      const grafts=f.spineExtension?.limbs?.length?f.spineExtension:undefined;
+      if(grafts&&(!spine||(f.unitType!=='boss-arms'&&f.unitType!=='boss-long_arms')))throw Error('Unsupported P4 additional limb topology');
+      const multiUnit=grafts&&(f.unitType==='boss-arms'||f.unitType==='boss-long_arms')?compileBossVariant(f.unitType,grafts):undefined;
+      const armMounts=multiUnit?compileAdditionalArmMounts(multiUnit):undefined;
+      if(armMounts&&armMounts.mounts.length!==2)throw Error('Expected two additional arm chains');
+      const authored=spine&&motion.authored?{...motion.authored,spine,...(armMounts?{armMounts}:{})}:motion.authored;
       const motionProfile=patientMotionProfile(config.seed,f.id,authored?.stalk&&f.profile?(f.profile.temperament??'balanced'):undefined);
       const physicalIds=expandLegacyTorso(f.segmentIds);
       const articulated=f.unitAnatomy&&!f.unitAnatomy.segments.some(p=>p.id==='pelvis');
       if(articulated&&(!config.combatEnabled||f.patientScale!==undefined))throw Error('Articulated P4 requires combat and resource dimensions');
-      const baseUnit=articulated?compileUnitAnatomy(f.unitAnatomy):resolveAnatomy(f.unitAnatomy,spine?physicalIds.filter(id=>!spine.meshKeys.has(id)):physicalIds);
-      const unit=spine?.unit??baseUnit;
+      const baseUnit=articulated?compileUnitAnatomy(f.unitAnatomy):resolveAnatomy(f.unitAnatomy,spine?physicalIds.filter(id=>!spine.meshKeys.has(id)&&!armMounts?.anchorBySegment.has(id)):physicalIds);
+      const unit=multiUnit??spine?.unit??baseUnit;
+      if(armMounts&&[...armMounts.anchorBySegment.keys()].some(id=>!physicalIds.includes(id)))throw Error('Incomplete additional arm anatomy');
       if(spine&&(articulated||physicalIds.some(id=>!unit.anatomy.get(id))||spine.segmentIds.some(id=>!physicalIds.includes(id))))throw Error('Incomplete spine extension anatomy');
       const body=articulated?new ArticulatedP4Body(unit):undefined;
       if(f.bossTactics===true&&(body||!config.combatEnabled||Math.abs(motion.scale-defaultScale*1.5)>1e-9))throw Error('Boss tactics require the scaled P4 skeleton');
       const boss=f.bossTactics===true?new BossTactics(unit.anatomy.segments.reduce((n,p)=>n+unit.damage.get(p.id)!.maxHp,0),unit.limbs.limbs.length):undefined;
       if(body&&physicalIds.some(id=>!unit.anatomy.get(id)))throw Error('Unknown active segment in actor anatomy');
       const scale=body?.driverScale??motion.scale,segments=body?body.controls(physicalIds):physicalIds;
-      const limbs=body?STANDARD_P4_LIMBS:bindP4Limbs(unit.limbs);
+      const limbs=body?STANDARD_P4_LIMBS:armMounts?.layout??bindP4Limbs(unit.limbs);
       const stamina=new StaminaState(segments,ids=>staminaCapacity(ids,limbs));
       const staminaEnabled=!!authored?.stalk&&config.location!==undefined&&config.tacticalCombat===true&&config.combatEnabled===true;
       return {unit,body,boss,physicalIds,limbs,scale,authored,stamina,staminaEnabled,id:f.id,x,y:y+gradeHeight(x,z,graded),z,yaw:f.yawRad,baseY:y,speed:0,playerPitch:null,playerTravelOffset:0,playerFlightYaw:null,velocity:[0,0,0] as Vec3,distress:new DistressState(config.seed,f.id),throwing:new ThrowDecision(config.seed,f.id),crouchAmount:0,crouchUntil:0,wanderTimer:1+f.id*.3,
@@ -204,7 +213,9 @@ export class LabSimulationCore implements SimulationCore {
     if(a.fixed)return a.physicsPose;
     const full=a.gait.pose(a.id,this.gaitPoint(a,[a.x,a.y,a.z]),a.yaw,this.tick*FIXED_DT,a.impact.active,a.playerPitch===null?a.perception.gaze(a.yaw)-a.yaw:0,a.authored?.stalk?a.impact.reaction:undefined,a.playerPitch??a.gazePitch.pitch);
     const spine=a.authored?.spine;
-    const standing=(spine?extendSpinePose(full,spine,1):full).filter(p=>a.segments.includes(p.id));
+    const extended=spine?extendSpinePose(full,spine,1):full;
+    const mounts=a.authored?.armMounts;
+    const standing=(mounts?mountAdditionalArms(extended,mounts,a.yaw,a.segments):extended).filter(p=>a.segments.includes(p.id));
     const amount=a.crouchAmount*a.crouchAmount*(3-2*a.crouchAmount);
     const pose=!withoutCrouch&&amount>0&&a.gait.posture==='upright'&&!a.knockdown.blocked?crouchPunchBase(standing,a.yaw,amount,this.gaitGround(a)):standing;
     const plan=a.throwing.plan;
@@ -216,8 +227,8 @@ export class LabSimulationCore implements SimulationCore {
     const mobile=!!a.authored?.stalk&&a.scale!==1&&a.gait.posture==='upright'&&!strike?.prone;
     const airborne=!!strike?.aimedByPlayer&&a.gait.hopPhase==='flight';
     const support=mobile&&strike?.kind==='leg'&&!strike.pounce&&!airborne?a.gait.footStates[strike.side==='L'?1:0]?.point:undefined;
-    const striking=strike&&visual&&compatible&&(!a.knockdown.blocked||!!strike.prone&&(this.combatFloor(a)||a.knockdown.phase==='rising'))&&(!a.authored?.stalk||usableStrike(a.segments,strike.kind??'arm',strike.side,a.limbs))?punchPose(pose,{...strike,airborne,yaw:strike.aimedByPlayer||mobile&&strike.kind!=='leg'?a.yaw:strike.yaw,aim:strike.aimedByPlayer?this.playerAttackAim(a,pose,strike):this.gaitPoint(a,strike.aim),...(strike.secondary?{secondary:{...strike.secondary,aim:this.gaitPoint(a,strike.secondary.aim)}}:{})},visual.tick,this.gaitGround(a),a.authored,visual.weight,support,false,true):undefined;
-    const fitted=striking??(rawAnatomy?pose:fitSharedAnatomy(pose,a.authored?.anatomy,spine?.unit.transforms));
+    const striking=strike&&visual&&compatible&&(!a.knockdown.blocked||!!strike.prone&&(this.combatFloor(a)||a.knockdown.phase==='rising'))&&(!a.authored?.stalk||usableStrike(a.segments,strike.kind??'arm',strike.side,a.limbs,strike.arm?.id))?punchPose(pose,{...strike,airborne,yaw:strike.aimedByPlayer||mobile&&strike.kind!=='leg'?a.yaw:strike.yaw,aim:strike.aimedByPlayer?this.playerAttackAim(a,pose,strike):this.gaitPoint(a,strike.aim),...(strike.secondary?{secondary:{...strike.secondary,aim:this.gaitPoint(a,strike.secondary.aim)}}:{})},visual.tick,this.gaitGround(a),a.authored,visual.weight,support,false,true):undefined;
+    const fitted=striking??(rawAnatomy?pose:fitSharedAnatomy(pose,a.authored?.anatomy,mounts?.transforms??spine?.unit.transforms));
     const posed=!rawAnatomy&&a.authored?.anatomy?.size&&a.gait.posture!=='upright'?a.gait.replantGroundPose(fitted,pose,!!striking):fitted;
     if(nominal)return posed;
     const world=this.worldPose(posed,a.scale);
@@ -362,7 +373,7 @@ export class LabSimulationCore implements SimulationCore {
     else a.perception.advanceLook(a.yaw,a,point);
   }
   private weak(a:Actor):boolean{
-    const limbs=['L.','R.'].reduce((n,side)=>n+Number(a.segments.includes(side+'upperArm')&&a.segments.includes(side+'lowerArm'))+Number(a.segments.includes(side+'upperLeg')&&a.segments.includes(side+'lowerLeg')),0);
+    const limbs=a.limbs.additionalArms?a.unit.limbs.availability(a.physicalIds).filter(l=>l.working).length:['L.','R.'].reduce((n,side)=>n+Number(a.segments.includes(side+'upperArm')&&a.segments.includes(side+'lowerArm'))+Number(a.segments.includes(side+'upperLeg')&&a.segments.includes(side+'lowerLeg')),0);
     return vulnerable(a.health.snapshot(),limbs);
   }
   private throwAttack(a:Actor,visible:readonly Actor[],commands:Map<number,FighterCommand>):boolean{
@@ -485,26 +496,35 @@ export class LabSimulationCore implements SimulationCore {
   private playerAttack(a:Actor,command:FighterCommand):void{
     const prone=a.gait.posture==='prone'||this.combatFloor(a);
     const blocked=a.knockdown.blocked&&!prone;
-    a.strike.advance(this.tick,!this.fightEnded&&!blocked,a.segments,true);
+    a.strike.advance(this.tick,!this.fightEnded&&!blocked&&(!a.strike.punch?.arm||!prone&&a.gait.hopPhase!=='flight'&&a.gait.hopPhase!=='prepare'),a.segments,true);
     const kind=command.attackKind??'arm';
     if(this.fightEnded||blocked||!command.attack||!a.strike.ready(this.tick)||kind==='leg'&&prone)return;
     const preferred=a.strike.attempts%2?'L':'R';
-    const side=([preferred,preferred==='L'?'R':'L'] as const).find(s=>usableStrike(a.segments,kind,s,a.limbs));
-    if(!side)return;
     const airAttack=!prone&&(command.jump||a.gait.hopPhase==='prepare'||a.gait.hopPhase==='flight');
-    if(a.strike.start(this.tick,side,-1,[0,0,0],a.yaw,undefined,kind,prone,undefined,false,false,true,airAttack)){
+    const sides=[preferred,preferred==='L'?'R':'L'] as const;
+    let side:'L'|'R'|undefined,armId:string|undefined;
+    if(kind==='arm'&&!prone&&!airAttack&&a.limbs.additionalArms){
+      for(const s of sides){
+        const arms=armChoices(a.limbs,s),offset=Math.floor(a.strike.attempts/2)%arms.length;
+        const ordered=[...arms.slice(offset),...arms.slice(0,offset)];
+        const arm=ordered.find(l=>usableStrike(a.segments,kind,s,a.limbs,l===a.limbs[s].arm?undefined:l.id));
+        if(arm){side=s;armId=arm===a.limbs[s].arm?undefined:arm.id;break;}
+      }
+    }else side=sides.find(s=>usableStrike(a.segments,kind,s,a.limbs));
+    if(!side)return;
+    if(a.strike.start(this.tick,side,-1,[0,0,0],a.yaw,undefined,kind,prone,undefined,false,false,true,airAttack,false,armId)){
       a.tactics.setMode('strike');
-      this.events.push({tick:this.tick,type:'combat-windup',fighterId:a.id,strikeKind:kind,segmentId:this.physicalSource(a,strikeSource(kind,side,a.segments,a.limbs)),proneStrike:prone});
+      this.events.push({tick:this.tick,type:'combat-windup',fighterId:a.id,strikeKind:kind,segmentId:this.physicalSource(a,strikeSource(kind,side,a.segments,a.limbs,armId)),proneStrike:prone});
     }
   }
 
   private playerAttackAim(a:Actor,pose:readonly RigPose[],strike:Punch):Vec3{
     const kind=strike.kind??'arm';
-    const part=pose.find(p=>p.id===strikeOrigin(kind,strike.side,a.limbs));
+    const part=pose.find(p=>p.id===strikeOrigin(kind,strike.side,a.limbs,strike.arm?.id));
     if(!part)return this.gaitPoint(a,[a.x,a.y,a.z]);
     const pitch=a.playerPitch??0;
     const reach=kind==='leg'?1.1:kind==='arm'?.8:.55;
-    const frame=headFrame(fitSharedAnatomy(pose,a.authored?.anatomy,a.authored?.spine?.unit.transforms),a.yaw,pitch);
+    const frame=headFrame(fitSharedAnatomy(pose,a.authored?.anatomy,a.authored?.armMounts?.transforms??a.authored?.spine?.unit.transforms),a.yaw,pitch);
     if(frame){
       if(kind==='leg'&&!strike.prone){
         const lower=pose.find(p=>p.id===strike.side+'.lowerLeg');
@@ -553,7 +573,7 @@ export class LabSimulationCore implements SimulationCore {
         &&(!currentStrike.crouch||!mobility.prone)
         &&(!currentStrike.pounce||mobility.mode==='biped');
       a.strike.advance(this.tick,allowed&&compatible&&(!a.authored?.stalk||!a.strike.punch||this.actors.some(b=>b.id===a.strike.punch?.targetId&&!b.fixed)||a.strike.multiTarget&&this.actors.some(b=>b.id===a.strike.punch?.secondary?.targetId&&!b.fixed)||a.strike.punch?.sweep===true&&a.strike.phase(this.tick)!=='windup'),a.segments,!!a.authored?.stalk&&!a.fixed&&!a.knockdown.blocked&&a.gait.posture==='upright'&&a.gait.hopPhase==='idle');
-      if(currentStrike&&!a.strike.punch)a.boss?.finished(this.tick,completed&&allowed&&compatible&&usableStrike(a.segments,currentStrike.kind??'arm',currentStrike.side,a.limbs));
+      if(currentStrike&&!a.strike.punch)a.boss?.finished(this.tick,completed&&allowed&&compatible&&usableStrike(a.segments,currentStrike.kind??'arm',currentStrike.side,a.limbs,currentStrike.arm?.id));
       if(a.fixed){a.tactics.setMode('inactive');continue;}
       const input=commands.get(a.id),pivotTarget=a.pivotTarget;
       if(!input||input.jump||input.attack&&input.attackKind!=='leg')a.manualKickUntil=0;
@@ -731,7 +751,7 @@ export class LabSimulationCore implements SimulationCore {
        if(this.navigation.reachable(a,back)){retreat=true;a.tactics.setMode('retreat');}
       }
       const canKick=this.expandedStrikes&&(['L','R'] as const).some(side=>usableStrike(a.segments,'leg',side,a.limbs));
-      const intactArm=a.segments.includes('L.hand')||a.segments.includes('R.hand');
+      const intactArm=a.segments.includes('L.hand')||a.segments.includes('R.hand')||a.limbs.additionalArms?.some(({limb})=>a.segments.includes(limb.chain[2]!));
       const standoff=arenaFootwork?(horror&&(intactArm||canKick)&&!opportunity.grounded?.91:urgent?.50:.62):CLOSE_STANDOFF;
       const stalk=arenaFootwork&&!horror&&!command&&!retreat&&!urgent&&distance>1.25;
       const phase=(this.tick+29*a.id)%142;
@@ -820,7 +840,7 @@ export class LabSimulationCore implements SimulationCore {
         const ground=this.gaitGround(a);
         const startAttack=(kind:StrikeKind,best:PunchChoice):boolean=>{
           let secondary:StrikeChannel|undefined;
-          if(mobileStrikes&&!prone&&!best.sweep&&!best.crouch&&!best.pounce&&kind!=='head'&&a.authored){
+          if(mobileStrikes&&!prone&&!best.armId&&!best.sweep&&!best.crouch&&!best.pounce&&kind!=='head'&&a.authored){
             const track=a.perception.snapshot(a.yaw).tracked.find(t=>t.id!==target.id&&t.visible);
             const other=track&&attentionVisible.find(b=>b.id===track.id);
             if(other&&distanceTo(other)<1.25&&this.navigation.clear(a,other,0)&&Math.abs(wrap(Math.atan2(other.x-a.x,-(other.z-a.z))-a.yaw))<=SIDE_STRIKE_LIMIT){
@@ -830,7 +850,7 @@ export class LabSimulationCore implements SimulationCore {
             }
           }
           if(bossAI&&!bossAI.allows(target.id,kind,best.side))return false;
-          const started=a.strike.start(this.tick,best.side,target.id,this.scalePoint(best.aim,a.scale),a.yaw,best.id,kind,prone,secondary,!!best.crouch,!!best.pounce,false,false,!!best.sweep);
+          const started=a.strike.start(this.tick,best.side,target.id,this.scalePoint(best.aim,a.scale),a.yaw,best.id,kind,prone,secondary,!!best.crouch,!!best.pounce,false,false,!!best.sweep,best.armId);
           if(started)bossAI?.committed(target.id,kind,best.side,!!best.sweep);
           if(started)a.strikeGap=Math.hypot(a.x-target.x,a.z-target.z);
           return started;
@@ -851,11 +871,12 @@ export class LabSimulationCore implements SimulationCore {
           if(needsPlant&&!horror&&!(a.authored?.stalk&&command?.attackKind==='leg')&&(!lowVictim||command))continue;
           const score=(horror||bossAI)&&!prone?(c:PunchChoice)=>attackScore(kind,c,opportunity)+(kind==='leg'?clamp((distance-.85)*2,0,.65):0)+a.variety.adjustment(kind,c)+(raiding?a.raid.strikePreference(kind):0)-(a.staminaEnabled?Math.max(0,.5-a.stamina.fraction)*(kind==='leg'?.8:kind==='head'?.3:0):0)+(c.crouch?(lowVictim?.65:.12):0)+(c.pounce?.35:0)+(bossAI?.score(target.id,kind,c.side,c.contactId,!!c.sweep)??0):undefined;
           const allowSide=bossAI?(side:'L'|'R')=>bossAI.allows(target.id,kind,side):undefined;
-          let best=prone&&kind!=='leg'?chooseProneStrike(pose,a.segments,victim,a.yaw,eligible,kind,ground,a.strike.attempts+a.id,horror,a.authored):kind==='arm'?choosePunch(pose,a.segments,victim,a.yaw,eligible,a.strike.attempts+a.id,a.authored,ground,score,false,horror,allowSide?{allowSide}:undefined):chooseExtra(pose,a.segments,victim,a.yaw,eligible,kind,ground,a.authored,lowVictim,score,horror||mobileStrikes&&kind==='head'&&!command?.sprint,allowSide);
-          if(kind==='arm'&&bossAI?.wantsSweep(target.id)&&!lowVictim&&!a.crouchAmount){const wide=choosePunch(pose,a.segments,victim,a.yaw,eligible,a.strike.attempts+a.id,a.authored,ground,score,false,horror,{sweep:true,...(allowSide?{allowSide}:{})});if(wide)best=wide;}
+          const armOptions=allowSide||a.limbs.additionalArms?{...(allowSide?{allowSide}:{}),...(a.limbs.additionalArms?{layout:a.limbs}:{})}:undefined;
+          let best=prone&&kind!=='leg'?chooseProneStrike(pose,a.segments,victim,a.yaw,eligible,kind,ground,a.strike.attempts+a.id,horror,a.authored):kind==='arm'?choosePunch(pose,a.segments,victim,a.yaw,eligible,a.strike.attempts+a.id,a.authored,ground,score,false,horror,armOptions):chooseExtra(pose,a.segments,victim,a.yaw,eligible,kind,ground,a.authored,lowVictim,score,horror||mobileStrikes&&kind==='head'&&!command?.sprint,allowSide);
+          if(kind==='arm'&&bossAI?.wantsSweep(target.id)&&!lowVictim&&!a.crouchAmount){const wide=choosePunch(pose,a.segments,victim,a.yaw,eligible,a.strike.attempts+a.id,a.authored,ground,score,false,horror,{sweep:true,...armOptions});if(wide)best=wide;}
           if(a.crouchAmount>.01)best=null;
           if(kind==='arm'&&mobileStrikes&&distance<1.15&&(mobility.mode==='biped'&&a.gait.hopPhase==='idle'||singleLow&&(a.gait.hopPhase==='idle'||a.gait.hopPhase==='pause'))){
-            const crouched=choosePunch(pose,a.segments,victim,a.yaw,eligible,a.strike.attempts+a.id,a.authored,ground,score,true,horror,allowSide?{allowSide}:undefined);
+            const crouched=choosePunch(pose,a.segments,victim,a.yaw,eligible,a.strike.attempts+a.id,a.authored,ground,score,true,horror,armOptions);
             if(crouched&&(!best||score&&score(crouched)>score(best)))best=crouched;
           }
           if(pounceReady&&a.authored&&(kind!=='head'||command?.jump)){
@@ -879,7 +900,7 @@ export class LabSimulationCore implements SimulationCore {
           if(best&&startAttack(kind,best)){
             a.manualKickUntil=0;
             a.behavior.started(this.tick,a.strike.cooldownTicks);
-            this.events.push({tick:this.tick,type:'combat-windup',fighterId:a.id,targetId:target.id,segmentId:this.physicalSource(a,strikeSource(kind,best.side,a.segments,a.limbs)),strikeKind:kind,proneStrike:prone,...(best.crouch?{crouchStrike:true}:{}),...(best.pounce?{pounceStrike:true}:{}),...(a.strike.punch?.secondary?{secondaryTargetId:a.strike.punch.secondary.targetId,secondarySourceSegment:this.physicalSource(a,strikeSource(a.strike.punch.secondary.kind,a.strike.punch.secondary.side,a.segments,a.limbs))}:{})});break;
+            this.events.push({tick:this.tick,type:'combat-windup',fighterId:a.id,targetId:target.id,segmentId:this.physicalSource(a,strikeSource(kind,best.side,a.segments,a.limbs,best.armId)),strikeKind:kind,proneStrike:prone,...(best.crouch?{crouchStrike:true}:{}),...(best.pounce?{pounceStrike:true}:{}),...(a.strike.punch?.secondary?{secondaryTargetId:a.strike.punch.secondary.targetId,secondarySourceSegment:this.physicalSource(a,strikeSource(a.strike.punch.secondary.kind,a.strike.punch.secondary.side,a.segments,a.limbs))}:{})});break;
           }
         }
         if(selected){
@@ -891,7 +912,7 @@ export class LabSimulationCore implements SimulationCore {
             a.lastKind=kind;a.lastContact=best.contactId;a.variety.committed(kind,best);
             if(raiding)a.raid.committed(this.tick,target.id);
             a.behavior.started(this.tick,a.strike.cooldownTicks);
-            this.events.push({tick:this.tick,type:'combat-windup',fighterId:a.id,targetId:target.id,segmentId:this.physicalSource(a,strikeSource(kind,best.side,a.segments,a.limbs)),strikeKind:kind,proneStrike:prone,...(best.crouch?{crouchStrike:true}:{}),...(best.pounce?{pounceStrike:true}:{}),...(a.strike.punch?.secondary?{secondaryTargetId:a.strike.punch.secondary.targetId,secondarySourceSegment:this.physicalSource(a,strikeSource(a.strike.punch.secondary.kind,a.strike.punch.secondary.side,a.segments,a.limbs))}:{})});
+            this.events.push({tick:this.tick,type:'combat-windup',fighterId:a.id,targetId:target.id,segmentId:this.physicalSource(a,strikeSource(kind,best.side,a.segments,a.limbs,best.armId)),strikeKind:kind,proneStrike:prone,...(best.crouch?{crouchStrike:true}:{}),...(best.pounce?{pounceStrike:true}:{}),...(a.strike.punch?.secondary?{secondaryTargetId:a.strike.punch.secondary.targetId,secondarySourceSegment:this.physicalSource(a,strikeSource(a.strike.punch.secondary.kind,a.strike.punch.secondary.side,a.segments,a.limbs))}:{})});
           }
         }
       }
@@ -914,7 +935,7 @@ export class LabSimulationCore implements SimulationCore {
           const foe=this.actors.find(b=>b.id===channel.targetId&&!b.fixed);
           if(!foe||!channel.targetSegment||sensing&&!visibleIds.includes(foe.id))continue;
           const part=this.actorPose(foe).find(p=>p.id===channel.targetSegment);
-          const shoulder=this.actorPose(a).find(p=>p.id===this.physicalSource(a,strikeOrigin(channel.kind??'arm',channel.side,a.limbs)));
+          const shoulder=this.actorPose(a).find(p=>p.id===this.physicalSource(a,strikeOrigin(channel.kind??'arm',channel.side,a.limbs,channel.arm?.id)));
           if(part&&shoulder)a.strike.track(this.tick,closestAim(shoulder.a,part),channel.targetId);
         }
         if(a.authored?.stalk){a.gazeFocus=a.strike.punch?.aim??punch.aim;
@@ -953,7 +974,7 @@ export class LabSimulationCore implements SimulationCore {
         return targets.flatMap(b=>{
         if(b.fixed||b===a||!a.strike.canContact(b.id)||!this.navigation.clear(a,b))return [];
         const b0=previous.get(b.id),b1=current.get(b.id);if(!b0||!b1)return [];
-        const contact=firstStrikeContactDetail(a0,a1,b0,b1,channel.side,channel.kind??'arm',undefined,a.body?.layout??a.limbs);
+        const contact=firstStrikeContactDetail(a0,a1,b0,b1,channel.side,channel.kind??'arm',undefined,a.body?.layout??a.limbs,channel.arm?.id);
         return contact?[{b,contact,channel}]:[];
         });
       }).sort((l,r)=>l.contact.time-r.contact.time||l.b.id-r.b.id);

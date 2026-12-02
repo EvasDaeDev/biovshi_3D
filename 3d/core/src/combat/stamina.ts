@@ -7,6 +7,13 @@ export interface StaminaSnapshot {readonly current:number;readonly maximum:numbe
 const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
 const ARM_LOSS=[15,10,5,0] as const,LEG_LOSS=[25,16,8,0] as const;
 export function staminaCapacity(ids:readonly string[],layout:P4LimbLayout=STANDARD_P4_LIMBS):number{
+ // Keep the accepted total arm and leg capacity budgets; distribute the
+ // arm pool over actual functional chains for the opt-in multi-arm rig.
+ if(layout.additionalArms?.length){
+  const arms=[layout.L.arm,layout.R.arm,...layout.additionalArms.map(a=>a.limb)];
+  const armLoss=arms.reduce((n,arm)=>n+ARM_LOSS[livePrefix(arm,ids,false)]!,0)*2/arms.length;
+  return STAMINA.base-armLoss-LEG_LOSS[livePrefix(layout.L.leg,ids,false)]!-LEG_LOSS[livePrefix(layout.R.leg,ids,false)]!;
+ }
  let loss=0;for(const side of ['L','R'] as const){
   loss+=ARM_LOSS[livePrefix(layout[side].arm,ids,false)]!;
   loss+=LEG_LOSS[livePrefix(layout[side].leg,ids,false)]!;

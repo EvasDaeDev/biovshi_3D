@@ -1,4 +1,5 @@
 import {STANDARD_P4_LIMBS,type P4LimbLayout} from '../rig/p4-limb-layout.js';
+import {livePrefix} from '../rig/limb-roles.js';
 import { MOVEMENT } from '../rig/movement-timing.js';
 import { usableStrike } from './strike.js';
 import { tacticalEscape, type PointXZ, type EscapeGoalClear } from './escape.js';
@@ -6,7 +7,8 @@ import { tacticalEscape, type PointXZ, type EscapeGoalClear } from './escape.js'
 /** Anatomical eligibility, not a promise that an individual hit can connect.
  * The native leg strike requires a second intact leg for support. */
 export function hasAttackSource(ids:readonly string[],expandedStrikes:boolean,layout:P4LimbLayout=STANDARD_P4_LIMBS):boolean{
- return usableStrike(ids,'arm','L',layout)||usableStrike(ids,'arm','R',layout)||
+ const additional=layout.additionalArms?.some(({side,limb})=>usableStrike(ids,'arm',side,layout,limb.id))&&(['L','R'] as const).some(side=>livePrefix(layout[side].leg,ids)>=layout[side].leg.supportMin);
+ return usableStrike(ids,'arm','L',layout)||usableStrike(ids,'arm','R',layout)||additional===true||
   (expandedStrikes&&(usableStrike(ids,'head','L',layout)||usableStrike(ids,'leg','L',layout)||usableStrike(ids,'leg','R',layout)));
 }
 

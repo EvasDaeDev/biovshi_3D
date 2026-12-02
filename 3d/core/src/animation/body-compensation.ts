@@ -33,7 +33,7 @@ export function counterArms(pose:readonly PhysicsSegmentPose[],kind:'arm'|'leg'|
  if(!pivots.size)return pose;
  return pose.map(p=>{
   const s=p.id.slice(0,1),origin=pivots.get(s);
-  if(!origin||!/Arm$|hand$/.test(p.id))return p;
+  if(!origin||!/^[LR]\.(upperArm|lowerArm|hand)$/.test(p.id))return p;
   const sign=s==='L'?-1:1;
   // Rotation around the transverse shoulder axis produces a small backward
   // swing, with more opening on the free side of a kick.

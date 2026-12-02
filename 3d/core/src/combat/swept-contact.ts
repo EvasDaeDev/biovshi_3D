@@ -1,6 +1,6 @@
 import {STANDARD_P4_LIMBS,type P4LimbLayout} from '../rig/p4-limb-layout.js';
 import {physicalCapsule} from '../rig/shared-anatomy.js';
-import { strikeSource,type StrikeKind } from './strike.js';
+import { strikeSource,strikeLimb,usableStrike,type StrikeKind } from './strike.js';
 import type { PhysicsSegmentPose,Vec3 } from '../types.js';
 import { capsuleContact } from '../collision/capsule-contact.js';
 const point=([x,y,z]:Vec3)=>({x,y,z});
@@ -20,9 +20,11 @@ export function sweptContact(a0:PhysicsSegmentPose,a1:PhysicsSegmentPose,b0:Phys
  return null;
 }
 export interface StrikeContactDetail {readonly id:string;readonly source:string;readonly time:number;readonly point:Vec3}
-export function firstStrikeContactDetail(previous:readonly PhysicsSegmentPose[],current:readonly PhysicsSegmentPose[],victimPrevious:readonly PhysicsSegmentPose[],victimCurrent:readonly PhysicsSegmentPose[],side:'L'|'R',kind:StrikeKind='arm',aim?:{readonly from:Vec3;readonly to:Vec3},layout:P4LimbLayout=STANDARD_P4_LIMBS):StrikeContactDetail|null{
- const distal=strikeSource(kind,side,current.map(p=>p.id),layout);
- return firstSourceContactDetail(previous,current,victimPrevious,victimCurrent,distal,kind!=='head'&&distal!==layout[side][kind].chain.at(-1),aim);
+export function firstStrikeContactDetail(previous:readonly PhysicsSegmentPose[],current:readonly PhysicsSegmentPose[],victimPrevious:readonly PhysicsSegmentPose[],victimCurrent:readonly PhysicsSegmentPose[],side:'L'|'R',kind:StrikeKind='arm',aim?:{readonly from:Vec3;readonly to:Vec3},layout:P4LimbLayout=STANDARD_P4_LIMBS,armId?:string):StrikeContactDetail|null{
+ const ids=current.map(p=>p.id);
+ if(armId!==undefined&&!usableStrike(ids,kind,side,layout,armId))return null;
+ const distal=strikeSource(kind,side,ids,layout,armId);
+ return firstSourceContactDetail(previous,current,victimPrevious,victimCurrent,distal,kind!=='head'&&distal!==strikeLimb(kind,side,layout,armId).chain.at(-1),aim);
 }
 /** Explicit anatomical source shared by arbitrary chains and legacy adapter. */
 export function firstSourceContactDetail(previous:readonly PhysicsSegmentPose[],current:readonly PhysicsSegmentPose[],victimPrevious:readonly PhysicsSegmentPose[],victimCurrent:readonly PhysicsSegmentPose[],source:string,stump:boolean,aim?:{readonly from:Vec3;readonly to:Vec3}):StrikeContactDetail|null{
@@ -58,6 +60,6 @@ export function firstSourceContactDetail(previous:readonly PhysicsSegmentPose[],
  return best;
 }
 
-export function firstStrikeContact(previous:readonly PhysicsSegmentPose[],current:readonly PhysicsSegmentPose[],victimPrevious:readonly PhysicsSegmentPose[],victimCurrent:readonly PhysicsSegmentPose[],side:'L'|'R',kind:StrikeKind='arm'):string|null{
- return firstStrikeContactDetail(previous,current,victimPrevious,victimCurrent,side,kind)?.id??null;
+export function firstStrikeContact(previous:readonly PhysicsSegmentPose[],current:readonly PhysicsSegmentPose[],victimPrevious:readonly PhysicsSegmentPose[],victimCurrent:readonly PhysicsSegmentPose[],side:'L'|'R',kind:StrikeKind='arm',layout:P4LimbLayout=STANDARD_P4_LIMBS,armId?:string):string|null{
+ return firstStrikeContactDetail(previous,current,victimPrevious,victimCurrent,side,kind,undefined,layout,armId)?.id??null;
 }

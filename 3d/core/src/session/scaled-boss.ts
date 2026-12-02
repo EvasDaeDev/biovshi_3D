@@ -1,6 +1,6 @@
 import {compileSpineExtension} from './spine-extension.js';
 import type {FighterDefinition} from '../types.js';
-import {bossBaseAnatomy} from './boss-variant.js';
+import {bossBaseAnatomy,compileBossVariant,type BossVariantSpec} from './boss-variant.js';
 /** First corrected boss uses the unchanged P4 skeleton and visual mesh. */
 export function scaledBossFighter(fighter:FighterDefinition,patientScale:number):FighterDefinition{
  if(!Number.isFinite(patientScale)||patientScale<=0)throw new RangeError('Invalid patient scale');
@@ -11,4 +11,12 @@ export function scaledBossFighter(fighter:FighterDefinition,patientScale:number)
 export function longBossFighter(fighter:FighterDefinition,patientScale:number,spec:import('./spine-extension.js').SpineExtensionSpec):FighterDefinition{
  const boss=scaledBossFighter(fighter,patientScale),extension=compileSpineExtension(boss.unitAnatomy!,spec);
  return {...boss,unitType:'boss-long',displayName:'Длиннотелый',spineExtension:spec,segmentIds:[...boss.segmentIds,...extension.segmentIds]};
+}
+
+/** Internal native-P4 roster entry. Public launch remains gated until the
+ * four-arm locomotion, manual/AI strikes and physical handoff pass CI. */
+export function multiArmBossFighter(fighter:FighterDefinition,patientScale:number,type:'boss-arms'|'boss-long_arms',spec:BossVariantSpec):FighterDefinition{
+ const boss=scaledBossFighter(fighter,patientScale),unit=compileBossVariant(type,spec);
+ if(unit.limbs.limbs.length!==6||unit.limbs.limbs.filter(l=>l.role==='arm').length!==4)throw Error('Expected four-arm boss');
+ return {...boss,unitType:type,displayName:type==='boss-arms'?'Многорукий':'Длинный многорукий',spineExtension:spec,segmentIds:unit.anatomy.segments.map(p=>p.id)};
 }

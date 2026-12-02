@@ -10,8 +10,9 @@ const pitch=(v:Vec3,a:number):Vec3=>[v[0],v[1]*Math.cos(a)-v[2]*Math.sin(a),v[1]
  * descendants around its inherited pivot. Thorax owns the last local pitch.
  * Accumulate the common transverse-axis rotation instead of recursively
  * reevaluating all ancestor transforms for every endpoint. */
-export function articulateSpine(pose:readonly PhysicsSegmentPose[],spine:SpineExtension,abdomen:PhysicsSegmentPose,body:Transform,localYaw:number,flex:number,thoraxPitch:number){
+export function articulateSpine(pose:readonly PhysicsSegmentPose[],spine:SpineExtension,abdomen:PhysicsSegmentPose,body:Transform,localYaw:number,flex:number,thoraxPitch:number,branchAnchors?:ReadonlySet<string>){
  const parts=new Map<string,PhysicsSegmentPose>(),byId=new Map(pose.map(p=>[p.id,p]));
+ const branches=branchAnchors?.size?new Map<string,Transform>():undefined;
  let from=body(abdomen.b),to=from,angle=0;
  const map=(point:Vec3):Vec3=>angle===0?add(to,sub(point,from)):add(to,yaw(pitch(yaw(sub(point,from),localYaw),angle),-localYaw));
  const transform=(point:Vec3):Vec3=>map(body(point));
@@ -26,8 +27,14 @@ export function articulateSpine(pose:readonly PhysicsSegmentPose[],spine:SpineEx
   const limit=spine.unit.joints.get(id)!;
   joint(part.a,limit.min[0]*flex);
   parts.set(id,{...part,a:to,b:transform(part.b)});
+  // Capture this joint's cumulative transform before rotating its child.
+  // Grafted limbs must follow their own parent, not the uppermost chest.
+  if(branches&&branchAnchors?.has(id)){
+   const origin=from,dest=to,rotation=angle;
+   branches.set(id,(point:Vec3)=>{const d=sub(body(point),origin);return add(dest,rotation===0?d:yaw(pitch(yaw(d,localYaw),rotation),-localYaw));});
+  }
   tip=part;
  }
  joint(tip.b,thoraxPitch);
- return {parts,upper:transform};
+ return {parts,upper:transform,branches};
 }
