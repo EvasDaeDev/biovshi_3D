@@ -1,5 +1,4 @@
-import {compileSpineExtension} from '../core/dist/session/spine-extension.js';
-import {scaledBossFighter,longBossFighter} from '../core/dist/session/scaled-boss.js';
+import {P4_BOSS_TYPES,loadP4BossRoster,bossMeshKey} from './p4-boss-roster.js';
 import {compileUnitAnatomy} from '../core/dist/session/unit-anatomy.js';
 import {BattlefieldAudio} from './footstep-audio.js';
 import {mountAudioSettings} from './audio-settings.js';
@@ -49,13 +48,12 @@ import {LabCamera} from './lab-camera.js';
 window.labStartup.show('Инициализация Rapier / WASM…');
 await RAPIER.init();
 window.labStartup.show('Импорт авторских 3D арен…');
-const [authoredLocations,portraits,unitModels,ringModel,crossModel,biolabModel,oilAtlases]=await Promise.all([loadArenaCatalog(),loadPatientPortraits(),loadUnitModels(),loadRingModel(),loadCrossModel(),loadBiolabModel(),loadOilAtlases(THREE)]);
+const rosterReady=loadP4BossRoster();
+const [authoredLocations,portraits,unitModels,ringModel,crossModel,biolabModel,oilAtlases,bossRoster]=await Promise.all([loadArenaCatalog(),loadPatientPortraits(),rosterReady.then(roster=>loadUnitModels(roster.meshKeys())),loadRingModel(),loadCrossModel(),loadBiolabModel(),loadOilAtlases(THREE),rosterReady]);
 const trialUnits=new Map(await Promise.all(['boss-brute','boss-long'].map(async type=>{
  try{const response=await fetch(new URL('./units/'+type+'/anatomy.json',import.meta.url));if(!response.ok)throw Error('Anatomy HTTP '+response.status);return [type,compileUnitAnatomy(await response.json())];}
  catch(error){console.warn('Boss trial resource',type,error);return [type,null];}
 })));
-const longSpineSpec=await fetch(new URL('./units/boss-long/p4-spine-extension.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('Spine resource HTTP '+r.status);return r.json();}).catch(error=>{console.warn('P4 long boss resource unavailable',error);return null;});
-const longSpineMeshes=new Map((longSpineSpec?.segments??[]).map(p=>[p.id,p.meshKey]));
 let roundPortraits=new Map(),roundIdentities=new Map(),roundAnatomies=new Map();
 window.labStartup.show('Создание физического мира…');
 const debris=new DebrisWorld(RAPIER),debrisMeshes=new Map();
@@ -141,18 +139,19 @@ const hitParticles=new HitParticles(THREE,scene),segmentTints=new SegmentTints()
 const cooling=new RemainsCooling(),colorSpace=THREE.SRGBColorSpace;
 const baseHsl=materials.map(m=>m.color.getHSL({},colorSpace));
 const cooledColors=baseHsl.map(({h,s,l})=>new THREE.Color().setHSL(h,s*COOLED_SATURATION,l,colorSpace));
-function makePatientVisual(id,radius,length,fighterId,portrait,type=roundIdentities.get(fighterId)?.unitType){
- const palette=materials[fighterId===0?0:1],extraMesh=type==='boss-long'?longSpineMeshes.get(id):undefined;
- const p4Long=type==='boss-long'&&(!!extraMesh||!!longSpineSpec&&roundAnatomies.get(fighterId)?.document.id===longSpineSpec.id);
+function makePatientVisual(id,radius,length,fighterId,portrait,type=roundIdentities.get(fighterId)?.unitType,archive=null){
+ const palette=materials[fighterId===0?0:1],liveUnit=archive?null:roundAnatomies.get(fighterId);
+ const key=bossMeshKey(bossRoster,type,id,archive?{archived:true,unitId:archive.unitId}:{liveUnit});
  const standard=['head','neck','chest','abdomen','pelvis','L.upperArm','L.lowerArm','L.hand','R.upperArm','R.lowerArm','R.hand','L.upperLeg','L.lowerLeg','L.foot','R.upperLeg','R.lowerLeg','R.foot'].includes(id);
- const model=p4Long&&(standard||extraMesh)?unitModels.get(type):trialUnits.has(type)&&(roundAnatomies.has(fighterId)||!standard)?null:unitModels.get(type);
- const key=extraMesh&&model&&!model.has(extraMesh)?'abdomen':extraMesh??id;
- return model&&model.has(key)?model.create(id,radius,length,palette,portrait,key):createSegmentVisual(id,radius,length,palette.clone(),portrait);
+ const diagnostic=trialUnits.has(type)&&!archive&&!!liveUnit&&liveUnit!==bossRoster.get(type)?.anatomy;
+ const model=diagnostic?null:key||standard?unitModels.get(type):null;
+ const meshKey=key??id;
+ return model&&model.has(meshKey)?model.create(id,radius,length,palette,portrait,meshKey):createSegmentVisual(id,radius,length,palette.clone(),portrait);
 }
 const noTint={strength:0,critical:false};
-function debrisVisual(d,face,type=roundIdentities.get(d.fighterId)?.unitType){
+function debrisVisual(d,face,type=roundIdentities.get(d.fighterId)?.unitType,archived=false){
  const portrait=d.segmentId==='head'?portraits.get(face):undefined;
- return segmentShadow(makePatientVisual(d.segmentId,d.radius,d.length,d.fighterId,portrait,type));
+ return segmentShadow(makePatientVisual(d.segmentId,d.radius,d.length,d.fighterId,portrait,type,archived?d:null));
 }
 function setDebrisTransform(mesh,d){
  mesh.position.set(d.position.x,d.position.y,d.position.z);
@@ -161,7 +160,7 @@ function setDebrisTransform(mesh,d){
 function archiveVisuals(){
  staticRemains.reset();staticBodies.clear();staticDebris.clear();
  for(const d of debris.archiveFloor?.visuals??[]){
-  const mesh=debrisVisual(d,d.portrait,d.unitType??null);
+  const mesh=debrisVisual(d,d.portrait,d.unitType??null,true);
   setDebrisTransform(mesh,d);
   paintSegment(mesh,d.fighterId,noTint,0,COOLED_SATURATION);
   staticRemains.add(mesh);
@@ -243,8 +242,8 @@ const towerLaunch=towerRun?launchTowerAttempt(towerRun,Number(towerToken)):null;
 let towerCommitted=false;
 const launch=towerLaunch??(query.get('play')==='1'?resolveMatchLaunch(Object.fromEntries(query),authoredLocations):null);
 const requestedBoss=query.get('boss');
-const scaledBossRoster=!!launch&&!towerRun&&['boss-brute','boss-long'].includes(requestedBoss);
-if(scaledBossRoster&&requestedBoss==='boss-long'&&!longSpineSpec)throw Error('Не загружена анатомия длиннотелого босса');
+const scaledBossRoster=!!launch&&!towerRun&&P4_BOSS_TYPES.includes(requestedBoss);
+if(scaledBossRoster&&!bossRoster.get(requestedBoss))throw Error('Не загружена анатомия '+requestedBoss);
 const match=launch?new MatchFlow(document.getElementById('match-preparation'),document.getElementById('match-result')):null;
 if(launch){
  const setup=new URL(towerRun?'./tower.html':'./play.html',location.href);
@@ -364,7 +363,7 @@ function scenarioConfig(){
   const location=selectedLocation();if(!location)throw Error('Неизвестная авторская 3D арена');
   const config=createAuthoredCombatConfig(roundSeed(),location,Number(patientCount.value));
   if(towerRun)return applyTowerProfiles(config,towerRun.progress,towerRun.plan.options[towerRun.selected]);
-  return scaledBossRoster?{...config,fighters:config.fighters.map((f,i)=>i===config.fighters.length-1?(requestedBoss==='boss-long'?longBossFighter(f,config.patientScale??1,longSpineSpec):scaledBossFighter(f,config.patientScale??1)):f)}:config;
+  return scaledBossRoster?{...config,fighters:config.fighters.map((f,i)=>i===config.fighters.length-1?bossRoster.fighter(f,config.patientScale??1,requestedBoss):f)}:config;
  }
 if(mode==='normal')return {...cfg,labContactFracture:true,labDynamicBalance:true};const f=cfg.fighters[0];if(mode==='duel-traits')return {...cfg,combatEnabled:true,expandedStrikes:true,fighters:[{...f,origin:[0,0,1.2],yawRad:0,profile:{movement:4,critical:2,turning:3,temperament:'impulsive'}},{...cfg.fighters[1],origin:[0,0,-1.2],yawRad:Math.PI,profile:{movement:2,critical:4,turning:3,temperament:'hesitant'}}]};if(mode==='duel-prone')return {...cfg,combatEnabled:true,expandedStrikes:true,fighters:[{...f,origin:[0,0,1.05],yawRad:0,segmentIds:f.segmentIds.filter(s=>!/\.(upperLeg|lowerLeg|foot)$/.test(s))},{...cfg.fighters[1],origin:[0,0,-1.05],yawRad:Math.PI,segmentIds:cfg.fighters[1].segmentIds.filter(s=>!/\.(upperLeg|lowerLeg|foot)$/.test(s))}]};if(mode==='duel'||mode==='duel-mixed')return {...cfg,combatEnabled:true,expandedStrikes:mode==='duel-mixed',fighters:[{...f,origin:[0,0,1.2],yawRad:0},{...cfg.fighters[1],origin:[0,0,-1.2],yawRad:Math.PI}]};if(mode==='corpse')return {...cfg,fighters:[{...f,origin:[0,0,2.4]},{...cfg.fighters[1],origin:[0,0,0],yawRad:0}],labContactFracture:false};if(mode==='fall')return {...cfg,labDynamicBalance:true,labContactFracture:false,fighters:[{...f,origin:[0,0,0],yawRad:0},{...cfg.fighters[1],origin:[.08,0,0],yawRad:0}]};let ids=mode==='walk'||mode==='damage'?f.segmentIds:mode==='one-leg'?f.segmentIds.filter(s=>!/^R\.(upperLeg|lowerLeg|foot)$/.test(s)):f.segmentIds.filter(s=>!/\.(upperLeg|lowerLeg|foot)$/.test(s));if(mode==='one-arm')ids=ids.filter(s=>!s.startsWith('R.'));if(mode==='stump')ids=ids.filter(s=>!/\.(upperArm|lowerArm|hand)$/.test(s)||s==='L.upperArm');if(mode==='head'||mode==='torso')ids=ids.filter(s=>!/\.(upperArm|lowerArm|hand)$/.test(s));if(mode==='torso')ids=ids.filter(s=>s!=='head'&&s!=='neck');return {...cfg,fighters:[{...f,segmentIds:ids}],labContactFracture:false};}
 function arenaShape(points){
@@ -379,8 +378,8 @@ function reset(savedFloor=null,surface=null){try{if(frameRequest)cancelAnimation
  const config=scenarioConfig();
  roundPortraits=assignPatientPortraits(config.fighters,portraits);
  const previousIdentities=roundIdentities;
- roundIdentities=new Map(config.fighters.map(f=>[f.id,unitIdentity(f)]));
- roundAnatomies=new Map(config.fighters.flatMap(f=>f.spineExtension?[[f.id,compileSpineExtension(f.unitAnatomy,f.spineExtension).unit]]:f.unitAnatomy&&!f.bossTactics&&trialUnits.get(f.unitType)?[[f.id,trialUnits.get(f.unitType)]]:[]));
+ roundIdentities=new Map(config.fighters.map(f=>[f.id,{...unitIdentity(f),...(f.spineExtension?{unitId:f.spineExtension.id}:{})}]));
+ roundAnatomies=new Map(config.fighters.flatMap(f=>f.spineExtension?[[f.id,bossRoster.get(f.unitType).anatomy]]:f.unitAnatomy&&!f.bossTactics&&trialUnits.get(f.unitType)?[[f.id,trialUnits.get(f.unitType)]]:[]));
  nameplates.reset(roundIdentities);
  for(const [key,mesh] of meshes)if(key.endsWith(':head')||previousIdentities.get(Number(key.split(':')[0]))?.unitType!==roundIdentities.get(Number(key.split(':')[0]))?.unitType){
   scene.remove(mesh);disposePatientVisual(mesh);meshes.delete(key);
@@ -792,6 +791,7 @@ function frame(now){frameRequest=0;const cpuStart=performance.now();try{const dt
  }
  stats.dataset.staticRemains=String(staticRemains.count);
  stats.dataset.hitParticles=String(hitParticles.draw(s.tick));stats.dataset.hitTint=tinted.join(',');stats.dataset.segmentGeometry=isBossTrial()?'mixed-fallback':unitModels.fallback?'glb':'ellipsoid';const bossIndex=isBossTrial()?1:s.bossTactics?.findIndex(Boolean)??-1;stats.dataset.bossSegments=bossIndex>=0?String(s.health[bossIndex].segments.length):'';stats.dataset.bossEndurance=bossIndex>=0?String(s.health[bossIndex].baseEndurance):'';stats.dataset.bossPhase=bossIndex>=0?String(s.bossTactics?.[bossIndex]?.phase??''):'';
+ stats.dataset.bossGlbSegments=bossIndex<0?'':String(s.rigSegments[bossIndex].filter(p=>meshes.get(s.fighterIds[bossIndex]+':'+p.id)?.userData.bodyMaterials).length);
  stats.dataset.unitModels=String(unitModels.count);
  if(oilState!==s){
   oilState=s;

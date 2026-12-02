@@ -13,8 +13,8 @@ export function longBossFighter(fighter:FighterDefinition,patientScale:number,sp
  return {...boss,unitType:'boss-long',displayName:'Длиннотелый',spineExtension:spec,segmentIds:[...boss.segmentIds,...extension.segmentIds]};
 }
 
-/** Internal native-P4 roster entry. Public launch remains gated until the
- * four-arm locomotion, manual/AI strikes and physical handoff pass CI. */
+/** Four-arm roster entry for the same native P4 match as ordinary patients.
+ * Resource admission, attack authority and physical handoff remain in core. */
 export function multiArmBossFighter(fighter:FighterDefinition,patientScale:number,type:'boss-arms'|'boss-long_arms',spec:BossVariantSpec):FighterDefinition{
  const boss=scaledBossFighter(fighter,patientScale),unit=compileBossVariant(type,spec);
  if(unit.limbs.limbs.length!==6||unit.limbs.limbs.filter(l=>l.role==='arm').length!==4)throw Error('Expected four-arm boss');

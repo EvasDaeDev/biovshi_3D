@@ -140,9 +140,9 @@ async function readCatalog(){
  if(!response.ok)throw Error('Patient model catalog unavailable');
  return response.json();
 }
-async function loadFile(file){
+async function loadFile(file,meshKeys=[]){
  const gltf=await new GLTFLoader().loadAsync(new URL(file,directory).href);
- return preparePatientModel(gltf.scene);
+ return preparePatientModel(gltf.scene,meshKeys);
 }
 // Keep the editor's existing reference model and fallback intact.
 export async function loadPatientModel(){
@@ -155,14 +155,14 @@ export async function loadPatientModel(){
 }
 /** Identical placeholder bytes share one prepared geometry/material template.
  * Future distinct GLBs are loaded once per release page, not per fighter. */
-export async function loadUnitModels(){
+export async function loadUnitModels(meshKeys=[]){
  const models=new Map();
  let fallback=null;
  try{
   const catalog=await readCatalog(),cache=new Map();
   function load(file){
    const key=catalog.hashes?.[file]??file;
-   if(!cache.has(key))cache.set(key,loadFile(file).catch(error=>{console.warn('Unit model unavailable: '+file,error);return null;}));
+   if(!cache.has(key))cache.set(key,loadFile(file,meshKeys).catch(error=>{console.warn('Unit model unavailable: '+file,error);return null;}));
    return cache.get(key);
   }
   if(catalog.active==='dummy02.glb')fallback=await load(catalog.active);

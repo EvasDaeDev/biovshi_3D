@@ -183,8 +183,8 @@ export class DebrisWorld {
   const visuals=[...this.snapshot(),...remains].map(part=>{
    if(String(part.id).startsWith('floor:'))return part;
    const portrait=part.segmentId==='head'?portraits.get(part.fighterId):undefined;
-   const unitType=identities.get(part.fighterId)?.unitType;
-   return {...part,...(portrait?{portrait}:{}),...(unitType?{unitType}:{})};
+   const {unitType,unitId}=identities.get(part.fighterId)??{};
+   return {...part,...(portrait?{portrait}:{}),...(unitType?{unitType}:{}),...(unitId?{unitId}:{})};
   });
   return createFloorHistory(arenaId,this.moundSnapshot(),visuals,
    [...this.archivedOilSnapshot(),...oilMarks,...this.bodyPoolSnapshot()]);
