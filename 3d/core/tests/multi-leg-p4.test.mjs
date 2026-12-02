@@ -99,3 +99,66 @@ test('severe damage preserves surviving IDs; no-legged case uses the existing cr
   if(count===0){assert.equal(s.mobilityModes[1],'arm-crawl');assert.equal(s.postures[1],'prone');assert.ok(s.roots[6]-start>.1);}
  }finally{c.dispose();}}
 });
+
+const wideFixture=f=>({...f.config,fighters:f.config.fighters.map((p,i)=>({...p,origin:[0,0,i===0?3:-3]}))});
+test('all six surviving-leg pairs can transfer weight and walk after two independent severings',t=>{
+ const upperIds=['L.upperLeg','R.upperLeg','L.leg.2.upperLeg','R.leg.2.upperLeg'];
+ for(const f of fixtures)for(let l=0;l<upperIds.length;l++)for(let r=l+1;r<upperIds.length;r++){
+  const c=new LabSimulationCore();try{
+   c.initialize(wideFixture(f));
+   for(const id of [upperIds[l],upperIds[r]])assert.ok(c.applyDamage({fighterId:1,segmentId:id,amount:4}));
+   let before=c.getSnapshot(),start=before.roots[6],lengths=new Map(before.rigSegments[1].map(p=>[p.id,distance(p.a,p.b)])),moving=new Set();
+   assert.equal(before.footStates[1].length,2);
+   for(let i=0;i<180;i++){
+    c.step(FIXED_DT,{commands:[cmd(0),cmd(1,.35)]});const s=c.getSnapshot();
+    assert.equal(s.postures[1],'upright');assert.equal(s.mobilityModes[1],'biped');
+    assert.equal(checkFeet(s,before,moving),2);assert.ok(s.footStates[1].some(p=>!p.moving));
+    for(const p of s.rigSegments[1])near(distance(p.a,p.b),lengths.get(p.id));
+    before=s;c.drainEvents();
+   }
+   assert.ok(before.roots[6]-start>.70,f.type+' surviving pair '+l+'/'+r);
+   assert.ok(before.stepCounts[1]>=8);
+   assert.equal(moving.size,2);
+   assert.equal(before.stamina[1].maximum,75);
+   t.diagnostic(f.type+' lost '+upperIds[l]+' / '+upperIds[r]+': '+(before.roots[6]-start).toFixed(3)+' m');
+  }finally{c.dispose();}
+ }
+});
+test('four intact legs accelerate with the existing sprint request and expenditure, without losing three-foot stance',t=>{
+ for(const f of fixtures){const c=new LabSimulationCore();try{
+  const outcomes=[];
+  for(const sprint of [false,true]){
+   c.initialize(wideFixture(f));let before=c.getSnapshot(),start=before.roots[6],moving=new Set(),lengths=new Map(before.rigSegments[1].map(p=>[p.id,distance(p.a,p.b)]));
+   const time=performance.now();
+   for(let i=0;i<180;i++){
+    c.step(FIXED_DT,{commands:[cmd(0),cmd(1,1,0,0,{sprint})]});
+    const s=c.getSnapshot();assert.equal(checkFeet(s,before,moving),4);assert.ok(s.footStates[1].filter(p=>!p.moving).length>=3);
+    for(const p of s.rigSegments[1])near(distance(p.a,p.b),lengths.get(p.id));
+    assert.equal(s.hopPhases[1],'idle');before=s;c.drainEvents();
+   }
+   assert.equal(moving.size,4);
+   outcomes.push({travel:before.roots[6]-start,steps:before.stepCounts[1],stamina:before.stamina[1].current});
+   t.diagnostic(f.type+' sprint='+sprint+' '+((performance.now()-time)/180).toFixed(3)+' ms/tick with assertions');
+  }
+  assert.ok(outcomes[0].travel>2.5);
+  assert.ok(outcomes[1].travel>outcomes[0].travel*1.35);
+  assert.ok(outcomes[1].steps>outcomes[0].steps);
+  near(outcomes[0].stamina,100);near(outcomes[1].stamina,79);
+ }finally{c.dispose();}}
+});
+test('manual multi-leg crouch folds the knees with fixed feet and returns to standing',()=>{
+ for(const f of fixtures){const c=new LabSimulationCore();try{
+  c.initialize(f.config);let before=c.getSnapshot();
+  const hip=s=>{const p=s.rigSegments[1].find(v=>v.id==='pelvis');return (p.a[1]+p.b[1])*.5;};
+  const start=hip(before),lengths=new Map(before.rigSegments[1].map(p=>[p.id,distance(p.a,p.b)])),anchors=before.footStates[1];let low=start;
+  for(let i=0;i<120;i++){
+   c.step(FIXED_DT,{commands:[cmd(0),cmd(1,0,0,0,{player:{yawDelta:0,pitch:0,crouch:i<60}})]});
+   const s=c.getSnapshot();assert.equal(checkFeet(s,before),4);
+   assert.ok(s.footStates[1].every(p=>!p.moving));
+   for(const foot of s.footStates[1]){const old=anchors.find(v=>v.limbId===foot.limbId);near(distance(foot.point,old.point),0);}
+   for(const p of s.rigSegments[1])near(distance(p.a,p.b),lengths.get(p.id));
+   low=Math.min(low,hip(s));before=s;c.drainEvents();
+  }
+  assert.ok(start-low>.25);assert.ok(Math.abs(hip(before)-start)<.05);assert.equal(before.stepCounts[1],0);
+ }finally{c.dispose();}}
+});

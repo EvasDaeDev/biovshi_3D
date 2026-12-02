@@ -17,7 +17,7 @@ export function mobilityFor(segments:readonly string[],layout:P4LimbLayout=STAND
  // In the internal four-leg path, upright eligibility uses all physical feet.
  if(layout.additionalLegs?.length){
   const count=Number(left)+Number(right)+layout.additionalLegs.filter(({limb})=>livePrefix(limb,segments)>=limb.supportMin).length;
-  if(count>=2)return {...base,mode:'biped',prone:false,speedScale:1,canSprint:false};
+  if(count>=2)return {...base,mode:'biped',prone:false,speedScale:1,canSprint:count===4};
   if(count===1)return {...base,mode:'single-support',prone:false,speedScale:.30,canSprint:false};
  }
  if(left&&right)return {...base,mode:'biped',prone:false,speedScale:1,canSprint:true};

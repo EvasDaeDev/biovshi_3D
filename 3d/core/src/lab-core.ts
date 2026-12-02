@@ -218,7 +218,7 @@ export class LabSimulationCore implements SimulationCore {
     return a.gait.pose(a.id,this.gaitPoint(a,[a.x,a.y,a.z]),a.yaw,this.tick*FIXED_DT,a.impact.active,a.playerPitch===null?a.perception.gaze(a.yaw)-a.yaw:0,a.authored?.stalk?a.impact.reaction:undefined,a.playerPitch??a.gazePitch.pitch);
   }
   private updateMultiSupport(a:Actor,dt:number):boolean{
-    return !a.authored?.multiSupport||a.gait.updateMultiSupport(this.baseActorPose(a),a.yaw,dt,this.gaitGround(a),a.segments);
+    return !a.authored?.multiSupport||a.gait.updateMultiSupport(this.baseActorPose(a),a.yaw,dt,this.gaitGround(a),a.segments,a.crouchAmount*a.crouchAmount*(3-2*a.crouchAmount));
   }
   private actorPose(a:Actor,nominal=false,withoutStrike=false,withoutCrouch=false,rawAnatomy=false):readonly RigPose[]{
     if(a.fixed)return a.physicsPose;
@@ -228,9 +228,9 @@ export class LabSimulationCore implements SimulationCore {
     const mounts=a.authored?.armMounts;
     const multi=a.authored?.multiSupport;
     const mounted=(multi?mountMultiLegs(extended,multi,a.segments,a.yaw):mounts?mountAdditionalArms(extended,mounts,a.yaw,a.segments):extended).filter(p=>a.segments.includes(p.id));
-    const standing=multi?a.gait.sampleMultiSupport(fitSharedAnatomy(mounted,a.authored?.anatomy,multi.unit.transforms),a.segments,a.yaw,this.gaitGround(a)):mounted;
+    const standing=multi?a.gait.sampleMultiSupport(fitSharedAnatomy(mounted,a.authored?.anatomy,multi.unit.transforms),a.segments,a.yaw,this.gaitGround(a),a.crouchAmount*a.crouchAmount*(3-2*a.crouchAmount)):mounted;
     const amount=a.crouchAmount*a.crouchAmount*(3-2*a.crouchAmount);
-    const pose=!withoutCrouch&&amount>0&&a.gait.posture==='upright'&&!a.knockdown.blocked?crouchPunchBase(standing,a.yaw,amount,this.gaitGround(a)):standing;
+    const pose=!multi&&!withoutCrouch&&amount>0&&a.gait.posture==='upright'&&!a.knockdown.blocked?crouchPunchBase(standing,a.yaw,amount,this.gaitGround(a)):standing;
     const plan=a.throwing.plan;
     const throwPose:StrikeVisual|null=plan&&!withoutStrike?{punch:{side:plan.root.startsWith('L.')?'L' as const:'R' as const,kind:'arm' as const,targetId:plan.targetId,aim:plan.aim,yaw:a.yaw,start:plan.start,fastThrust:true},tick:this.tick,weight:1}:null;
     const visual=withoutStrike?null:a.strike.visual(this.tick)??throwPose,strike=visual?.punch;
@@ -514,6 +514,7 @@ export class LabSimulationCore implements SimulationCore {
     const blocked=a.knockdown.blocked&&!prone;
     a.strike.advance(this.tick,!this.fightEnded&&!blocked&&(!a.strike.punch?.arm||!prone&&a.gait.hopPhase!=='flight'&&a.gait.hopPhase!=='prepare'),a.segments,true);
     const kind=command.attackKind??'arm';
+    if(multi&&a.crouchAmount>.01&&kind!=='arm')return;
     if(this.fightEnded||blocked||!command.attack||!a.strike.ready(this.tick)||kind==='leg'&&prone||multi&&a.gait.footStates.some(f=>f.moving))return;
     const preferred=a.strike.attempts%2?'L':'R';
     const airAttack=!multi&&!prone&&(command.jump||a.gait.hopPhase==='prepare'||a.gait.hopPhase==='flight');
@@ -1116,7 +1117,7 @@ export class LabSimulationCore implements SimulationCore {
       const singleSupport=mobility.mode==='single-support';
       const canCrouch=mobility.mode==='biped'||singleSupport;
       const groundedSupport=!singleSupport||a.gait.hopPhase==='idle'||a.gait.hopPhase==='pause';
-      const holdCrouch=!a.authored?.multiSupport&&organic&&canCrouch&&groundedSupport&&a.gait.posture==='upright'&&(c?.player?c.player.crouch&&a.gait.hopPhase!=='flight':!!attack?.crouch||!attack&&this.tick<a.crouchUntil&&!!a.gazeFocus&&Math.hypot(a.gazeFocus[0]-a.x,a.gazeFocus[2]-a.z)<1.3&&!a.impact.active&&(a.raid.snapshot().phase==='attack'||!!c?.attack));
+      const holdCrouch=(!a.authored?.multiSupport||!!c?.player&&availableSupports(a.authored.multiSupport,a.segments).length>=3)&&organic&&canCrouch&&groundedSupport&&a.gait.posture==='upright'&&(c?.player?c.player.crouch&&a.gait.hopPhase!=='flight':!!attack?.crouch||!attack&&this.tick<a.crouchUntil&&!!a.gazeFocus&&Math.hypot(a.gazeFocus[0]-a.x,a.gazeFocus[2]-a.z)<1.3&&!a.impact.active&&(a.raid.snapshot().phase==='attack'||!!c?.attack));
       a.crouchAmount=canCrouch?clamp(a.crouchAmount+(holdCrouch?1:-1)*dt/.28,0,1):0;
       const movement=organic?HORROR_MOVEMENT:MOVEMENT;
       if (c || a.id === 0) {
@@ -1178,7 +1179,7 @@ export class LabSimulationCore implements SimulationCore {
       // Update local neck angle against the new body yaw/position, once per tick.
       if(a.authored?.stalk&&this.combat&&!this.fightEnded)a.perception.advanceLook(a.yaw,a,a.lookTarget,(a.yaw-beforeYaw)/dt,!!a.strike.punch||!!c?.sprint);
       const actualSpeed=mobility.mode==='biped'?((a.x-oldX)*travelX+(a.z-oldZ)*travelZ)/dt:a.speed;
-      a.gait.advance(this.gaitPoint(a,[a.x,a.y,a.z]),a.yaw,actualSpeed/a.scale,dt,this.gaitGround(a),mobility,a.segments,undefined,plantedCrouch||crouch&&!c?.player||kick&&!(c?.player&&(c.jump||a.gait.hopPhase==='prepare'||a.gait.hopPhase==='flight'))||kickPreparations.has(a.id),(a.yaw-beforeYaw)/dt,a.speed/a.scale,travelYaw);
+      a.gait.advance(this.gaitPoint(a,[a.x,a.y,a.z]),a.yaw,actualSpeed/a.scale,dt,this.gaitGround(a),mobility,a.segments,undefined,plantedCrouch||crouch&&!c?.player||kick&&!(c?.player&&(c.jump||a.gait.hopPhase==='prepare'||a.gait.hopPhase==='flight'))||kickPreparations.has(a.id),(a.yaw-beforeYaw)/dt,a.speed/a.scale,travelYaw,!!c?.sprint&&!crouch);
       const mode=a.tactics.snapshot().mode;
       const intent=this.authoredArenaCombat&&!this.fightEnded?(a.strike.punch?'aggressive':mode==='search'||mode==='memory'?(Math.abs(a.speed)<.055?'freeze':'stalk'):mode==='pursuit'?(Math.abs(c?.forward??0)<.08?'freeze':c?.sprint?'aggressive':'stalk'):'stance'):'stance';
       // Guard is a combat-distance state, not the generic aggressive

@@ -77,7 +77,11 @@ export function solveMultiSupport(pose:readonly PhysicsSegmentPose[],layout:Mult
  const supportProbe=pose.filter(p=>live.has(p.id)&&!supportIds.has(p.id)).concat(samples);
  const correction=analyzeSupport(supportProbe,ground,supportIds).correction;
  const bound=(x:number,z:number,max:number):readonly [number,number]=>{const n=Math.hypot(x,z),k=n>max?max/n:1;return [x*k,z*k];};
- let [dx,dz]=bound(correction[0],correction[1],.18),tx=0,tz=0;
+ // The larger multi-leg correction envelope lets the trunk transfer its
+ // mass over a surviving pair, including two legs on the same side.
+ // Bounds remain finite; the reach/margin test still rejects unsafe travel.
+ const slideLimit=.40,tiltLimit=.85;
+ let [dx,dz]=bound(correction[0],correction[1],slideLimit),tx=0,tz=0;
  const pelvis=byId.get('pelvis')??byId.get('abdomen');
  const pivot:Vec3=pelvis?[(pelvis.a[0]+pelvis.b[0])*.5,(pelvis.a[1]+pelvis.b[1])*.5,(pelvis.a[2]+pelvis.b[2])*.5]:[0,0,0];
  const build=():MultiSupportResult=>{
@@ -119,10 +123,10 @@ export function solveMultiSupport(pose:readonly PhysicsSegmentPose[],layout:Mult
  // The existing P4 single-support solver uses bounded torso rotation to
  // transfer mass without relocating the foot. Generalize that correction
  // to the actual surviving support hull, then replant every leg by ID.
- for(let i=0;i<6;i++){
+ for(let i=0;i<12;i++){
   const [x,z]=result.support.correction;if(Math.hypot(x,z)<.005)break;
-  const tilt=bound(tx+x/.55,tz+z/.55,.52);
-  const slide=bound(dx+x*.75,dz+z*.75,.18);
+  const tilt=bound(tx+x/.55,tz+z/.55,tiltLimit);
+  const slide=bound(dx+x*.75,dz+z*.75,slideLimit);
   if(Math.hypot(tilt[0]-tx,tilt[1]-tz,slide[0]-dx,slide[1]-dz)<1e-6)break;
   [tx,tz]=tilt;[dx,dz]=slide;
   const candidate=build();
@@ -147,14 +151,14 @@ export class MultiFootPlan {
   const z=leg.extra?root[2]+Math.sin(yaw)*(leg.limb.id.startsWith('L.')?-.09:.09)+Math.cos(yaw)*.16:raw?.[2]??root[2];
   return [x,ground(x,z)+leg.radius,z];
  }
- advance(pose:readonly PhysicsSegmentPose[],active:readonly string[],yaw:number,dt:number,ground:(x:number,z:number)=>number,excluded?:string):readonly SupportTarget[]{
+ advance(pose:readonly PhysicsSegmentPose[],active:readonly string[],yaw:number,dt:number,ground:(x:number,z:number)=>number,excluded?:string,cadence=1):readonly SupportTarget[]{
   if(!Number.isFinite(dt)||dt<0||dt>.1)throw Error('Invalid support timestep');
   const byId=new Map(pose.map(p=>[p.id,p])),live=new Set(availableSupports(this.layout,active,excluded)),goals=new Map<string,Vec3>();
   for(const id of this.feet.keys())if(!live.has(id))this.feet.delete(id);
   for(const leg of this.layout.legs){const id=leg.limb.id;if(!live.has(id))continue;const goal=this.ideal(leg,byId,yaw,ground);if(!goal){this.feet.delete(id);continue;}goals.set(id,goal);
    let f=this.feet.get(id);if(!f){f={point:goal,start:goal,target:goal,phase:1,moving:false};this.feet.set(id,f);}
    if(f.moving&&live.size===1){f.point=[f.point[0],ground(f.point[0],f.point[2])+leg.radius,f.point[2]];f.target=f.point;f.start=f.point;f.phase=1;f.moving=false;}
-   if(f.moving){f.phase=Math.min(1,f.phase+dt/.18);f.point=footSwingPoint(f.start,f.target,f.phase,.075,ground,leg.radius,true);if(f.phase===1)f.moving=false;}
+   if(f.moving){f.phase=Math.min(1,f.phase+dt/.18*clamp(cadence,1,1.5));f.point=footSwingPoint(f.start,f.target,f.phase,.075,ground,leg.radius,true);if(f.phase===1)f.moving=false;}
    else f.point=[f.point[0],ground(f.point[0],f.point[2])+leg.radius,f.point[2]];
   }
   if(this.feet.size>=2&&![...this.feet.values()].some(f=>f.moving)){
@@ -174,9 +178,9 @@ export class MultiFootPlan {
  /** Transactional geometry probe for the existing navigation/travel path.
   * Rejected travel does not move a planted anchor or advance swing time.
   * Damage remains authoritative: never restore an unavailable foot. */
- tryAdvance(pose:readonly PhysicsSegmentPose[],active:readonly string[],yaw:number,dt:number,ground:(x:number,z:number)=>number,excluded?:string):MultiSupportTrial{
+ tryAdvance(pose:readonly PhysicsSegmentPose[],active:readonly string[],yaw:number,dt:number,ground:(x:number,z:number)=>number,excluded?:string,cadence=1):MultiSupportTrial{
   const before=new Map([...this.feet].map(([id,f])=>[id,{...f}])),beforeSteps=this.steps;
-  const targets=this.advance(pose,active,yaw,dt,ground,excluded);
+  const targets=this.advance(pose,active,yaw,dt,ground,excluded,cadence);
   const result=solveMultiSupport(pose,this.layout,active,targets,yaw,ground);
   const accepted=result.reachError<1e-6&&result.support.margin!==null&&result.support.margin>=-.01;
   if(!accepted){
@@ -190,4 +194,12 @@ export class MultiFootPlan {
  retain(active:readonly string[]):void{const live=new Set(availableSupports(this.layout,active));for(const id of this.feet.keys())if(!live.has(id))this.feet.delete(id);}
  reset():void{this.feet.clear();}
  snapshot():readonly SupportTarget[]{return [...this.feet].map(([limbId,f])=>({limbId,point:[...f.point] as Vec3,moving:f.moving}));}
+}
+
+/** Preliminary multi-leg squat: translate the whole mounted chain before
+ * replanting the actual feet. No arm stretching or per-foot teleport. */
+export function lowerMultiBody(pose:readonly PhysicsSegmentPose[],amount:number):readonly PhysicsSegmentPose[]{
+ const drop=.30*clamp(amount,0,1);if(!drop)return pose;
+ const shift:Vec3=[0,-drop,0];
+ return pose.map(p=>({...p,a:add(p.a,shift),b:add(p.b,shift)}));
 }

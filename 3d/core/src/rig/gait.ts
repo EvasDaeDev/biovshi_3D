@@ -9,7 +9,7 @@ import {kickTravelLimit} from '../combat/strike-locomotion.js';
 import {KnockdownMotion} from '../animation/knockdown-motion.js';
 import {localImpact,type ImpactMotionSample} from '../animation/impact-motion.js';
 import {balanceSpinePose,extendSpinePose} from '../session/spine-extension.js';
-import {MultiFootPlan,mountMultiLegs,solveMultiSupport,availableSupports} from './multi-support.js';
+import {MultiFootPlan,mountMultiLegs,solveMultiSupport,availableSupports,lowerMultiBody} from './multi-support.js';
 import type {AuthoredMotion} from './authored-motion.js';
 import {BASE_MOTION_PROFILE,type MotionProfile} from '../animation/motion-profile.js';
 import {LocomotionMotion,organicSwing} from '../animation/locomotion-motion.js';
@@ -39,7 +39,7 @@ export type RigPose=PhysicsSegmentPose;
 export class PatientGait {
   private sprintCycle=false;private sprintBob=0;private sprintSlow=0;
   get running():boolean{return this.sprintCycle;}
-  get runningAirborne():boolean{return this.sprintCycle&&this.feet.every(f=>f.moving&&f.phase>.10&&f.phase<.90);}
+  get runningAirborne():boolean{return !this.multiFeet&&this.sprintCycle&&this.feet.every(f=>f.moving&&f.phase>.10&&f.phase<.90);}
   private moveAmount=0; private next=0;private stepWait=0;private steps=0;private runAmount=0;private signedSpeed=0;
   private recoveryFoot:number|null=null;
   private recoveryCooldown=0;
@@ -76,19 +76,20 @@ export class PatientGait {
     const mounted=mountMultiLegs(extendSpinePose(full,this.authored!.spine!,1),layout,active,yaw).filter(p=>active.includes(p.id));
     return fitSharedAnatomy(mounted,this.authored!.anatomy,layout.unit.transforms);
   }
-  updateMultiSupport(full:readonly RigPose[],yaw:number,dt:number,ground:(x:number,z:number)=>number,active:readonly string[]):boolean{
+  updateMultiSupport(full:readonly RigPose[],yaw:number,dt:number,ground:(x:number,z:number)=>number,active:readonly string[],crouch=0):boolean{
     const layout=this.authored?.multiSupport,plan=this.multiFeet;
     if(!layout||!plan)return true;
     if(this.proneAmount!==0||!availableSupports(layout,active).length){plan.reset();return true;}
-    const pose=this.multiBase(full,yaw,active),before=plan.snapshot();
+    const pose=lowerMultiBody(this.multiBase(full,yaw,active),crouch),before=plan.snapshot();
     // Initial placement must be at the current, not a rejected proposed root.
     if(!before.length){if(dt!==0)return false;plan.advance(pose,active,yaw,0,ground);return true;}
     if(dt===0)return true;
-    return plan.tryAdvance(pose,active,yaw,dt,ground).accepted;
+    return plan.tryAdvance(pose,active,yaw,dt,ground,undefined,this.sprintCycle?1.5:1).accepted;
   }
-  sampleMultiSupport(pose:readonly RigPose[],active:readonly string[],yaw:number,ground:(x:number,z:number)=>number):readonly RigPose[]{
+  sampleMultiSupport(pose:readonly RigPose[],active:readonly string[],yaw:number,ground:(x:number,z:number)=>number,crouch=0):readonly RigPose[]{
     const layout=this.authored?.multiSupport,plan=this.multiFeet;
     if(!layout||!plan||this.proneAmount!==0||!availableSupports(layout,active).length)return pose;
+    pose=lowerMultiBody(pose,crouch);
     const targets=plan.snapshot();
     // Snapshot/render/strike queries must never advance a foot.
     if(!targets.length)return solveMultiSupport(pose,layout,active,new MultiFootPlan(layout).advance(pose,active,yaw,0,ground),yaw,ground).pose;
@@ -161,9 +162,10 @@ export class PatientGait {
   residualSupport(pose:readonly RigPose[]):ResidualTraction|null{return this.proneAmount===1?residualTraction(pose,this.mobility,this.crawlPhase,this.ground):null;}
   travel(dt:number,speed:number,mobility:Mobility,id:number,root:Vec3,yaw:number,t:number,ground:(x:number,z:number)=>number,jump=false,driveRequested=true,kickSupport?:'L'|'R',pounce=false,travelYaw=yaw,playerMomentum=false):number{
     if(this.downAnchorWeight>0){this.downAnchorWeight=0;this.anchors.reset();}
-    // Internal four-leg admission: same navigation/acceleration, bounded
-    // travel proposal checked against actual supports. Sprint/jump await parity.
-    if(this.multiFeet&&!mobility.prone)return this.proneAmount===0&&availableSupports(this.authored!.multiSupport!,this.active).length>=2?Math.max(-.65,Math.min(.65,speed))*dt:0;
+    // Four-leg travel uses the normal drive and stamina, with a bounded
+    // speed and a checked support proposal. Faster gait still has at
+    // least three stance feet; airborne jump/landing is a separate gate.
+    if(this.multiFeet&&!mobility.prone)return this.proneAmount===0&&availableSupports(this.authored!.multiSupport!,this.active).length>=2?Math.max(-.65,Math.min(mobility.canSprint?1.20:.65,speed))*dt:0;
     let groundedLeap=false;
     if(mobility.mode==='biped'&&this.groundedStride){
       const idle=this.hopSample.phase==='idle';
@@ -250,7 +252,7 @@ export class PatientGait {
       return {plant:p,start:p,target:p,phase:0,moving:false,duration:.32,lift:.085};};
     this.feet=[foot(-1),foot(1)];this.expressive=authored?.stance;
   }
-  advance(root:Vec3,yaw:number,speed:number,dt:number,ground:(x:number,z:number)=>number=()=>root[1],mobility:Mobility=mobilityFor(LAB_SEGMENTS.map(s=>s.id)),active:readonly string[]=LAB_SEGMENTS.map(s=>s.id),forcedProne?:number,holdFeet=false,turnRate=0,driveSpeed=speed,travelYaw=yaw):void{
+  advance(root:Vec3,yaw:number,speed:number,dt:number,ground:(x:number,z:number)=>number=()=>root[1],mobility:Mobility=mobilityFor(LAB_SEGMENTS.map(s=>s.id)),active:readonly string[]=LAB_SEGMENTS.map(s=>s.id),forcedProne?:number,holdFeet=false,turnRate=0,driveSpeed=speed,travelYaw=yaw,multiSprint=false):void{
     const previousRoot=this.lastRoot;this.lastRoot=root;
     this.mobility=mobility;this.active=active;this.ground=ground;
     this.recoveryCooldown=Math.max(0,this.recoveryCooldown-dt);
@@ -284,7 +286,8 @@ export class PatientGait {
     if(this.multiFeet&&mobility.prone)this.multiFeet.reset();
     if(this.multiFeet&&!mobility.prone&&this.proneAmount===0){
       this.signedSpeed=speed;this.moveAmount+=(clamp(Math.abs(speed)/MOVEMENT.walkSpeed)-this.moveAmount)*(1-Math.exp(-4*dt));
-      this.runAmount=0;this.supportDrop=0;this.sprintCycle=false;this.motion.clearPreparation();this.motion.advance(dt,speed,0,0);
+      this.sprintCycle=mobility.canSprint&&multiSprint&&driveSpeed>.9;
+      this.runAmount+=(Number(this.sprintCycle)-this.runAmount)*(1-Math.exp(-4*dt));this.supportDrop=0;this.motion.clearPreparation();this.motion.advance(dt,speed,0,0);
       this.carriage.advanceMotion(dt,speed,driveSpeed,false,true);return;
     }
     if(mobility.prone){
