@@ -1,3 +1,4 @@
+import {createEditorHistory,bindEditorHistory,mirrorPoseEdits} from './editor-history.js';
 import {createEditorViewport} from './editor-viewport.js';
 import {createLightingPreview} from './lighting-preview.js';
 import {LIGHTING_CONTROLS,LIGHTING_DEFAULTS,readSceneLighting,saveSceneLighting} from './scene-lighting.js';
@@ -39,6 +40,7 @@ for(const {id} of LAB_SEGMENTS){
 }
 segmentSelect.value='L.upperArm';
 let data={schemaVersion:1,pivotVersion:2,stature:1.65,slots:{}};
+const history=createEditorHistory();
 try{
  data=readPoseDraft(localStorage,unitType)??data;
  // Keep the loading status until the models, handlers and initial pose are ready.
@@ -284,7 +286,8 @@ function refresh(){
   'Координаты в метрах. Направление задаёт ось капсулы, соединения восстанавливаются по скелету.';
  renderPose();
 }
-function save(message){
+const refreshHistory=bindEditorHistory(history,()=>data,next=>{data=next;save('История правок восстановлена.');refresh();});
+function save(message){refreshHistory();
  try{localStorage.setItem(poseDraftKey(unitType),JSON.stringify(data));status.textContent=message;}
  catch(error){status.textContent='Черновик недоступен. Экспортируйте JSON, чтобы сохранить правки.';}
 }
@@ -294,8 +297,8 @@ function edit(patch){
 function editParts(update){
  const slot=poseSelect.value;
  try{
-  const parts=update(source());
-  data=readPoseDocument({...data,slots:{...data.slots,[slot]:parts}});
+  const before=source(),edited=update(before),parts=element('mirror-edit').checked?mirrorPoseEdits(before,edited):edited;
+  const next=readPoseDocument({...data,slots:{...data.slots,[slot]:parts}});history.record(data,next);data=next;
   save('Черновик сохранён. Правки применятся при новом раунде или перезапуске стенда.');
  }catch(error){status.textContent=error.message;}
  refresh();
@@ -331,7 +334,7 @@ colliderLength.onchange=()=>editCollider('length',colliderLength.valueAsNumber);
 element('reset-collider').onclick=()=>edit({collider:undefined});
 for(const layer of [showBones,showGeometry,showColliders,referenceGeometry])layer.onchange=renderPose;
 element('reset-pose').onclick=()=>{
- const {slots}=data;delete slots[poseSelect.value];
+ const slots={...data.slots};delete slots[poseSelect.value];const next={...data,slots};history.record(data,next);data=next;
  save('Выбранная поза сброшена.');refresh();
 };
 element('export').onclick=()=>{
@@ -345,7 +348,7 @@ element('import').onchange=async event=>{
  try{
   if(file.size>1_000_000)throw new RangeError('Файл редактора превышает 1 МБ.');
   const imported=readPoseDocument(JSON.parse(await file.text()));
-  data={...data,slots:{...data.slots,...imported.slots}};
+  const next={...data,slots:{...data.slots,...imported.slots}};history.record(data,next);data=next;
   const first=Object.keys(imported.slots)[0];if(first)poseSelect.value=first;
   save('Позы импортированы.');refresh();
  }catch(error){status.textContent=error.message;}

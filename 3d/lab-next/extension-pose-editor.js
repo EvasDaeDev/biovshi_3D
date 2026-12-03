@@ -1,3 +1,4 @@
+import {oppositeSegment,mirrorRotation} from './editor-history.js';
 import {EXTENSION_POSE_SLOTS,extensionJointIds,compileExtensionPose} from '../core/dist/rig/extension-pose.js';
 import {POSE_SLOTS} from '../core/dist/rig/pose-editor.js';
 import {extensionPoseDraftKey} from './pose-draft.js';
@@ -21,7 +22,9 @@ export function createExtensionPoseEditor({onPreview,onExit,onExport}){
    input.oninput=()=>{
     try{
      const angle=[...(draft.slots[slot.value]?.[id]??[0,0,0])];angle[i]=Number(input.value)/degrees;
-     const next={...draft,slots:{...draft.slots,[slot.value]:{...draft.slots[slot.value],[id]:angle}}};
+     const edits={...draft.slots[slot.value],[id]:angle},other=oppositeSegment(id);
+     if($('mirror-edit')?.checked&&other&&extensionJointIds(unit).includes(other))edits[other]=unit.joints.clamp(other,mirrorRotation(angle));
+     const next={...draft,slots:{...draft.slots,[slot.value]:edits}};
      draft=compileExtensionPose(next,type,unit).document;preview();out.textContent=Number(input.value).toFixed(1)+'°';status.textContent='Изменено. Сохраните поправки перед сменой существа.';
     }catch(error){status.textContent=String(error.message??error);}
    };

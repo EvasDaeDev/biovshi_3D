@@ -1,0 +1,5 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createEditorHistory,mirrorPoseEdits,oppositeSegment,mirrorPoint,mirrorRotation} from '../../lab-next/editor-history.js';
+test('history groups gestures and invalidates redo',()=>{const h=createEditorHistory(2);h.record({x:0},{x:1},'drag');h.record({x:1},{x:2},'drag');h.end();assert.deepEqual(h.undo({x:2}),{x:0});assert.deepEqual(h.redo({x:0}),{x:2});h.record({x:2},{x:3});assert.deepEqual(h.undo({x:3}),{x:2});h.record({x:2},{x:4});assert.equal(h.canRedo,false);assert.equal(h.record({x:4},{x:4}),false);});
+test('mirror changed fields only',()=>{const before=[{id:'L.upperArm',a:[-1,2,3],radius:1,rotation:[0,0,0]},{id:'R.upperArm',a:[2,3,4],radius:2,rotation:[0,0,0]}];const next=mirrorPoseEdits(before,[{...before[0],rotation:[.1,.2,.3]},before[1]]);assert.deepEqual(next[1].rotation,[.1,-.2,-.3]);assert.deepEqual(next[1].a,[2,3,4]);assert.equal(next[1].radius,2);assert.equal(oppositeSegment('L.arm.2.hand'),'R.arm.2.hand');assert.equal(oppositeSegment('abdomen.ext.1'),null);assert.deepEqual(mirrorPoint([1,2,3]),[-1,2,3]);assert.deepEqual(mirrorRotation([1,2,3]),[1,-2,-3]);});

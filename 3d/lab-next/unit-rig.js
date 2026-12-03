@@ -1,3 +1,4 @@
+import {createEditorHistory,bindEditorHistory,oppositeSegment,mirrorPoint,mirrorRotation} from './editor-history.js';
 import {createEditorViewport} from './editor-viewport.js';
 import * as T from 'three';
 import {compileUnitAnatomy} from '../core/dist/session/unit-anatomy.js';
@@ -20,6 +21,7 @@ const state=$('rig-state'),select=$('unit'),joint=$('joint'),viewport=$('viewpor
 const labels={'boss-brute':'Громила','boss-long':'Длинный','boss-legs':'Многоногий','boss-arms':'Многорукий','boss-long_legs':'Длинный многоногий','boss-long_arms':'Длинный многорукий'};
 const json=async path=>{const response=await fetch(new URL(path,root));if(!response.ok)throw Error('HTTP '+response.status);return response.json();};
 let unit=null,profile=null,simulation=null,renderer,scene,camera,group,height=2.5,fall=null,detached=null,editorView;
+const history=createEditorHistory();
 const monitor=new UnitFallMonitor();
 const extensionEditor=createExtensionPoseEditor({onPreview:(profile,slot)=>{clearFall();simulation=new UnitRigState(unit);simulation.setExtensionPose(profile,slot);monitor.reset();redraw();},onExit:()=>{clearFall();simulation=new UnitRigState(unit);angles.clear();controls();resetMonitor();redraw();},onExport:download});
 $('base-pose-nav').hidden=!p4;
@@ -147,7 +149,8 @@ function controls(){
   label.textContent=name+' ';input.type='range';input.min=String(def.min[i]*180/Math.PI);input.max=String(def.max[i]*180/Math.PI);input.step='any';
   input.value=String(value[i]*180/Math.PI);input.disabled=!!fall||def.min[i]===def.max[i];input.setAttribute('aria-label','Угол '+name);
   out.textContent=Number(input.value).toFixed(1)+'°';label.append(out,input);box.append(label);
-  input.oninput=()=>{extensionEditor.leavePreview();const next=[...(angles.get(joint.value)??[0,0,0])];next[i]=Number(input.value)*Math.PI/180;angles.set(joint.value,next);simulation.setAngles(angles);resetMonitor();out.textContent=Number(input.value).toFixed(1)+'°';redraw();};
+  input.oninput=()=>{const before=editSnapshot();extensionEditor.leavePreview();const next=[...(angles.get(joint.value)??[0,0,0])];next[i]=Number(input.value)*Math.PI/180;setJointAngle(joint.value,next);simulation.setAngles(angles);resetMonitor();out.textContent=Number(input.value).toFixed(1)+'°';recordEdit(before,'angle:'+joint.value+':'+i);redraw();};
+   input.onchange=()=>history.end();input.onblur=()=>history.end();
  }
 }
 function showDraft(){
@@ -168,12 +171,21 @@ function segmentDraft(){
 }
 const vector=(id,scale=1)=>{const raw=$(id).value.split(',').map(v=>v.trim());if(raw.length!==3||raw.some(v=>!v||!Number.isFinite(Number(v))))throw Error('Введите три числа через запятую');return raw.map(v=>Number(v)*scale);};
 function readDraft(){return {anatomy:JSON.parse($('anatomy-json').value),behavior:JSON.parse($('behavior-json').value)};}
-function installDraft(anatomy,behavior){
+function editSnapshot(){return {anatomy:unit.document,behavior:profile,angles:[...angles]};}
+function recordEdit(before,key=null){history.record(before,editSnapshot(),key);refreshHistory();}
+function setJointAngle(id,next){angles.set(id,unit.joints.clamp(id,next));const other=oppositeSegment(id);if($('mirror-edit').checked&&other&&unit.joints.get(other))angles.set(other,unit.joints.clamp(other,mirrorRotation(next)));}
+const refreshHistory=bindEditorHistory(history,()=>unit?editSnapshot():null,next=>{
+ const now=editSnapshot();
+ if(JSON.stringify(now.anatomy)!==JSON.stringify(next.anatomy)||JSON.stringify(now.behavior)!==JSON.stringify(next.behavior))installDraft(next.anatomy,next.behavior,false);
+ extensionEditor.leavePreview();clearFall();angles.clear();for(const [id,value] of next.angles)angles.set(id,value);
+ simulation=new UnitRigState(unit);simulation.setAngles(angles);resetMonitor();controls();redraw();$('author-status').textContent='История правок восстановлена; диагностика сброшена.';
+});
+function installDraft(anatomy,behavior,record=true){const before=editSnapshot();
  const next=compileUnitDraft(anatomy,behavior),nextState=new UnitRigState(next.unit),old=joint.value;
  clearFall();clearVisualModel();unit=next.unit;profile=next.profile;simulation=nextState;angles.clear();
  joint.replaceChildren(...unit.anatomy.segments.map(p=>new Option(p.id,p.id)));joint.value=unit.anatomy.get(old)?old:unit.anatomy.rootId;
  if(p4)extensionEditor.setUnit(unit,select.value,false);
- resetMonitor();controls();showDraft();redraw();$('author-status').textContent='Проверено и применено к стенду (исходный каталог не изменён).';
+ resetMonitor();controls();showDraft();redraw();if(record)recordEdit(before);$('author-status').textContent='Проверено и применено к стенду (исходный каталог не изменён).';
 }
 function authorAction(fn){try{fn();}catch(e){$('author-status').textContent='Ошибка: '+String(e.message??e);}}
 function download(name,value){const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)+'\\n'],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
@@ -181,7 +193,7 @@ async function load(id,entry){
  select.disabled=true;state.dataset.state='loading';
  try{
   if(!cache.has(id)){const anatomy=p4?compileBossVariant(id,entry.p4Extension?await json(entry.p4Extension):undefined).document:await json(entry.anatomy);const value=compileUnitDraft(anatomy,await json(entry.behavior));if(value.unit.document.id!==id||value.unit.document.model!==entry.model)throw Error('Несоответствие каталога');cache.set(id,value);}
-  clearFall();clearVisualModel();({unit,profile}=cache.get(id));simulation=new UnitRigState(unit);angles.clear();$('damage-feedback').textContent='';joint.replaceChildren(...unit.anatomy.segments.map(p=>new Option(p.id,p.id)));joint.value=unit.anatomy.rootId;resetMonitor();controls();showDraft();redraw();if(p4){extensionEditor.setUnit(unit,id,true);await checkVisualModel();}
+  clearFall();clearVisualModel();history.clear();refreshHistory();({unit,profile}=cache.get(id));simulation=new UnitRigState(unit);angles.clear();$('damage-feedback').textContent='';joint.replaceChildren(...unit.anatomy.segments.map(p=>new Option(p.id,p.id)));joint.value=unit.anatomy.rootId;resetMonitor();controls();showDraft();redraw();if(p4){extensionEditor.setUnit(unit,id,true);await checkVisualModel();}
  }catch(error){report(error);}finally{select.disabled=false;}
 }
 try{
@@ -192,7 +204,7 @@ try{
  select.onchange=()=>{void load(select.value,catalog.units[select.value]);};
  if(p4&&Object.hasOwn(catalog.units,query.get('unit')))select.value=query.get('unit');
  joint.onchange=()=>{controls();redraw();segmentDraft();};$('view').oninput=()=>{editorView.setAzimuth(Number($('view').value)*Math.PI/180);$('view-value').textContent=$('view').value+'°';cameraView();};
- $('reset-pose').onclick=()=>{extensionEditor.leavePreview();angles.clear();simulation.setAngles(angles);resetMonitor();controls();redraw();};
+ $('reset-pose').onclick=()=>{const before=editSnapshot();extensionEditor.leavePreview();angles.clear();simulation.setAngles(angles);resetMonitor();controls();recordEdit(before);redraw();};
  $('auto-fall').onchange=()=>{try{resetMonitor();redraw();}catch(error){report(error);}};
  const walk=ticks=>{try{advanceDiagnostic(ticks,true);redraw();}catch(error){report(error);}};
  $('walk-step').onclick=()=>walk(6);$('walk-second').onclick=()=>walk(60);
@@ -204,7 +216,25 @@ try{
  $('fall-step').onclick=()=>{try{fall.step(60);redraw();}catch(error){report(error);}};
  $('restore-unit').onclick=()=>{extensionEditor.leavePreview();clearFall();simulation=new UnitRigState(unit);angles.clear();$('damage-feedback').textContent='';resetMonitor();controls();redraw();};
  $('apply-anatomy').onclick=()=>authorAction(()=>{const d=readDraft();installDraft(d.anatomy,d.behavior);});
- $('apply-segment').onclick=()=>authorAction(()=>{const d=readDraft(),num=id=>{const v=$(id).value.trim();if(!v)throw Error('Пустое числовое поле');return Number(v);};installDraft(editUnitSegment(d.anatomy,joint.value,{radius:num('author-radius'),nominalLength:num('author-length'),hp:num('author-hp'),meshKey:$('author-mesh-key').value,protected:$('author-protected').checked,offset:vector('author-offset'),bind:vector('author-bind',Math.PI/180),min:vector('author-min',Math.PI/180),max:vector('author-max',Math.PI/180)}),d.behavior);});
+ $('apply-segment').onclick=()=>authorAction(()=>{
+ const d=readDraft(),id=joint.value,num=id=>{const v=$(id).value.trim();if(!v)throw Error('Пустое числовое поле');return Number(v);};
+ const patch={radius:num('author-radius'),nominalLength:num('author-length'),hp:num('author-hp'),meshKey:$('author-mesh-key').value,protected:$('author-protected').checked,offset:vector('author-offset'),bind:vector('author-bind',Math.PI/180),min:vector('author-min',Math.PI/180),max:vector('author-max',Math.PI/180)};
+ let next=editUnitSegment(d.anatomy,id,patch);const other=oppositeSegment(id);
+ if($('mirror-edit').checked&&other&&unit.anatomy.get(other)){
+  const old=d.anatomy.segments.find(p=>p.id===id),peer=d.anatomy.segments.find(p=>p.id===other),oldLink=d.anatomy.transforms.find(p=>p.id===id),peerLink=d.anatomy.transforms.find(p=>p.id===other),oldJoint=d.anatomy.joints.find(p=>p.id===id),peerJoint=d.anatomy.joints.find(p=>p.id===other);
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),a=mirrorRotation(patch.min),b=mirrorRotation(patch.max);
+  const hp=part=>d.anatomy.damage.hp?.[part]??d.anatomy.damage.defaultHP;
+  next=editUnitSegment(next,other,{
+   radius:patch.radius===old.radius?peer.radius:patch.radius,nominalLength:patch.nominalLength===old.nominalLength?peer.nominalLength:patch.nominalLength,
+   hp:patch.hp===hp(id)?hp(other):patch.hp,protected:patch.protected===old.protected?peer.protected:patch.protected,
+   offset:same(patch.offset,oldLink.offset??[0,0,0])?peerLink.offset??[0,0,0]:mirrorPoint(patch.offset),
+   bind:patch.bind.every((v,i)=>Math.abs(v-oldJoint.bind[i])<1e-6)?peerJoint.bind:mirrorRotation(patch.bind),
+   min:patch.min.every((v,i)=>Math.abs(v-oldJoint.min[i])<1e-6)&&patch.max.every((v,i)=>Math.abs(v-oldJoint.max[i])<1e-6)?peerJoint.min:a.map((v,i)=>Math.min(v,b[i])),
+   max:patch.min.every((v,i)=>Math.abs(v-oldJoint.min[i])<1e-6)&&patch.max.every((v,i)=>Math.abs(v-oldJoint.max[i])<1e-6)?peerJoint.max:a.map((v,i)=>Math.max(v,b[i]))
+  });
+ }
+ installDraft(next,d.behavior);
+ });
  $('apply-parent').onclick=()=>authorAction(()=>{const d=readDraft();installDraft(reparentUnitSegment(d.anatomy,joint.value,$('damage-parent').value,$('transform-parent').value,Number($('parent-t').value),Number($('child-t').value)),d.behavior);});
  $('add-part').onclick=()=>authorAction(()=>{const d=readDraft(),id=$('new-part-id').value.trim();installDraft(addUnitSegment(d.anatomy,id,joint.value),d.behavior);joint.value=id;controls();segmentDraft();redraw();});
  $('remove-part').onclick=()=>authorAction(()=>{const d=readDraft();installDraft(removeUnitParts(d.anatomy,joint.value),d.behavior);});
