@@ -13,6 +13,8 @@ export interface UnitAnatomyDocument {
  readonly model:string;
  /** Visual template keys are independent of physical segment IDs. */
  readonly meshKeys?:Readonly<Record<string,string>>;
+ /** Optional GLB preview dimensions, independent of physical capsule dimensions. */
+ readonly visualDimensions?:Readonly<Record<string,{readonly radius:number;readonly length:number}>>;
  readonly segments:readonly AnatomySegment[];
  readonly transforms:readonly TransformLink[];
  readonly joints:readonly JointDefinition[];
@@ -57,6 +59,7 @@ export function compileUnitAnatomy(value:unknown):CompiledUnitAnatomy{
  for(const part of doc.segments)if(!part||!id(part.id)||part.radius>1||part.nominalLength>3)throw Error('Invalid unit segment dimensions');
  const anatomy=new AnatomyGraph(doc.segments),transforms=new TransformGraph(anatomy,doc.transforms);
  if(raw.meshKeys!==undefined&&(!record(raw.meshKeys)||Object.entries(raw.meshKeys).some(([partId,key])=>!anatomy.get(partId)||!id(key))))throw Error('Invalid mesh key mapping');
+ if(raw.visualDimensions!==undefined&&(!record(raw.visualDimensions)||Object.entries(raw.visualDimensions).some(([partId,v])=>!anatomy.get(partId)||!record(v)||typeof v.radius!=='number'||v.radius<=0||v.radius>1||typeof v.length!=='number'||v.length<0||v.length>3)))throw Error('Invalid visual dimensions');
  if(!anatomy.get(doc.eyes))throw Error('Unknown eye segment');
  const joints=new JointRig(anatomy,transforms,doc.joints),limbs=new LimbRoles(anatomy,doc.limbs);
  const damage=new DamageRules(anatomy,doc.damage),oil=new OilRules(anatomy,limbs,doc.leaks);

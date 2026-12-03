@@ -1,3 +1,5 @@
+import {pairNumber,anglePair} from './editor-number.js';
+import {editDimension} from './segment-dimensions.js';
 import {createParentOverlay,parentRelation} from './editor-parent-link.js';
 import {embeddedEditor,registerEditorSession,notifyEditorModified} from './editor-workspace.js';
 import {movedAttachment} from './anatomy-gizmo.js';
@@ -28,7 +30,7 @@ const state=$('rig-state'),select=$('unit'),joint=$('joint'),viewport=$('viewpor
 const labels={'boss-brute':'Громила','boss-long':'Длинный','boss-legs':'Многоногий','boss-arms':'Многорукий','boss-long_legs':'Длинный многоногий','boss-long_arms':'Длинный многорукий'};
 const json=async path=>{const response=await fetch(new URL(path,root));if(!response.ok)throw Error('HTTP '+response.status);return response.json();};
 let unit=null,profile=null,simulation=null,renderer,scene,camera,group,height=2.5,fall=null,detached=null,editorView;
-const history=createEditorHistory();
+const history=createEditorHistory(),dimensionControls=new Map();
 let gizmo,gizmoAnchor,gizmoTarget,gizmoMode='translate',gizmoStart=null,gizmoPreview=null,stockAnatomy=null,parentOverlay;
 const monitor=new UnitFallMonitor();
 const extensionEditor=createExtensionPoseEditor({onPreview:(profile,slot)=>{clearFall();simulation=new UnitRigState(unit);simulation.setExtensionPose(profile,slot);monitor.reset();redraw();},onExit:()=>{clearFall();simulation=new UnitRigState(unit);angles.clear();controls();resetMonitor();redraw();},onExport:download,onEdit:(before,key)=>recordEdit({...editSnapshot(),extension:before},key),onEnd:()=>history.end()});
@@ -99,7 +101,7 @@ function redraw(){
  const detachedIds=new Set(remains.flatMap(b=>b.parts.map(p=>p.id)));
  for(const p of [...parts,...remains.flatMap(b=>b.parts)]){
   const all=[...parts,...remains.flatMap(b=>b.parts)],useModel=rigidModel&&$('model-preview').checked;
-  if(useModel&&$('show-geometry').checked)group.add(rigidModel.create(p,[0,0,-1],p.id===joint.value,all));
+  if(useModel&&$('show-geometry').checked)group.add(rigidModel.create(p,[0,0,-1],p.id===joint.value,all,unit.document.visualDimensions?.[p.id]));
   const a=new T.Vector3(...p.a),b=new T.Vector3(...p.b),axis=b.clone().sub(a),length=axis.length();
   const geometry=length>1e-8?new T.CapsuleGeometry(p.radius,length,6,12):new T.SphereGeometry(p.radius,16,12);
   const material=new T.MeshStandardMaterial({color:detachedIds.has(p.id)?0x777e76:p.id===joint.value?0xb5eda0:0xb1c6bd,roughness:.55});
@@ -155,12 +157,9 @@ function controls(){
  const def=unit.joints.get(joint.value),value=angles.get(joint.value)??[0,0,0],box=$('angles');
  box.replaceChildren();
  for(const [i,name] of ['X','Y','Z'].entries()){
-  const label=document.createElement('label'),out=document.createElement('output'),input=document.createElement('input');
-  label.textContent=name+' ';input.type='range';input.min=String(def.min[i]*180/Math.PI);input.max=String(def.max[i]*180/Math.PI);input.step='any';
-  input.value=String(value[i]*180/Math.PI);input.disabled=!!fall||def.min[i]===def.max[i];input.setAttribute('aria-label','Угол '+name);
-  out.textContent=Number(input.value).toFixed(1)+'°';label.append(out,input);box.append(label);
-  input.oninput=()=>{const before=editSnapshot();extensionEditor.leavePreview();const next=[...(angles.get(joint.value)??[0,0,0])];next[i]=Number(input.value)*Math.PI/180;setJointAngle(joint.value,next);simulation.setAngles(angles);resetMonitor();out.textContent=Number(input.value).toFixed(1)+'°';recordEdit(before,'angle:'+joint.value+':'+i);redraw();};
-   input.onchange=()=>history.end();input.onblur=()=>history.end();
+  anglePair(box,'Угол '+name,def.min[i]*180/Math.PI,def.max[i]*180/Math.PI,value[i]*180/Math.PI,!!fall||def.min[i]===def.max[i],v=>{
+   const before=editSnapshot();extensionEditor.leavePreview();const next=[...(angles.get(joint.value)??[0,0,0])];next[i]=v*Math.PI/180;setJointAngle(joint.value,next);simulation.setAngles(angles);resetMonitor();recordEdit(before,'angle:'+joint.value+':'+i);redraw();
+  },()=>history.end());
  }
 }
 function showDraft(){
@@ -169,10 +168,51 @@ function showDraft(){
  capabilities=unitCapabilities(unit);$('capability-status').textContent=(capabilities.walking?'Ходьба: поддерживается':'Ходьба: '+capabilities.walkIssue)+' · атакующие цепи '+capabilities.attackChains.length+' · неподдерживаемые '+(capabilities.unsupportedChains.join(', ')||'нет');
  segmentDraft();
 }
+function syncDimensions(skip=null){
+ if(!unit)return;
+ const id=joint.value,p=unit.anatomy.get(id),visual=unit.document.visualDimensions?.[id];
+ if(!p)return;
+ const values={'author-radius':p.radius,'author-length':p.nominalLength,'author-hp':unit.damage.get(id).maxHp,'visual-radius':visual?.radius??p.radius,'visual-length':visual?.length??p.nominalLength};
+ for(const [id,value] of Object.entries(values))if(id!==skip)dimensionControls.get(id)?.set(value);
+ $('reset-visual-size').disabled=!visual;
+ $('visual-size-hint').textContent=visual?'Независимые размеры GLB. Физические размеры не изменяются.':'GLB следует размерам коллайдера; измените визуальный размер для независимой настройки.';
+}
+function applyDimensionDocument(doc,key,skip=null){
+ const before=editSnapshot(),next=compileUnitDraft(doc,profile);
+ if(JSON.stringify(next.unit.document)===JSON.stringify(unit.document))return true;
+ const state=new UnitRigState(next.unit);
+ for(const [id,value] of angles)angles.set(id,next.unit.joints.clamp(id,value));
+ if(angles.size)state.setAngles(angles);
+ clearFall();extensionEditor.leavePreview();unit=next.unit;simulation=state;
+ // Do not rebuild controls or erase pending advanced fields on every keystroke.
+ if(p4){extensionEditor.setUnit(unit,select.value,JSON.stringify(unit.document)===stockAnatomy);if(before.extension)try{extensionEditor.restore({...before.extension,active:false,stock:JSON.stringify(unit.document)===stockAnatomy});}catch{}}
+ $('anatomy-json').value=JSON.stringify(unit.document,null,2);syncDimensions(skip);
+ resetMonitor();redraw();recordEdit(before,key);
+ $('dimension-status').textContent='Применено к выбранному сегменту.';
+ return true;
+}
+function setupDimensions(){
+ for(const [id,field] of Object.entries({'author-radius':'radius','author-length':'nominalLength','author-hp':'hp','visual-radius':'visualRadius','visual-length':'visualLength'})){
+  const number=$(id),range=$(id+'-range');
+  dimensionControls.set(id,pairNumber(number,range,{onValue:value=>{
+   if(!unit)return false;
+   try{const selected=joint.value,other=oppositeSegment(selected),peer=$('mirror-edit').checked&&other&&unit.anatomy.get(other)?other:null;
+    return applyDimensionDocument(editDimension(unit.document,selected,field,value,peer),'dimension:'+selected+':'+field,id);
+   }catch(e){$('dimension-status').textContent='Ошибка: '+String(e.message??e);return false;}
+  },onEnd:()=>history.end()}));
+ }
+ $('reset-visual-size').onclick=()=>authorAction(()=>{
+  const doc=structuredClone(unit.document),id=joint.value,other=oppositeSegment(id);
+  if(!doc.visualDimensions)return;delete doc.visualDimensions[id];
+  if($('mirror-edit').checked&&other)delete doc.visualDimensions[other];
+  if(!Object.keys(doc.visualDimensions).length)delete doc.visualDimensions;
+  applyDimensionDocument(doc,null);
+ });
+}
 function segmentDraft(){
  if(!unit)return;const id=joint.value,p=unit.anatomy.get(id),j=unit.joints.get(id),link=unit.transforms.get(id);if(!p||!j||!link)return;
  $('author-mesh-key').value=unit.document.meshKeys?.[id]??id;
- $('author-radius').value=String(p.radius);$('author-length').value=String(p.nominalLength);$('author-hp').value=String(unit.damage.get(id).maxHp);$('author-protected').checked=p.protected;
+ syncDimensions();$('author-protected').checked=p.protected;
  $('author-offset').value=(link.offset??[0,0,0]).join(', ');
  for(const [field,parent] of [['damage-parent',p.parent],['transform-parent',link.parent]]){const el=$(field);el.replaceChildren(...unit.anatomy.segments.filter(v=>v.id!==id).map(v=>new Option(v.id,v.id)));el.disabled=parent===null;if(parent!==null)el.value=parent;}
  $('parent-t').value=String(link.parentT);$('child-t').value=String(link.childT);$('apply-parent').disabled=p.parent===null||link.parent===null;
@@ -265,7 +305,7 @@ function setupGizmo(){
   }));
  });
 }
-function authorAction(fn){try{fn();}catch(e){$('author-status').textContent='Ошибка: '+String(e.message??e);}}
+function authorAction(fn){try{fn();}catch(e){$('author-status').textContent='Ошибка: '+String(e.message??e);$('dimension-status').textContent=$('author-status').textContent;}}
 function download(name,value){const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)+'\\n'],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 async function load(id,entry){
  select.disabled=true;state.dataset.state='loading';
@@ -277,7 +317,7 @@ async function load(id,entry){
 }
 try{
  await RAPIER.init();
- editorView=createEditorViewport(T,viewport);({renderer,scene}=editorView);camera=editorView.camera();group=new T.Group();scene.add(group);parentOverlay=createParentOverlay(T,scene,viewport,$('parent-summary'),$('show-parent'));setupGizmo();
+ editorView=createEditorViewport(T,viewport);({renderer,scene}=editorView);camera=editorView.camera();group=new T.Group();scene.add(group);parentOverlay=createParentOverlay(T,scene,viewport,$('parent-summary'),$('show-parent'));setupGizmo();setupDimensions();
  const catalog=await json('catalog.json');
  select.replaceChildren(...Object.keys(catalog.units).map(id=>new Option(labels[id]??id,id)));if(p4&&embeddedEditor()){catalog.units.basic={};select.add(new Option('Обычный пациент','basic'));}
  select.onchange=()=>{void load(select.value,catalog.units[select.value]);};

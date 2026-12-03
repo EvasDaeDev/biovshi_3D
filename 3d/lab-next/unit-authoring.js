@@ -33,6 +33,7 @@ export function cloneUnitLimb(document,sourceId,newId,offset){
   next.transforms.push({...link,id,parent:remap(link.parent),offset:old===source.chain[0]?[...(link.offset??[0,0,0])].map((v,i)=>v+offset[i]):link.offset??[0,0,0]});
   next.joints.push({...joint,id});
   if(next.meshKeys)next.meshKeys[id]=next.meshKeys[old]??old;
+  if(next.visualDimensions?.[old])next.visualDimensions[id]={...next.visualDimensions[old]};
   for(const key of ['hp','traumaWeights'])if(Object.hasOwn(next.damage[key]??{},old))next.damage[key][id]=next.damage[key][old];
   const sever=next.damage.severOverrides?.[old];if(sever&&sever.every(v=>ids.has(v)))next.damage.severOverrides[id]=sever.map(remap);
   if(Object.hasOwn(next.leaks,old)){const leak=next.leaks[old];next.leaks[id]=leak?{...leak,parent:remap(leak.parent)}:null;}
@@ -77,6 +78,6 @@ export function removeUnitParts(document,id,wholeLimb=false){
  for(const key of ['segments','transforms','joints'])next[key]=next[key].filter(p=>!ids.has(p.id));
  if(wholeLimb)next.limbs=next.limbs.filter(l=>l.id!==id);
  for(const key of ['hp','traumaWeights','severOverrides'])for(const part of ids)if(next.damage[key])delete next.damage[key][part];
- for(const part of ids){delete next.leaks[part];if(next.meshKeys)delete next.meshKeys[part];}
+ for(const part of ids){delete next.leaks[part];if(next.meshKeys)delete next.meshKeys[part];if(next.visualDimensions)delete next.visualDimensions[part];}
  return next;
 }

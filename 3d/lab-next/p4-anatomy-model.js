@@ -15,7 +15,7 @@ export async function loadP4AnatomyModel(unit,file){
  const report={nodes:new Map(unit.anatomy.segments.filter(p=>!missing.includes(p.id)).map(p=>[p.id,true])),missing,extra:[],duplicates:[],invalid:[]};
  if(missing.length)return {report,model:null};
  return {report,model:{
-  create(p,forward,highlight=false,parts=[]){
+  create(p,forward,highlight=false,parts=[],visualDimensions){
    const f=anatomicalBoneFrame(p,parts,0);
    let frame=f;
    if(f.length<1e-8){
@@ -24,7 +24,7 @@ export async function loadP4AnatomyModel(unit,file){
     else if(p.orientation)frame={...boneFrame([0,0,0],p.orientation.up,p.orientation.forward),center:f.center};
    }
    const palette={color:new T.Color(highlight?0xb5eda0:0xb1c6bd)};
-   const group=model.create(p.id,p.radius,f.length,palette,undefined,unit.document.meshKeys?.[p.id]??p.id);
+   const group=model.create(p.id,visualDimensions?.radius??p.radius,visualDimensions?.length??f.length,palette,undefined,unit.document.meshKeys?.[p.id]??p.id);
    group.matrix.makeBasis(new T.Vector3(...frame.x),new T.Vector3(...frame.y),new T.Vector3(...frame.z)).setPosition(new T.Vector3(...f.center));
    group.matrixAutoUpdate=false;group.matrixWorldNeedsUpdate=true;
    group.traverse(mesh=>{if(mesh.isMesh)mesh.userData.segmentId=p.id;});

@@ -1,3 +1,4 @@
+import {anglePair} from './editor-number.js';
 import {oppositeSegment,mirrorRotation} from './editor-history.js';
 import {EXTENSION_POSE_SLOTS,extensionJointIds,compileExtensionPose} from '../core/dist/rig/extension-pose.js';
 import {POSE_SLOTS} from '../core/dist/rig/pose-editor.js';
@@ -18,18 +19,14 @@ export function createExtensionPoseEditor({onPreview,onExit,onExport,onEdit=()=>
   box.replaceChildren();if(!unit||!joint.value)return;
   const id=joint.value,def=unit.joints.get(id),value=draft.slots[slot.value]?.[id]??[0,0,0];
   for(const [i,name] of ['X','Y','Z'].entries()){
-   const label=document.createElement('label'),out=document.createElement('output'),input=document.createElement('input');
-   label.textContent=name+' ';input.type='range';input.min=String(def.min[i]*degrees);input.max=String(def.max[i]*degrees);input.step='any';input.value=String(value[i]*degrees);input.disabled=def.min[i]===def.max[i];input.setAttribute('aria-label','Доп. сустав '+name);out.textContent=Number(input.value).toFixed(1)+'°';label.append(out,input);box.append(label);
-   input.oninput=()=>{
+   anglePair(box,'Доп. сустав '+name,def.min[i]*degrees,def.max[i]*degrees,value[i]*degrees,def.min[i]===def.max[i],v=>{
     try{
-     const before=snapshot(),angle=[...(draft.slots[slot.value]?.[id]??[0,0,0])];angle[i]=Number(input.value)/degrees;
+     const before=snapshot(),angle=[...(draft.slots[slot.value]?.[id]??[0,0,0])];angle[i]=v/degrees;
      const edits={...draft.slots[slot.value],[id]:angle},other=oppositeSegment(id);
      if($('mirror-edit')?.checked&&other&&extensionJointIds(unit).includes(other))edits[other]=unit.joints.clamp(other,mirrorRotation(angle));
-     const next={...draft,slots:{...draft.slots,[slot.value]:edits}};
-     draft=compileExtensionPose(next,type,unit).document;preview();onEdit(before,'extension:'+slot.value+':'+id+':'+i);out.textContent=Number(input.value).toFixed(1)+'°';status.textContent='Изменено. Сохраните поправки перед сменой существа.';
-    }catch(error){status.textContent=String(error.message??error);}
-   };
-   input.onchange=onEnd;input.onblur=onEnd;
+     draft=compileExtensionPose({...draft,slots:{...draft.slots,[slot.value]:edits}},type,unit).document;preview();onEdit(before,'extension:'+slot.value+':'+id+':'+i);status.textContent='Изменено. Сохраните поправки перед сменой существа.';
+    }catch(error){status.textContent=String(error.message??error);return false;}
+   },onEnd);
   }
  }
  slot.onchange=()=>{controls();preview();};

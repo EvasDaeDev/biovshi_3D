@@ -76,3 +76,5 @@ body.embedded-editor main{min-height:0}
 }
 
 .parent-summary{color:#d4a0ff;margin:6px 0 12px;overflow-wrap:anywhere}
+
+.number-pair{display:grid;grid-template-columns:minmax(0,1fr) 92px;align-items:center;gap:8px}.number-pair input{min-width:0;width:100%;font-variant-numeric:tabular-nums}.number-pair input[type=range]{padding:0;accent-color:var(--accent)}
