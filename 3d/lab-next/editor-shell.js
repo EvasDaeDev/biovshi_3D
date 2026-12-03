@@ -5,11 +5,11 @@ const modes=['anatomy','poses'],frames=Object.fromEntries(modes.map(m=>[m,$('edi
 const query=new URLSearchParams(location.search);
 const initialUnit=query.get('unit')??(query.get('tab')==='anatomy'?'boss-brute':'basic');
 if([...select.options].some(o=>o.value===initialUnit))select.value=initialUnit;
-let mode=query.get('tab')==='anatomy'?'anatomy':'poses',camera=null,selection=null,mirror=false;
+let mode=query.get('tab')==='anatomy'?'anatomy':'poses',camera=null,selection=null,mirror=false,parentVisible=true;
 function session(frame){try{return frame.contentWindow?.editorSession??null;}catch{return null;}}
 function remember(){
  const s=session(frames[mode]);if(!s)return;
- camera=s.camera();selection=s.segment();mirror=s.mirror();
+ camera=s.camera();selection=s.segment();mirror=s.mirror();parentVisible=s.parentVisible();
 }
 function updateNotice(){
  const a=session(frames.anatomy);
@@ -19,7 +19,7 @@ function sync(frame){
  const s=session(frame);if(!s||frame.hidden||s.unit()!==frame.dataset.unit||frame.dataset.synced===frame.dataset.unit)return;
  if(camera)s.restoreCamera(camera);
  if(selection)s.selectSegment(selection);
- s.setMirror(mirror);frame.dataset.synced=frame.dataset.unit;updateNotice();
+ s.setMirror(mirror);s.setParentVisible(parentVisible);frame.dataset.synced=frame.dataset.unit;updateNotice();
 }
 function open(next,{rememberCurrent=true}={}){
  if(rememberCurrent)remember();

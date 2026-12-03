@@ -40,7 +40,16 @@ try{
  await page.locator('#editor-anatomy[data-synced="boss-long_arms"]').waitFor();
  const scroll=await anatomyFrame.locator('aside').evaluate(el=>{const before=document.getElementById('viewport').getBoundingClientRect().top;el.scrollTop=500;return {before,after:document.getElementById('viewport').getBoundingClientRect().top,scroll:el.scrollTop};});
  assert.ok(scroll.scroll>0);assert.equal(scroll.before,scroll.after);
+ await anatomyFrame.locator('#joint').selectOption('L.arm.2.upperArm');
+ assert.equal(await anatomyFrame.locator('#viewport').getAttribute('data-parent-id'),'abdomen.ext.3');
+ assert.equal(await anatomyFrame.locator('#viewport').getAttribute('data-parent-highlight'),'true');
+ await anatomyFrame.locator('#show-parent').uncheck();
+ assert.equal(await anatomyFrame.locator('#viewport').getAttribute('data-parent-highlight'),'false');
+ await anatomyFrame.locator('#show-parent').check();
+ await anatomyFrame.locator('#joint').selectOption('pelvis');
+ assert.equal(await anatomyFrame.locator('#viewport').getAttribute('data-parent-highlight'),'false');
  await anatomyFrame.locator('#joint').selectOption('L.arm.2.lowerArm');
+ assert.equal(await anatomyFrame.locator('#viewport').getAttribute('data-parent-id'),'L.arm.2.upperArm');
  await anatomyFrame.locator('#translate').click();
  assert.ok(await anatomyFrame.locator('#translate').isEnabled());
  await anatomyFrame.locator('[data-view="front"]').click();
@@ -69,6 +78,10 @@ try{
  await page.locator('#editor-poses[data-synced="boss-long_arms"]').waitFor();
  assert.equal(await poseFrame.locator('#viewport').getAttribute('data-segments'),'28');
  assert.equal(await poseFrame.locator('#segment').inputValue(),'L.arm.2.lowerArm');
+ assert.equal(await poseFrame.locator('#viewport').getAttribute('data-parent-id'),'L.arm.2.upperArm');
+ await poseFrame.locator('#segment').selectOption('chest');
+ assert.equal(await poseFrame.locator('#viewport').getAttribute('data-parent-id'),'abdomen.ext.5');
+ await poseFrame.locator('#segment').selectOption('L.arm.2.lowerArm');
  assert.ok(await poseFrame.locator('#mirror-edit').isChecked());
  assert.equal(await page.locator('#editor-anatomy').isVisible(),false);
  await page.locator('#workspace-anatomy').click();

@@ -1,3 +1,5 @@
+import {createParentOverlay,parentRelation} from './editor-parent-link.js';
+import {STANDARD_TRANSFORMS} from '../core/dist/rig/standard-transforms.js';
 import {embeddedEditor,registerEditorSession} from './editor-workspace.js';
 import {loadEditorBoss} from './boss-editor-preview.js';
 import {compileExtensionPose,EXTENSION_POSE_SLOTS,extensionJointIds} from '../core/dist/rig/extension-pose.js';
@@ -80,6 +82,7 @@ const effects=readCameraEffects(),effectsProfile=element('effects-profile');
 let previewEffects=false,cameraEffects,previewLighting=false,lightingPreview;
 let lighting=readSceneLighting();
 const actor=new THREE.Group();scene.add(actor);
+const parentOverlay=createParentOverlay(THREE,scene,workspace,element('parent-summary'),element('show-parent'));
 const colliderMaterial=new THREE.LineBasicMaterial({color:0x63d6ef,transparent:true,opacity:.38,depthTest:false});
 const selectedCollider=new THREE.LineBasicMaterial({color:0x79edff,transparent:true,opacity:.94,depthTest:false});
 const bones=new THREE.LineSegments(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xffbc72,depthTest:false}));
@@ -109,6 +112,8 @@ function draw(){
   lightingPreview(aspect,lighting,effects.gopro);
   return;
  }
+ const getPart=id=>{const node=nodes.get(id)??extraNodes.get(id);if(!node?.userData.endpoints)return null;return {a:node.localToWorld(node.userData.endpoints[0].clone()).toArray(),b:node.localToWorld(node.userData.endpoints[1].clone()).toArray(),radius:node.userData.radius,pivot:worldPosition(node).toArray()};};
+ parentOverlay.update(segmentSelect.value,parentRelation(segmentSelect.value,boss?.unit.transforms??STANDARD_TRANSFORMS,getPart),!referenceGeometry.checked);
  bones.visible=showBones.checked;for(const line of extraBones)line.visible=showBones.checked;
  if(bones.visible){
   let vertex=0;
@@ -286,7 +291,8 @@ function renderPose(){
    if(id.endsWith('.hand')){const lower=byId.get(id.replace('.hand','.lowerArm'));if(lower)frame={...anatomicalBoneFrame(lower,scaled,0),center:frame.center,length:0};}
    const mount=new THREE.Group(),joint=new THREE.Group();
    mount.position.copy(vector(part.a).lerp(vector(part.b),link.childT));mount.quaternion.setFromRotationMatrix(orient(jointFrame));
-   actor.add(mount);parent.attach(mount);mount.add(joint);joint.userData.id=id;extraNodes.set(id,joint);
+   actor.add(mount);parent.attach(mount);mount.add(joint);joint.userData.id=id;joint.userData.radius=part.radius;
+   joint.userData.endpoints=[joint.worldToLocal(vector(part.a)),joint.worldToLocal(vector(part.b))];extraNodes.set(id,joint);
    const key=boss.unit.document.meshKeys?.[id]??id,palette=id===segmentSelect.value?selected:primary;
    const visual=patientModel?.has(key)?patientModel.create(id,part.radius,frame.length,palette,previewPortrait,key):createSegmentVisual(id,part.radius,frame.length,patientModel?palette.clone():palette,previewPortrait);
    visual.position.set(...frame.center);visual.quaternion.setFromRotationMatrix(orient(frame));visual.visible=showGeometry.checked;actor.add(visual);joint.attach(visual);patientVisuals.push(visual);pickable.push(...visual.children);
@@ -413,6 +419,7 @@ colliderRadius.onchange=()=>editCollider('radius',colliderRadius.valueAsNumber);
 colliderLength.onchange=()=>editCollider('length',colliderLength.valueAsNumber);
 element('reset-collider').onclick=()=>edit({collider:undefined});
 for(const layer of [showBones,showGeometry,showColliders,referenceGeometry])layer.onchange=renderPose;
+element('show-parent').onchange=draw;
 element('reset-pose').onclick=()=>{
  const old=snapshot(),slots={...data.slots};delete slots[poseSelect.value];data={...data,slots};
  if(extensionDraft){const slots={...extensionDraft.slots};delete slots[poseSelect.value];extensionDraft={...extensionDraft,slots};}record(old);
@@ -535,6 +542,6 @@ refresh();
 for(const tab of tabs)tab.disabled=false;
 poseSelect.disabled=false;scope.disabled=false;
 workspace.dataset.state='ready';
-registerEditorSession({unit:()=>unitType??'basic',camera:editorView.getState,restoreCamera:value=>{editorView.setState(value);draw();},segment:()=>segmentSelect.value,selectSegment:id=>{if([...segmentSelect.options].some(o=>o.value===id)){segmentSelect.value=id;refresh();}},mirror:()=>element('mirror-edit').checked,setMirror:value=>{element('mirror-edit').checked=!!value;}});
+registerEditorSession({unit:()=>unitType??'basic',camera:editorView.getState,restoreCamera:value=>{editorView.setState(value);draw();},segment:()=>segmentSelect.value,selectSegment:id=>{if([...segmentSelect.options].some(o=>o.value===id)){segmentSelect.value=id;refresh();}},mirror:()=>element('mirror-edit').checked,setMirror:value=>{element('mirror-edit').checked=!!value;},parentVisible:()=>element('show-parent').checked,setParentVisible:value=>{element('show-parent').checked=!!value;draw();}});
 if(status.textContent==='Загрузка редактора…')status.textContent='Правки сохраняются в этом браузере.';
 else if(status.textContent==='Загрузка исходной позы. Черновик недоступен.')status.textContent='Исходная поза загружена. Черновик недоступен.';

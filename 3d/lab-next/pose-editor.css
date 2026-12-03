@@ -74,3 +74,5 @@ body.embedded-editor main{min-height:0}
  .workspace-tabs{padding:6px 12px}
  #viewport{min-height:0;height:auto}
 }
+
+.parent-summary{color:#d4a0ff;margin:6px 0 12px;overflow-wrap:anywhere}
