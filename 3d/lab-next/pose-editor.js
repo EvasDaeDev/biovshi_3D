@@ -10,7 +10,7 @@ import {createEditorHistory,bindEditorHistory,mirrorPoseEdits,oppositeSegment,mi
 import {createEditorViewport} from './editor-viewport.js';
 import {createLightingPreview} from './lighting-preview.js';
 import {LIGHTING_CONTROLS,LIGHTING_DEFAULTS,readSceneLighting,saveSceneLighting} from './scene-lighting.js';
-import {CameraEffects,EFFECT_DEFAULTS,readCameraEffects,saveCameraEffects} from './camera-effects.js';
+import {CameraEffects,EFFECT_DEFAULTS,EFFECT_NUMBER_FIELDS,readCameraEffects,saveCameraEffects} from './camera-effects.js';
 import {useSharedAnatomy,fitSharedAnatomy} from '../core/dist/rig/shared-anatomy.js';
 import {poseJointAnchor} from '../core/dist/rig/pose-joints.js';
 import {createSegmentVisual} from './segment-visual.js';
@@ -464,12 +464,12 @@ editorView.bind({draw,blocked:()=>previewLighting||controls.dragging,pick:e=>{
  if(hit&&(nodes.has(hit.object.userData.segment)||extraNodes.has(hit.object.userData.segment))){segmentSelect.value=hit.object.userData.segment;refresh();}
 }});
 const anatomyTab=element('tab-anatomy'),effectsTab=element('tab-effects'),effectsEnabled=element('effects-enabled');
-const sliders=Object.keys(EFFECT_DEFAULTS.corner).map(name=>{const input=element('effect-'+name),value=element(name+'-value');const pair=addRangeNumber(input,input.parentElement.textContent.trim()+' %',v=>{effects[effectsProfile.value][name]=v/100;applyEffects();});return {name,input,value,pair};});
+const sliders=Object.keys(EFFECT_DEFAULTS.corner).map(name=>{const input=element('effect-'+name),value=element(name+'-value'),field=EFFECT_NUMBER_FIELDS[name],scale=field?1:100,suffix=field?field.unit:'%';if(field){input.min=String(field.min);input.max=String(field.max);}const pair=addRangeNumber(input,input.parentElement.textContent.trim()+' '+suffix,v=>{effects[effectsProfile.value][name]=v/scale;applyEffects();});return {name,input,value,pair,scale,suffix};});
 const showEffectValues=()=>{
  effectsEnabled.checked=effects.enabled;
- for(const {name,input,value,pair} of sliders){
-  pair.set(effects[effectsProfile.value][name]*100);
-  value.value=Number(input.value).toLocaleString('ru-RU')+'%';
+ for(const {name,input,value,pair,scale,suffix} of sliders){
+  pair.set(effects[effectsProfile.value][name]*scale);
+  value.value=Number(input.value).toLocaleString('ru-RU')+suffix;
  }
 };
 const applyEffects=()=>{

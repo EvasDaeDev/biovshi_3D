@@ -148,9 +148,12 @@ export const ASCII_GLYPHS=Object.freeze([
   "lo": 15895
  }
 ].map(Object.freeze));
+export const ASCII_SIZE_MIN=6,ASCII_SIZE_MAX=32,ASCII_COUNT_MIN=2,ASCII_COUNT_MAX=ASCII_GLYPHS.length;
 export const ASCII_GLYPH_SHADER=`
-    float asciiInk(float brightness,vec2 pixel){
-     float index=min(23.0,floor(clamp(brightness,0.0,1.0)*24.0));
+    float asciiInk(float brightness,vec2 pixel,float size,float count){
+     // Sample evenly across the full density palette, including blank and @.
+     float rank=min(count-1.0,floor(clamp(brightness,0.0,1.0)*count));
+     float index=floor(rank*23.0/(count-1.0)+.5);
      vec2 bits=vec2(0.0);
      if(index<1.0)bits=vec2(0.0,0.0);
      else if(index<2.0)bits=vec2(0.0,4224.0);
@@ -176,7 +179,7 @@ export const ASCII_GLYPH_SHADER=`
      else if(index<22.0)bits=vec2(359754.0,10591.0);
      else if(index<23.0)bits=vec2(1001022.0,31281.0);
      else if(index<24.0)bits=vec2(712238.0,15895.0);
-     vec2 cell=mod(pixel,${ASCII_CELL_SIZE}.0);
+     vec2 cell=mod(pixel,size)*(10.0/size);
      float x=floor((cell.x-1.0)*5.0/8.0),y=floor((9.0-cell.y)*7.0/8.0);
      if(x<0.0||x>=5.0||y<0.0||y>=7.0)return 0.0;
      float row=y<4.0?y:y-4.0;

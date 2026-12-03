@@ -1,7 +1,7 @@
-import {ASCII_CELL_SIZE,ASCII_GLYPH_SHADER} from './ascii-glyphs.js';
+import {ASCII_CELL_SIZE,ASCII_GLYPH_SHADER,ASCII_SIZE_MIN,ASCII_SIZE_MAX,ASCII_COUNT_MIN,ASCII_COUNT_MAX} from './ascii-glyphs.js';
 export const EFFECT_DEFAULTS=Object.freeze({
- corner:Object.freeze({darkness:.34,vignette:.56,ascii:1,haze:.48,signal:.42}),
- gopro:Object.freeze({darkness:.24,vignette:.48,ascii:1,haze:.30,signal:.55}),
+ corner:Object.freeze({darkness:.34,vignette:.56,ascii:1,asciiSize:ASCII_CELL_SIZE,asciiCount:ASCII_COUNT_MAX,haze:.48,signal:.42}),
+ gopro:Object.freeze({darkness:.24,vignette:.48,ascii:1,asciiSize:ASCII_CELL_SIZE,asciiCount:ASCII_COUNT_MAX,haze:.30,signal:.55}),
 });
 const previousDefaults={
  corner:{darkness:.14,vignette:.30,grain:.045},
@@ -9,16 +9,25 @@ const previousDefaults={
 };
 const STORAGE_KEY='eccepry:camera-effects:v1';
 const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
+export const EFFECT_NUMBER_FIELDS=Object.freeze({
+ asciiSize:Object.freeze({min:ASCII_SIZE_MIN,max:ASCII_SIZE_MAX,unit:' px'}),
+ asciiCount:Object.freeze({min:ASCII_COUNT_MIN,max:ASCII_COUNT_MAX,unit:''}),
+});
+function effectValue(name,value,fallback){
+ if(!Number.isFinite(value))return fallback;
+ const field=EFFECT_NUMBER_FIELDS[name];
+ return field?clamp(Math.round(value),field.min,field.max):clamp(value,0,1);
+}
 
 export function readCameraEffects(){
- const settings={version:3,enabled:true,corner:{...EFFECT_DEFAULTS.corner},gopro:{...EFFECT_DEFAULTS.gopro}};
+ const settings={version:4,enabled:true,corner:{...EFFECT_DEFAULTS.corner},gopro:{...EFFECT_DEFAULTS.gopro}};
  try{
   const saved=JSON.parse(window.localStorage.getItem(STORAGE_KEY));
   if(typeof saved?.enabled==='boolean')settings.enabled=saved.enabled;
   for(const mode of ['corner','gopro'])for(const name of Object.keys(EFFECT_DEFAULTS[mode])){
    const value=saved?.[mode]?.[name];
-   if(!Number.isFinite(value)||(name==='ascii'&&saved.version!==3)||(saved.version<2&&value===previousDefaults[mode][name]))continue;
-   settings[mode][name]=clamp(value,0,1);
+   if(!Number.isFinite(value)||(name==='ascii'&&saved.version<3)||(saved.version<2&&value===previousDefaults[mode][name]))continue;
+   settings[mode][name]=effectValue(name,value,settings[mode][name]);
   }
  }catch{
   // A blocked store leaves both camera profiles usable for the current page.
@@ -42,7 +51,7 @@ export class CameraEffects {
    uniforms:{
     image:{value:this.target.texture},sceneDepth:{value:this.target.depthTexture},
     amounts:{value:new T.Vector3()},atmosphere:{value:new T.Vector3()},
-    depthRange:{value:new T.Vector3()},pixelSize:{value:new T.Vector2()},screenRatio:{value:new T.Vector2(1,1)},
+    depthRange:{value:new T.Vector3()},pixelSize:{value:new T.Vector2()},screenRatio:{value:new T.Vector2(1,1)},asciiParams:{value:new T.Vector2(ASCII_CELL_SIZE,ASCII_COUNT_MAX)},
    },
    vertexShader:`
     varying vec2 uvAtPixel;
@@ -59,6 +68,7 @@ export class CameraEffects {
     uniform vec3 depthRange;
     uniform vec2 pixelSize;
     uniform vec2 screenRatio;
+    uniform vec2 asciiParams;
     varying vec2 uvAtPixel;
     float cameraLuma(vec3 color){return dot(color,vec3(.2126,.7152,.0722));}
     ${ASCII_GLYPH_SHADER}
@@ -66,7 +76,8 @@ export class CameraEffects {
      // Sample the centre of each fixed-size character cell. The partial
      // cell at the viewport edge is clamped to the last valid texel.
      vec2 pixel=gl_FragCoord.xy/screenRatio;
-     vec2 samplePixel=min((floor(pixel/${ASCII_CELL_SIZE}.0)+.5)*${ASCII_CELL_SIZE}.0*screenRatio,1.0/pixelSize-.5);
+     float size=asciiParams.x;
+     vec2 samplePixel=min((floor(pixel/size)+.5)*size*screenRatio,1.0/pixelSize-.5);
      vec2 uv=amounts.z>0.0?samplePixel*pixelSize:uvAtPixel,offset=2.0*uv-1.0;
      float radius=length(offset);
      float head=atmosphere.z,signal=atmosphere.y;
@@ -105,7 +116,7 @@ export class CameraEffects {
       // Density follows a brighter perceptual level, independent of tint.
       vec3 glyphColor=mix(max(color,0.0),max(raw,0.0)*.62,.38);
       float brightness=pow(clamp(cameraLuma(glyphColor)*1.8,0.0,1.0),.48);
-      float ink=asciiInk(brightness,pixel);
+      float ink=asciiInk(brightness,pixel,size,asciiParams.y);
       color=mix(color,glyphColor*ink*2.65,amounts.z);
      }
      // Restore unpixelated world depth for the nameplate pass.
@@ -125,6 +136,7 @@ export class CameraEffects {
   material.uniforms.screenRatio.value.set(this.size.x/Math.max(1,this.logicalSize.x),this.size.y/Math.max(1,this.logicalSize.y));
   if(target.width!==this.size.x||target.height!==this.size.y)target.setSize(this.size.x,this.size.y);
   material.uniforms.amounts.value.set(settings.darkness,settings.vignette,settings.ascii);
+  material.uniforms.asciiParams.value.set(effectValue('asciiSize',settings.asciiSize,ASCII_CELL_SIZE),effectValue('asciiCount',settings.asciiCount,ASCII_COUNT_MAX));
   material.uniforms.atmosphere.value.set(settings.haze,settings.signal,profile==='gopro'?1:0);
   material.uniforms.depthRange.value.set(camera.near,camera.far,camera.isPerspectiveCamera?1:0);
   material.uniforms.pixelSize.value.set(1/this.size.x,1/this.size.y);
