@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ASCII_CELL_SIZE,ASCII_GLYPHS,ASCII_GLYPH_SHADER} from '../../lab-next/ascii-glyphs.js';
 import {readCameraEffects,EFFECT_DEFAULTS,saveCameraEffects} from '../../lab-next/camera-effects.js';
-test('8px ASCII glyphs have exact monotonic ink density and fit 5x7',()=>{
- assert.equal(ASCII_CELL_SIZE,8);assert.ok(ASCII_GLYPH_SHADER.includes('mod(floor(pixel),8.0)'));
+test('10px ASCII glyphs have exact monotonic ink density and fit 5x7',()=>{
+ assert.equal(ASCII_CELL_SIZE,10);assert.ok(ASCII_GLYPH_SHADER.includes('mod(pixel,10.0)'));assert.ok(ASCII_GLYPHS.length>=20);
  let ink=-1;
  for(const g of ASCII_GLYPHS){
   assert.ok(g.hi>=0&&g.hi<2**20&&g.lo>=0&&g.lo<2**15);

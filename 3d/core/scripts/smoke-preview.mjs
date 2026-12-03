@@ -403,19 +403,26 @@ try{
  assert.equal(await page.locator('#patient-hud .patient-card [data-segment]').count(),51);
  const assetRelease=await page.locator('#stats').getAttribute('data-build');
  // Exercise the real GPU shader on a uniform input. At 100% a cell has
- // both ink and background, repeats every eight pixels and is static.
+ // both ink and background, repeats every ten logical pixels and is static.
  const asciiCheck=await page.evaluate(async release=>{
   const root='/releases/'+release+'/3d/lab-next/';
   const T=await import(root+'vendor/three.module.js');
-  const {CameraEffects,EFFECT_DEFAULTS}=await import(root+'camera-effects.js');
-  const renderer=new T.WebGLRenderer({preserveDrawingBuffer:true,antialias:false});renderer.setSize(32,32);
+  const {CameraEffects,EFFECT_DEFAULTS,renderWorldOverlay}=await import(root+'camera-effects.js');
+  const renderer=new T.WebGLRenderer({preserveDrawingBuffer:true,antialias:false});renderer.setSize(40,40);
   const scene=new T.Scene();scene.background=new T.Color(1,1,1);
   const camera=new T.PerspectiveCamera(60,1,.1,10),fx=new CameraEffects(T,renderer),gl=renderer.getContext();
-  const read=(ascii,time,profile)=>{fx.draw(scene,camera,{darkness:0,vignette:0,haze:0,signal:0,ascii},time,profile);const pixels=new Uint8Array(32*32*4);gl.readPixels(0,0,32,32,gl.RGBA,gl.UNSIGNED_BYTE,pixels);return pixels;};
-  const cell=p=>Array.from({length:64},(_,i)=>p[((i>>3)*32+(i%8))*4]);
+  const read=(ascii,time,profile)=>{fx.draw(scene,camera,{darkness:0,vignette:0,haze:0,signal:0,ascii},time,profile);const w=renderer.domElement.width,h=renderer.domElement.height,pixels=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);return pixels;};
+  const cell=(p,n=10,w=40)=>Array.from({length:n*n},(_,i)=>p[(Math.floor(i/n)*w+i%n)*4]);
   const a=read(1,0,'corner'),b=read(1,500,'corner'),off=read(0,0,'corner'),mounted=read(1,0,'gopro');
-  const samples=cell(a),periodic=samples.every((v,i)=>v===a[((i>>3)*32+(i%8)+8)*4]&&v===a[(((i>>3)+8)*32+(i%8))*4]);
-  const result={periodic,static:a.every((v,i)=>v===b[i]),contrast:Math.max(...samples)-Math.min(...samples),offUniform:new Set(cell(off)).size===1,mountedContrast:Math.max(...cell(mounted))-Math.min(...cell(mounted)),defaults:[EFFECT_DEFAULTS.corner.ascii,EFFECT_DEFAULTS.gopro.ascii],error:gl.getError()};
+  const repeats=(p,n,w)=>cell(p,n,w).every((v,i)=>v===p[(Math.floor(i/n)*w+i%n+n)*4]&&v===p[((Math.floor(i/n)+n)*w+i%n)*4]);
+  const samples=cell(a),periodic=repeats(a,10,40);
+  renderer.setPixelRatio(2);const hi=read(1,0,'corner'),hiPeriodic=repeats(hi,20,80);renderer.setPixelRatio(1);
+  const result={periodic,hiPeriodic,static:a.every((v,i)=>v===b[i]),contrast:Math.max(...samples)-Math.min(...samples),offUniform:new Set(cell(off)).size===1,mountedContrast:Math.max(...cell(mounted))-Math.min(...cell(mounted)),defaults:[EFFECT_DEFAULTS.corner.ascii,EFFECT_DEFAULTS.gopro.ascii],error:gl.getError()};
+  // A red overlay in front is solid, behind an opaque wall it is occluded.
+  const overlay=new T.Scene(),wall=new T.Mesh(new T.PlaneGeometry(10,10),new T.MeshBasicMaterial({color:0xffffff})),label=new T.Mesh(new T.PlaneGeometry(.5,.5),new T.MeshBasicMaterial({color:0xff0000,depthWrite:false}));wall.position.z=-2;scene.add(wall);label.position.z=-1;overlay.add(label);
+  const pixel=new Uint8Array(4),overlayPixel=z=>{label.position.z=z;read(1,0,'corner');renderWorldOverlay(renderer,overlay,camera);gl.readPixels(20,20,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);return [...pixel];};
+  const front=overlayPixel(-1),behind=overlayPixel(-3);result.overlay=front[0]>240&&front[1]<10&&front[2]<10&&Math.abs(behind[0]-behind[1])<100;result.depth=behind[1]>10||behind[0]<10;
+  scene.remove(wall);wall.geometry.dispose();wall.material.dispose();label.geometry.dispose();label.material.dispose();
   // Informational GPU-inclusive wall time on the CI renderer, not a
   // hardware FPS claim. Keep the workload small.
   renderer.setSize(256,256);
@@ -424,7 +431,7 @@ try{
   fx.target.dispose();fx.material.dispose();for(const mesh of fx.scene.children)mesh.geometry.dispose();renderer.dispose();renderer.forceContextLoss();
   return result;
  },assetRelease);
- assert.equal(asciiCheck.error,0);assert.equal(asciiCheck.periodic,true);assert.equal(asciiCheck.static,true);
+ assert.equal(asciiCheck.error,0);assert.equal(asciiCheck.periodic,true);assert.equal(asciiCheck.hiPeriodic,true);assert.equal(asciiCheck.overlay,true);assert.equal(asciiCheck.depth,true);assert.equal(asciiCheck.static,true);
  assert.ok(asciiCheck.contrast>20&&asciiCheck.mountedContrast>20);assert.equal(asciiCheck.offUniform,true);assert.deepEqual(asciiCheck.defaults,[1,1]);
  console.log('ASCII shader 256x256 ms/frame (CI renderer)',asciiCheck.ms);
 

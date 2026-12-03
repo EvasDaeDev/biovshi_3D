@@ -33,16 +33,16 @@ export function saveCameraEffects(settings){
 export class CameraEffects {
  constructor(T,renderer){
   this.renderer=renderer;
-  this.size=new T.Vector2();
+  this.size=new T.Vector2();this.logicalSize=new T.Vector2();
   this.target=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1)});
   this.scene=new T.Scene();
   this.camera=new T.Camera();
   this.material=new T.ShaderMaterial({
-   depthTest:false,depthWrite:false,toneMapped:false,
+   depthTest:true,depthWrite:true,depthFunc:T.AlwaysDepth,toneMapped:false,
    uniforms:{
     image:{value:this.target.texture},sceneDepth:{value:this.target.depthTexture},
     amounts:{value:new T.Vector3()},atmosphere:{value:new T.Vector3()},
-    depthRange:{value:new T.Vector3()},pixelSize:{value:new T.Vector2()},
+    depthRange:{value:new T.Vector3()},pixelSize:{value:new T.Vector2()},screenRatio:{value:new T.Vector2(1,1)},
    },
    vertexShader:`
     varying vec2 uvAtPixel;
@@ -58,14 +58,15 @@ export class CameraEffects {
     uniform vec3 atmosphere;
     uniform vec3 depthRange;
     uniform vec2 pixelSize;
+    uniform vec2 screenRatio;
     varying vec2 uvAtPixel;
     float cameraLuma(vec3 color){return dot(color,vec3(.2126,.7152,.0722));}
     ${ASCII_GLYPH_SHADER}
     void main(){
      // Sample the centre of each fixed-size character cell. The partial
      // cell at the viewport edge is clamped to the last valid texel.
-     vec2 pixel=gl_FragCoord.xy;
-     vec2 samplePixel=min((floor(pixel/${ASCII_CELL_SIZE}.0)+.5)*${ASCII_CELL_SIZE}.0,1.0/pixelSize-.5);
+     vec2 pixel=gl_FragCoord.xy/screenRatio;
+     vec2 samplePixel=min((floor(pixel/${ASCII_CELL_SIZE}.0)+.5)*${ASCII_CELL_SIZE}.0*screenRatio,1.0/pixelSize-.5);
      vec2 uv=amounts.z>0.0?samplePixel*pixelSize:uvAtPixel,offset=2.0*uv-1.0;
      float radius=length(offset);
      float head=atmosphere.z,signal=atmosphere.y;
@@ -97,15 +98,18 @@ export class CameraEffects {
 
      float spill=max(0.0,(cameraLuma(red)+cameraLuma(blue))*.50-.46);
      color+=spill*signal*mix(vec3(.21,.32,.22),vec3(.49,.26,.10),head);
-     float line=.5+.5*cos(gl_FragCoord.y*2.094395);
+     float line=.5+.5*cos((amounts.z>0.0?samplePixel.y:gl_FragCoord.y)*2.094395);
      color*=1.0-(1.0-head)*signal*(.12+.16*(1.0-level))*line;
      if(amounts.z>0.0){
-      // Choose glyphs from perceptual brightness; retain the graded tint.
-      // A black gap makes the 5x7 characters readable even on bright cells.
-      float brightness=sqrt(clamp(cameraLuma(max(color,0.0)),0.0,1.0));
+      // Preserve more source hue and compensate the low ink coverage.
+      // Density follows a brighter perceptual level, independent of tint.
+      vec3 glyphColor=mix(max(color,0.0),max(raw,0.0)*.62,.38);
+      float brightness=pow(clamp(cameraLuma(glyphColor)*1.8,0.0,1.0),.48);
       float ink=asciiInk(brightness,pixel);
-      color=mix(color,max(color,0.0)*ink*1.65,amounts.z);
+      color=mix(color,glyphColor*ink*2.65,amounts.z);
      }
+     // Restore unpixelated world depth for the nameplate pass.
+     gl_FragDepth=texture2D(sceneDepth,uvAtPixel).r;
      gl_FragColor=vec4(max(color,0.0),1.0);
      #include <colorspace_fragment>
     }
@@ -117,7 +121,8 @@ export class CameraEffects {
  }
  draw(scene,camera,settings,time,profile){
   const {renderer,target,material}=this;
-  renderer.getDrawingBufferSize(this.size);
+  renderer.getDrawingBufferSize(this.size);renderer.getSize(this.logicalSize);
+  material.uniforms.screenRatio.value.set(this.size.x/Math.max(1,this.logicalSize.x),this.size.y/Math.max(1,this.logicalSize.y));
   if(target.width!==this.size.x||target.height!==this.size.y)target.setSize(this.size.x,this.size.y);
   material.uniforms.amounts.value.set(settings.darkness,settings.vignette,settings.ascii);
   material.uniforms.atmosphere.value.set(settings.haze,settings.signal,profile==='gopro'?1:0);
@@ -128,4 +133,12 @@ export class CameraEffects {
   finally{renderer.setRenderTarget(null);}
   renderer.render(this.scene,this.camera);
  }
+}
+
+/** Draw world-space UI after postprocessing, retaining occlusion from the
+ * original unpixelated depth buffer. Also used when effects are disabled. */
+export function renderWorldOverlay(renderer,scene,camera){
+ const autoClear=renderer.autoClear;
+ renderer.autoClear=false;
+ try{renderer.render(scene,camera);}finally{renderer.autoClear=autoClear;}
 }
