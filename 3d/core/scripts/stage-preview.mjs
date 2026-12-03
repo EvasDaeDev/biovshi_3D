@@ -1,3 +1,4 @@
+import {compilePublishedUnit,PUBLISHED_TYPES} from '../dist/session/published-unit.js';
 import {cp,mkdir,readFile,writeFile,rm,readdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {UNIT_MODELS} from '../dist/session/unit-visual.js';
@@ -12,6 +13,19 @@ const site=resolve(repo,'_site'),lab=resolve(site,'3d/lab-next'),vendor=resolve(
 await rm(site,{recursive:true,force:true});
 await mkdir(resolve(site,'3d/core'),{recursive:true});
 await cp(resolve(repo,'3d/lab-next'),lab,{recursive:true});
+// Checked-in publication packages are the public source of truth. Discover
+// them without a second catalog edit and validate before release hashing.
+const unitDir=resolve(lab,'units'),unitCatalog=JSON.parse(await readFile(resolve(unitDir,'catalog.json'),'utf8'));
+for(const type of PUBLISHED_TYPES){
+ const path=type+'/published.json';let raw;
+ try{raw=JSON.parse(await readFile(resolve(unitDir,path),'utf8'));}catch(error){if(error.code==='ENOENT')continue;throw error;}
+ const entry=unitCatalog.units[type]??{model:UNIT_MODELS[type]};
+ const spec=entry.p4Extension?JSON.parse(await readFile(resolve(unitDir,entry.p4Extension),'utf8')):undefined;
+ compilePublishedUnit(type,raw,spec);
+ unitCatalog.units[type]={...entry,published:path};
+ console.log('Published unit validated:',type,path);
+}
+await writeFile(resolve(unitDir,'catalog.json'),JSON.stringify(unitCatalog,null,2)+'\n');
 // Reuse original menu skin and licensed local font files without importing v1 runtime.
 const originalUi=await readFile(resolve(repo,'styles/ui-redesign.css'),'utf8');
 const menuStart=originalUi.indexOf('/* Main menu is a landscape dashboard');

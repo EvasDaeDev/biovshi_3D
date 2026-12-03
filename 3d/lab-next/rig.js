@@ -1,3 +1,4 @@
+import {mergePublishedPoses,applyPublishedDimensions} from './published-units.js';
 import {P4_BOSS_TYPES,P4_BOSS_TEST_TYPES,loadP4BossRoster,bossMeshKey} from './p4-boss-roster.js';
 import {compileUnitAnatomy} from '../core/dist/session/unit-anatomy.js';
 import {BattlefieldAudio} from './footstep-audio.js';
@@ -55,7 +56,7 @@ const trialUnits=new Map(await Promise.all(['boss-brute','boss-long'].map(async 
  try{const response=await fetch(new URL('./units/'+type+'/anatomy.json',import.meta.url));if(!response.ok)throw Error('Anatomy HTTP '+response.status);return [type,compileUnitAnatomy(await response.json())];}
  catch(error){console.warn('Boss trial resource',type,error);return [type,null];}
 })));
-let roundPortraits=new Map(),roundIdentities=new Map(),roundAnatomies=new Map();
+let roundPortraits=new Map(),roundIdentities=new Map(),roundAnatomies=new Map(),roundPublished=new Map();
 window.labStartup.show('Создание физического мира…');
 const debris=new DebrisWorld(RAPIER),debrisMeshes=new Map();
 const core=new LabSimulationCore(),clock=new FixedClock(),keys=new Set();
@@ -146,7 +147,9 @@ function makePatientVisual(id,radius,length,fighterId,portrait,type=roundIdentit
  const standard=['head','neck','chest','abdomen','pelvis','L.upperArm','L.lowerArm','L.hand','R.upperArm','R.lowerArm','R.hand','L.upperLeg','L.lowerLeg','L.foot','R.upperLeg','R.lowerLeg','R.foot'].includes(id);
  const diagnostic=trialUnits.has(type)&&!archive&&!!liveUnit&&liveUnit!==bossRoster.get(type)?.anatomy;
  const model=diagnostic?null:key||standard?unitModels.get(type):null;
- const meshKey=key??id;
+ const publication=!archive?roundPublished.get(fighterId):null,visual=publication?.unit.document.visualDimensions?.[id];
+ const meshKey=publication?.unit.document.meshKeys?.[id]??key??id;
+ if(visual){radius=visual.radius*publication.scale;length=visual.length*publication.scale;}
  return model&&model.has(meshKey)?model.create(id,radius,length,palette,portrait,meshKey):createSegmentVisual(id,radius,length,palette.clone(),portrait);
 }
 const noTint={strength:0,critical:false};
@@ -393,8 +396,21 @@ function reset(savedFloor=null,surface=null){try{if(frameRequest)cancelAnimation
  }
  const defaults=config.location?.patientPoses??authoredLocations.ring.patientPoses;
  const stockPoses=query.get('poses')==='stock',storage={getItem:key=>window.localStorage.getItem(key)};
- const patientPoses=stockPoses?defaults:roundPatientPoses(defaults,storage);
- const fighters=stockPoses?config.fighters:config.fighters.map(f=>f.bossTactics?{...f,...bossPoseOverrides(defaults,storage,f.unitType,f.spineExtension?bossRoster.get(f.unitType)?.anatomy:null)}:f);
+ const native=!!config.location&&config.combatEnabled===true&&config.tacticalCombat===true&&!config.labContactFracture;
+ const basic=native?bossRoster.getPublished('basic'):null,baseDefaults=mergePublishedPoses(defaults,basic);
+ const patientPoses=applyPublishedDimensions(stockPoses?baseDefaults:roundPatientPoses(baseDefaults,storage),basic);
+ roundPublished=new Map();
+ const fighters=config.fighters.map(f=>{
+  const release=native?(f.bossTactics?bossRoster.getPublished(f.unitType):!f.unitAnatomy?basic:null):null;
+  const bossDefaults=mergePublishedPoses(defaults,release);
+  const local=f.bossTactics&&!stockPoses?bossPoseOverrides(bossDefaults,storage,f.unitType,f.spineExtension?bossRoster.get(f.unitType)?.anatomy:null):{};
+  if(!release)return {...f,...local};
+  const scale=f.patientScale??PATIENT_SCALE;
+  roundPublished.set(f.id,{...release,scale});roundAnatomies.set(f.id,release.unit);
+  const poses=f.bossTactics?applyPublishedDimensions(local.patientPoses??bossDefaults,release):patientPoses;
+  const extension=local.extensionPoses??release.extensionPoses;
+  return {...f,...local,publishedAnatomy:release.unit.document,patientPoses:poses,...(f.spineExtension&&extension?{extensionPoses:extension}:{})};
+ });
  debris.reset(config.walls??[],savedFloor,floorArenaId(),config.location??null,config.gradedSurface??[],roundAnatomies);oilMarks.reset();archiveVisuals();for(const m of wallMeshes){scene.remove(m);m.geometry.dispose();}wallMeshes.length=0;
  for(const tri of config.gradedSurface??[]){
   const geo=new THREE.BufferGeometry(),p=new Float32Array(tri.flatMap(v=>v));
