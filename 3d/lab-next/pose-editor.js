@@ -56,6 +56,7 @@ async function loadDefaults(){
  return {...slots,tPose:slots.tPose??referencePose('tPose'),
   combatGuard:slots.combatGuard??referencePose('combatGuard',compileAuthoredMotion(document))};
 }
+if(unitType&&Object.values(data.slots).some(parts=>parts.some(p=>!p.enabled)))data={schemaVersion:1,pivotVersion:2,stature:1.65,slots:{}};
 const boss=await loadEditorBoss(unitType).catch(error=>{status.textContent=error.message;workspace.dataset.state='error';throw error;});
 const extraIds=boss?extensionJointIds(boss.unit):[];
 for(const id of extraIds)segmentSelect.add(new Option(id,id));
@@ -279,7 +280,8 @@ function renderPose(){
   const vector=v=>new THREE.Vector3(...v),orient=f=>basis.makeBasis(vector(f.x),vector(f.y),vector(f.z));
   for(const id of extraIds){
    const part=byId.get(id),link=boss.unit.transforms.get(id),parent=extraNodes.get(link.parent)??nodes.get(link.parent);
-   const frame=anatomicalBoneFrame(part,scaled,0),jointFrame=boneFrame(part.a,part.b,[0,0,1]);
+   let frame=anatomicalBoneFrame(part,scaled,0);const jointFrame=boneFrame(part.a,part.b,[0,0,1]);
+   if(id.endsWith('.hand')){const lower=byId.get(id.replace('.hand','.lowerArm'));if(lower)frame={...anatomicalBoneFrame(lower,scaled,0),center:frame.center,length:0};}
    const mount=new THREE.Group(),joint=new THREE.Group();
    mount.position.copy(vector(part.a).lerp(vector(part.b),link.childT));mount.quaternion.setFromRotationMatrix(orient(jointFrame));
    actor.add(mount);parent.attach(mount);mount.add(joint);joint.userData.id=id;extraNodes.set(id,joint);
@@ -425,6 +427,7 @@ element('import').onchange=async event=>{
  try{
   if(file.size>1_000_000)throw new RangeError('Файл редактора превышает 1 МБ.');
   const imported=readPoseDocument(JSON.parse(await file.text()));
+  if(boss&&Object.values(imported.slots).some(parts=>parts.some(p=>!p.enabled)))throw Error('Для босса требуется полный набор базовых сегментов.');
   const old=snapshot();data={...data,slots:{...data.slots,...imported.slots}};record(old);
   const first=Object.keys(imported.slots)[0];if(first)poseSelect.value=first;
   save('Позы импортированы.');refresh();
@@ -490,7 +493,7 @@ const selectTab=tab=>{
  previewEffects=tab===effectsTab;
  previewLighting=tab===lightingTab;
  controls.enabled=!previewLighting;
- for(const el of document.querySelectorAll('.viewport .toolbar,.viewport .layers,.viewport > .hint'))el.hidden=previewLighting;
+ for(const el of document.querySelectorAll('.viewport .toolbar,.viewport .layers,.viewport .editor-history,.viewport > .hint'))el.hidden=previewLighting;
  workspace.dataset.preview=previewLighting?'lighting':'patient';
  for(const item of tabs){
   item.setAttribute('aria-selected',String(item===tab));

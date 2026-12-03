@@ -44,3 +44,5 @@ aside select,.size input{width:100%}
 .viewport > [hidden]{display:none}
 
 .editor-history{padding:0 24px 12px}.editor-history .check{margin:0;color:var(--muted);font-size:.85rem}button:disabled{opacity:.45;cursor:default}
+
+[hidden]{display:none!important}

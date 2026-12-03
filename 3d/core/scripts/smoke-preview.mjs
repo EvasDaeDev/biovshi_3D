@@ -47,6 +47,10 @@ try{
  await page.locator('#author-mesh-key').fill('R.lowerArm');
  await page.locator('#author-hp').fill('6');await page.locator('#apply-segment').click();
  assert.match(await page.locator('#segment-health').textContent(),/6 \/ 6 HP/);
+ await page.locator('#undo').click();
+ assert.notEqual(await page.locator('#author-hp').inputValue(),'6');
+ await page.locator('#redo').click();
+ assert.equal(await page.locator('#author-hp').inputValue(),'6');
  assert.equal(JSON.parse(await page.locator('#anatomy-json').inputValue()).meshKeys['L.arm.2.lowerArm'],'R.lowerArm');
  await page.locator('#unit').selectOption('boss-long_legs');
  await page.waitForFunction(()=>document.getElementById('rig-state')?.dataset.unit==='boss-long_legs'&&!document.getElementById('unit').disabled);
@@ -1049,6 +1053,22 @@ try{
   return {visuals:floor?.visuals.length,mounds:floor?.mounds.length,png:floor?.oilTexture?.type};
  },{release,session:quickFloorSession,arena:quickFloor.arena});
  assert.deepEqual(retained,{visuals:quickFloor.visuals,mounds:quickFloor.mounds,png:quickFloor.png});
+ // The editor must render the actual selected P4 topology, not a 17-slot dummy.
+ for(const [type,count] of [['boss-brute',17],['boss-long',20],['boss-arms',26],['boss-legs',26],['boss-long_arms',28],['boss-long_legs',28]]){
+  await page.goto(base+'/3d/lab-next/pose-editor.html?unit='+type+'&pose=stance',{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>document.getElementById('viewport')?.dataset.state==='ready',{},{timeout:45000});
+  assert.equal(await page.locator('#viewport').getAttribute('data-anatomy'),type);
+  assert.equal(await page.locator('#viewport').getAttribute('data-segments'),String(count));
+  assert.equal(await page.locator('#segment option').count(),count);
+ }
+ await page.locator('#segment').selectOption('abdomen.ext.1');
+ const angle=page.locator('#extra-pose-angles input').first();
+ const original=await angle.inputValue(),changed=String(Number(await angle.getAttribute('max'))*.5);
+ await angle.fill(changed);await angle.press('Tab');
+ assert.ok(await page.locator('#undo').isEnabled());
+ await page.locator('#undo').click();assert.equal(await angle.inputValue(),original);
+ await page.locator('#redo').click();assert.ok(Math.abs(Number(await angle.inputValue())-Number(changed))<.001);
+ await page.evaluate(()=>{localStorage.removeItem('eccepry:pose-editor:v1:boss-long_legs');localStorage.removeItem('eccepry:pose-editor:v1:boss-long_legs:extension');});
  await page.goto(base+'/3d/lab-next/pose-editor.html');
  await page.waitForFunction(()=>document.getElementById('viewport')?.dataset.state==='ready',{},{timeout:45000});
   assert.equal(await page.locator('#viewport').getAttribute('data-segments'),'17');
