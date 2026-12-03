@@ -21,7 +21,7 @@ import {UnitFallMonitor} from '../core/dist/rig/unit-fall-monitor.js';
 const $=id=>document.getElementById(id);
 const root=new URL('./units/',import.meta.url);
 const query=new URLSearchParams(location.search),p4=query.get('p4')==='1';
-if(embeddedEditor())document.body.classList.add('embedded-editor');
+if(embeddedEditor()){document.body.classList.add('embedded-editor');$('rig-diagnostics').open=false;$('authoring').open=true;}
 if(p4)$('anatomy-mode').textContent='Анатомии на базе P4 · номинальные размеры (в бою масштаб ×1,5 от пациента) · предварительные позы · не продуктовая боевая симуляция';
 const state=$('rig-state'),select=$('unit'),joint=$('joint'),viewport=$('viewport'),angles=new Map(),cache=new Map();
 const labels={'boss-brute':'Громила','boss-long':'Длинный','boss-legs':'Многоногий','boss-arms':'Многорукий','boss-long_legs':'Длинный многоногий','boss-long_arms':'Длинный многорукий'};
@@ -185,13 +185,15 @@ const refreshHistory=bindEditorHistory(history,()=>unit?editSnapshot():null,next
  const now=editSnapshot();
  if(JSON.stringify(now.anatomy)!==JSON.stringify(next.anatomy)||JSON.stringify(now.behavior)!==JSON.stringify(next.behavior))installDraft(next.anatomy,next.behavior,false);
  extensionEditor.leavePreview();clearFall();angles.clear();for(const [id,value] of next.angles)angles.set(id,value);
- simulation=new UnitRigState(unit);simulation.setAngles(angles);resetMonitor();controls();if(p4)extensionEditor.restore(next.extension);redraw();$('author-status').textContent='История правок восстановлена; диагностика сброшена.';
+ simulation=new UnitRigState(unit);simulation.setAngles(angles);resetMonitor();controls();if(p4)extensionEditor.restore(next.extension);redraw();$('author-status').textContent='История правок восстановлена; диагностика сброшена.';notifyEditorModified();
 });
 function installDraft(anatomy,behavior,record=true,keepModel=false){const before=editSnapshot();
  const next=compileUnitDraft(anatomy,behavior),nextState=new UnitRigState(next.unit),old=joint.value;
- clearFall();if(!keepModel)clearVisualModel();unit=next.unit;profile=next.profile;simulation=nextState;angles.clear();
+ const compatible=unit.document.model===next.unit.document.model&&JSON.stringify(unit.document.meshKeys??{})===JSON.stringify(next.unit.document.meshKeys??{})&&JSON.stringify(unit.transforms.links.map(l=>[l.id,l.parent]))===JSON.stringify(next.unit.transforms.links.map(l=>[l.id,l.parent]));
+ clearFall();if(!compatible)clearVisualModel();unit=next.unit;profile=next.profile;simulation=nextState;angles.clear();
+ if(keepModel){for(const [id,value] of before.angles)if(unit.joints.get(id))angles.set(id,unit.joints.clamp(id,value));if(angles.size)simulation.setAngles(angles);}
  joint.replaceChildren(...unit.anatomy.segments.map(p=>new Option(p.id,p.id)));joint.value=unit.anatomy.get(old)?old:unit.anatomy.rootId;
- if(p4)extensionEditor.setUnit(unit,select.value,false);
+ if(p4){extensionEditor.setUnit(unit,select.value,JSON.stringify(unit.document)===stockAnatomy);if(compatible&&before.extension)try{extensionEditor.restore({...before.extension,active:false,stock:JSON.stringify(unit.document)===stockAnatomy});}catch{}}
  resetMonitor();controls();showDraft();redraw();if(record)recordEdit(before);$('author-status').textContent='Проверено и применено к стенду (исходный каталог не изменён).';
 }
 function syncGizmo(){
@@ -199,7 +201,7 @@ function syncGizmo(){
  const pose=simulation?.snapshot(),id=joint.value,link=unit?.transforms.get(id);
  const allowed=!!pose&&!fall&&!pose.walk&&!pose.health.lostSegments&&!extensionEditor.active&&pose.segments.some(p=>p.id===id);
  $('translate').disabled=!allowed||!link?.parent;$('rotate').disabled=!allowed;
- $('gizmo-status').textContent=!allowed?'Выйдите из диагностики кнопкой восстановления, чтобы редактировать кости.':!link?.parent?'Корневая кость задаёт начало координат. Выберите дочернюю кость для перемещения.':'Тяните стрелки/плоскости для перемещения крепления или кольца для поворота. Изменения видны сразу.';
+ $('gizmo-status').textContent=!allowed?'Выйдите из диагностики кнопкой восстановления, чтобы редактировать кости.':!link?.parent?'Корневая кость задаёт начало координат. Выберите дочернюю кость для перемещения.':'Стрелки и плоскости перемещают крепление; кольца меняют Bind. Изменения видны сразу.';
  gizmo.detach();
  if(!allowed||gizmoMode==='translate'&&!link.parent)return;
  const frame=unit.joints.solve([0,0,0],angles).frames.get(id),part=pose.segments.find(p=>p.id===id);
@@ -211,9 +213,7 @@ function syncGizmo(){
  gizmoAnchor.updateMatrixWorld(true);
  gizmo.setMode(gizmoMode);gizmo.setSpace(gizmoMode==='rotate'?'local':'world');gizmo.attach(gizmoTarget);
  const def=unit.joints.get(id);
- gizmo.showX=gizmoMode==='translate'||def.min[0]!==def.max[0];
- gizmo.showY=gizmoMode==='translate'||def.min[1]!==def.max[1];
- gizmo.showZ=gizmoMode==='translate'||def.min[2]!==def.max[2];
+ gizmo.showX=gizmo.showY=gizmo.showZ=true;
 }
 function setupGizmo(){
  gizmoAnchor=new T.Group();gizmoTarget=new T.Object3D();gizmoAnchor.add(gizmoTarget);scene.add(gizmoAnchor);
@@ -222,26 +222,41 @@ function setupGizmo(){
  gizmo.addEventListener('change',cameraView);
  gizmo.addEventListener('mouseDown',()=>{
   gizmoPreview=null;
-  gizmoStart={before:editSnapshot(),id:joint.value,position:gizmoTarget.getWorldPosition(new T.Vector3()),frames:unit.joints.solve([0,0,0],angles).frames,mode:gizmoMode};
+  gizmoStart={before:editSnapshot(),id:joint.value,position:gizmoTarget.getWorldPosition(new T.Vector3()),rotation:gizmoTarget.getWorldQuaternion(new T.Quaternion()),frames:unit.joints.solve([0,0,0],angles).frames,mode:gizmoMode};
  });
- gizmo.addEventListener('objectChange',()=>{
+ function updateDrag(){
   if(!gizmoStart)return;
-  if(gizmoStart.mode==='rotate'){const {x,y,z}=gizmoTarget.rotation;setJointAngle(gizmoStart.id,[x,y,z]);simulation.setAngles(angles);redraw();return;}
   const start=gizmoStart,delta=gizmoTarget.getWorldPosition(new T.Vector3()).sub(start.position);
   try{
-   const other=$('mirror-edit').checked?oppositeSegment(start.id):null;
-   const doc=movedAttachment(start.before.anatomy,start.frames,start.id,delta.toArray(),other&&unit.transforms.get(other)?other:null);
+   const other=$('mirror-edit').checked?oppositeSegment(start.id):null,peer=other&&unit.transforms.get(other)?other:null;
+   let doc;
+   if(start.mode==='translate'){
+    doc=movedAttachment(start.before.anatomy,start.frames,start.id,delta.toArray(),peer);
+   }else{
+    // Change the anatomical bind, not a temporary diagnostic angle.
+    doc=structuredClone(start.before.anatomy);
+    const vector=v=>new T.Vector3(...v),quaternion=frame=>frame?new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(vector(frame.x),vector(frame.y),vector(frame.z))):new T.Quaternion();
+    const world=gizmoTarget.getWorldQuaternion(new T.Quaternion()),turn=world.clone().multiply(start.rotation.clone().invert());
+    const apply=(id,desired)=>{
+     const link=unit.transforms.get(id),parent=quaternion(start.frames.get(link.parent));
+     const manual=new T.Quaternion().setFromEuler(new T.Euler(...(angles.get(id)??[0,0,0]),'XYZ'));
+     const local=parent.invert().multiply(desired).multiply(manual.invert());
+     const e=new T.Euler().setFromQuaternion(local,'XYZ');
+     doc.joints.find(j=>j.id===id).bind=[e.x,e.y,e.z];
+    };
+    apply(start.id,world);
+    if(peer){const mirrored=new T.Quaternion(turn.x,-turn.y,-turn.z,turn.w);apply(peer,mirrored.multiply(quaternion(start.frames.get(peer))));}
+   }
    const preview=compileUnitDraft(doc,profile),previewState=new UnitRigState(preview.unit);
    if(angles.size)previewState.setAngles(angles);
    gizmoPreview={doc,simulation:previewState};redraw();
   }catch(e){$('gizmo-status').textContent=String(e.message??e);}
- 
- });
+ }
+ gizmo.addEventListener('objectChange',updateDrag);
  gizmo.addEventListener('mouseUp',()=>{
   if(!gizmoStart)return;
   const start=gizmoStart,preview=gizmoPreview;gizmoStart=null;gizmoPreview=null;
   queueMicrotask(()=>authorAction(()=>{
-   if(start.mode==='rotate'){resetMonitor();recordEdit(start.before);controls();redraw();return;}
    if(!preview||JSON.stringify(preview.doc)===JSON.stringify(start.before.anatomy)){redraw();return;}
    installDraft(preview.doc,profile,true,true);
   }));
@@ -308,5 +323,5 @@ try{
  $('import-unit').onchange=async e=>{try{const file=e.target.files?.[0];if(!file)return;if(file.size>512*1024)throw Error('Файл превышает 512 КБ');const raw=JSON.parse(await file.text());if(raw.anatomy&&raw.behavior){if(raw.schemaVersion!==1)throw Error('Неизвестная версия пакета');installDraft(raw.anatomy,raw.behavior);}else installDraft(raw,JSON.parse($('behavior-json').value));}catch(error){$('author-status').textContent='Ошибка импорта: '+String(error.message??error);}finally{e.target.value='';}};
  addEventListener('pagehide',()=>{clearFall();clearVisualModel();});
  await load(select.value,catalog.units[select.value]);
- registerEditorSession({camera:editorView.getState,restoreCamera:value=>{editorView.setState(value);cameraView();},segment:()=>joint.value,selectSegment:id=>{if(unit?.anatomy.get(id)){joint.value=id;controls();segmentDraft();redraw();}},mirror:()=>$('mirror-edit').checked,setMirror:value=>{$('mirror-edit').checked=!!value;},modified:()=>!!unit&&JSON.stringify(unit.document)!==stockAnatomy});
+ registerEditorSession({unit:()=>select.value,camera:editorView.getState,restoreCamera:value=>{editorView.setState(value);cameraView();},segment:()=>joint.value,selectSegment:id=>{if(unit?.anatomy.get(id)){joint.value=id;controls();segmentDraft();redraw();}},mirror:()=>$('mirror-edit').checked,setMirror:value=>{$('mirror-edit').checked=!!value;},modified:()=>!!unit&&JSON.stringify(unit.document)!==stockAnatomy,selectionProjection:()=>{if(!gizmo?.object)return null;const center=gizmoTarget.getWorldPosition(new T.Vector3()),factor=camera.isOrthographicCamera?(camera.top-camera.bottom)/camera.zoom:center.distanceTo(camera.position)*Math.min(1.9*Math.tan(Math.PI*camera.fov/360)/camera.zoom,7);const point=center.clone().add(new T.Vector3(factor*gizmo.size/4*.35,0,0)).project(camera);return {x:(point.x+1)*viewport.clientWidth/2,y:(1-point.y)*viewport.clientHeight/2};},selectionPose:()=>{const p=(gizmoPreview?.simulation??simulation)?.snapshot().segments.find(p=>p.id===joint.value);return p?{a:p.a,b:p.b,preview:!!gizmoPreview}:null;}});
 }catch(error){report(error);}

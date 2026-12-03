@@ -30,7 +30,7 @@ const requestedUnit=new URLSearchParams(location.search).get('unit'),unitType=BO
 const scope=element('unit-pose-scope'),unitLabels=['Громила','Длиннотелый','Многорукий','Многоногий','Длинный многорукий','Длинный многоногий'];
 scope.replaceChildren(new Option('Обычный пациент',''),...BOSS_POSE_TYPES.map((id,i)=>new Option(unitLabels[i],id)));scope.value=unitType??'';
 scope.onchange=()=>{const url=new URL(location.href);if(scope.value)url.searchParams.set('unit',scope.value);else url.searchParams.delete('unit');url.searchParams.set('pose',poseSelect.value);location.href=url.href;};
-if(unitType){const hint=element('unit-pose-hint'),link=document.createElement('a');hint.hidden=false;hint.textContent='Полная анатомия P4: базовые позы и дополнительные суставы. Изменение структуры: ';link.href='./editor.html?tab=anatomy&unit='+encodeURIComponent(unitType);link.target=embeddedEditor()?'_top':'_self';link.textContent='стенд анатомии';hint.append(link);}
+if(unitType){const hint=element('unit-pose-hint'),link=document.createElement('a');hint.hidden=false;hint.textContent='Полная анатомия P4: базовые позы и дополнительные суставы. Изменение структуры: ';link.href='./editor.html?tab=anatomy&unit='+encodeURIComponent(unitType);link.target='_self';if(embeddedEditor()){link.removeAttribute('href');link.textContent='вкладка «Анатомия»';}link.textContent='стенд анатомии';hint.append(link);}
 const enabled=element('enabled'),lengthInput=element('length'),radius=element('radius');
 const workspace=element('viewport'),referenceGeometry=element('reference-geometry');
 const colliderRadius=element('collider-radius'),colliderLength=element('collider-length');
@@ -535,6 +535,6 @@ refresh();
 for(const tab of tabs)tab.disabled=false;
 poseSelect.disabled=false;scope.disabled=false;
 workspace.dataset.state='ready';
-registerEditorSession({camera:editorView.getState,restoreCamera:value=>{editorView.setState(value);draw();},segment:()=>segmentSelect.value,selectSegment:id=>{if([...segmentSelect.options].some(o=>o.value===id)){segmentSelect.value=id;refresh();}},mirror:()=>element('mirror-edit').checked,setMirror:value=>{element('mirror-edit').checked=!!value;}});
+registerEditorSession({unit:()=>unitType??'basic',camera:editorView.getState,restoreCamera:value=>{editorView.setState(value);draw();},segment:()=>segmentSelect.value,selectSegment:id=>{if([...segmentSelect.options].some(o=>o.value===id)){segmentSelect.value=id;refresh();}},mirror:()=>element('mirror-edit').checked,setMirror:value=>{element('mirror-edit').checked=!!value;}});
 if(status.textContent==='Загрузка редактора…')status.textContent='Правки сохраняются в этом браузере.';
 else if(status.textContent==='Загрузка исходной позы. Черновик недоступен.')status.textContent='Исходная поза загружена. Черновик недоступен.';

@@ -16,10 +16,10 @@ function updateNotice(){
  notice.textContent=mode==='poses'&&a?.modified?.()?'Анатомия изменена в стенде: боевые позы используют анатомию каталога, пока ресурс не обновлён.':'';
 }
 function sync(frame){
- const s=session(frame);if(!s||frame.hidden)return;
+ const s=session(frame);if(!s||frame.hidden||s.unit()!==frame.dataset.unit||frame.dataset.synced===frame.dataset.unit)return;
  if(camera)s.restoreCamera(camera);
  if(selection)s.selectSegment(selection);
- s.setMirror(mirror);updateNotice();
+ s.setMirror(mirror);frame.dataset.synced=frame.dataset.unit;updateNotice();
 }
 function open(next,{rememberCurrent=true}={}){
  if(rememberCurrent)remember();
@@ -28,7 +28,7 @@ function open(next,{rememberCurrent=true}={}){
   const button=$('workspace-'+m),active=m===mode;
   button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;frames[m].hidden=!active;
  }
- const frame=frames[mode],unit=select.value;
+ const frame=frames[mode],unit=select.value;delete frame.dataset.synced;
  if(frame.dataset.unit!==unit){
   frame.dataset.unit=unit;
   const url=new URL(mode==='anatomy'?'./unit-rig.html':'./pose-editor.html',location.href);
@@ -57,7 +57,7 @@ select.onchange=()=>{
  }
  remember();selection=null;
  // Unload the previous entity in both modes, not the current entity on tab switches.
- for(const frame of Object.values(frames))if(frame.dataset.unit!==select.value){frame.removeAttribute('src');delete frame.dataset.unit;}
+ for(const frame of Object.values(frames))if(frame.dataset.unit!==select.value){frame.removeAttribute('src');delete frame.dataset.unit;delete frame.dataset.synced;}
  open(mode,{rememberCurrent:false});
 };
 window.addEventListener('message',e=>{

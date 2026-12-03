@@ -13,11 +13,11 @@ textarea{font:12px monospace;resize:vertical;background:#202d28;color:inherit;bo
 <p id="rig-state" role="status" data-state="loading">Загрузка…</p>
 <p id="rig-summary"></p><p id="capability-status" class="hint"></p>
 <details><summary>GLB: проверка и предпросмотр</summary><button id="check-model">Проверить модель из каталога</button><label>Локальный GLB<input id="import-model" type="file" accept=".glb,model/gltf-binary"></label><label><input id="model-preview" type="checkbox" disabled> Показывать совместимую модель</label><p id="model-status" role="status">Капсулы: GLB не проверен</p><p class="hint">Требуются точные segment_id и bone_a_blender, bone_b_blender, bone_length_m, radius_m. Жёсткие сегменты сохраняют свою ориентацию при падении и отделении. Skinned mesh не поддерживается.</p></details>
-<label>Обзор <output id="view-value">35°</output><input id="view" type="range" min="-180" max="180" value="35"></label>
+<label class="embedded-hide">Обзор <output id="view-value">35°</output><input id="view" type="range" min="-180" max="180" value="35"></label>
 <label>Сустав<select id="joint"></select></label><div class="actions"><button id="translate" aria-pressed="true">Переместить</button><button id="rotate" aria-pressed="false">Повернуть</button></div><p id="gizmo-status" class="hint" role="status">Перетащите стрелку или плоскость гизмо. Корень задаёт начало координат; перемещаются дочерние кости.</p><button id="restore-unit" disabled>Восстановить существо / выйти из диагностики</button>
 <div id="angles"></div><button id="reset-pose" disabled>Нейтральная поза</button>
 <p id="base-pose-nav" class="embedded-hide" hidden><a id="base-pose-link" href="./pose-editor.html">Боевые позы базового скелета</a></p>
-<details id="extension-pose-editor" hidden><summary>Позы дополнительных суставов</summary><p class="hint">Локальные поправки к позам P4, в градусах. Предпросмотр на нейтральном риге; в бою IK сохраняет реальные опоры и достижимость удара. Для стойки изменения ног задают предпочтительные следующие точки шага; не перемещают уже опорные стопы.</p>
+<details id="extension-pose-editor" class="embedded-hide" hidden><summary>Позы дополнительных суставов</summary><p class="hint">Локальные поправки к позам P4, в градусах. Предпросмотр на нейтральном риге; в бою IK сохраняет реальные опоры и достижимость удара. Для стойки изменения ног задают предпочтительные следующие точки шага; не перемещают уже опорные стопы.</p>
 <label>Поза<select id="extension-slot"></select></label><label>Дополнительный сустав<select id="extension-joint"></select></label><div id="extension-angles"></div><button id="extension-preview">Предпросмотр</button><button id="extension-exit">Вернуться к диагностике</button><button id="extension-reset-slot">Сбросить выбранную позу</button><button id="extension-save">Сохранить для игры</button><button id="extension-export">Экспорт поправок JSON</button><label>Импорт поправок<input id="extension-import" type="file" accept=".json,application/json"></label><p id="extension-status" role="status"></p></details>
 <details id="authoring"><summary>Редактор анатомии и поведения</summary>
 <p class="hint">Изменения применяются к текущему стенду и сбрасывают бой/повреждения. Для нового существа смените id и model в JSON. Экспортируйте файлы рядом с моделью; каталог репозитория не перезаписывается браузером.</p>
@@ -29,7 +29,7 @@ textarea{font:12px monospace;resize:vertical;background:#202d28;color:inherit;bo
 <label>Анатомия (JSON, углы в радианах)<textarea id="anatomy-json" rows="12" spellcheck="false"></textarea></label><label>Поведение (JSON)<textarea id="behavior-json" rows="8" spellcheck="false"></textarea></label>
 <button id="apply-anatomy">Проверить и применить JSON</button><label>Импорт anatomy.json или пакета<input id="import-unit" type="file" accept=".json,application/json"></label><button id="export-anatomy">Экспорт anatomy.json</button><button id="export-behavior">Экспорт behavior.json</button><button id="export-bundle">Экспорт пакета</button><p id="author-status" role="status"></p>
 <p class="hint">Произвольные сложные изменения цепочек также доступны через JSON. Валидная анатомия не гарантирует поддержку произвольной топологии текущим IK ходьбы или атак.</p></details>
-<h2>Опоры и повреждения</h2>
+<details id="rig-diagnostics" open><summary>Диагностика физики</summary><h2>Опоры и повреждения</h2>
 <label><input type="checkbox" id="show-support" checked> Центр массы и область опоры</label>
 <p id="support-summary"></p><p id="unit-health"></p><p id="segment-health"></p>
 <button id="hit-one" disabled>Повреждение 1 HP</button>
@@ -48,4 +48,4 @@ textarea{font:12px monospace;resize:vertical;background:#202d28;color:inherit;bo
 <p id="damage-feedback" role="status"></p>
 <p class="hint">Ручная поза: фиксированная высота корпуса. Ходьба: предварительный перенос веса, затем подъём стопы и шаг по ровному полу. Отрицательный прогноз запаса означает риск потери опоры. При включённой автоматике потеря сознания запускает ragdoll сразу; длительная нехватка опор или отрицательный фактический запас устойчивости — после задержки. Ручной запуск также доступен. Физические сегменты падают под действием гравитации на ровный пол. Для повторной ходьбы восстановите существо. Изменение угла или сброс позы возвращает к ручной позе в начале координат, сохраняя повреждения. Время развития повреждений можно продвигать отдельно.</p>
 <p class="hint">Зелёный — выбранный сегмент, оранжевые линии — кости. Голубая линия — проекция центра массы и граница опорной области. Пределы углов загружены из JSON.</p>
-</aside></main><script type="module" src="./unit-rig.js"></script></body></html>
+</details></aside></main><script type="module" src="./unit-rig.js"></script></body></html>
