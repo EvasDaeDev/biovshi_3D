@@ -55,7 +55,7 @@ import { MOVEMENT,HORROR_MOVEMENT,patientDriveSpeed } from './rig/movement-timin
 import { mobilityFor } from './rig/mobility.js';
 import { expandLegacyTorso } from './rig/anatomy.js';
 import {actorAnatomyResolver} from './session/actor-anatomy.js';
-import type {CompiledUnitAnatomy} from './session/unit-anatomy.js';
+import type {CompiledUnitAnatomy,UnitAnatomyDocument} from './session/unit-anatomy.js';
 import { TerrainMounds, type Mound } from './collision/terrain.js';
 import { createGradeContact } from './collision/grade-contact.js';
 import { gradeHeight,validateGradeSurface,type GradeSurface } from './arena/graded-surface.js';
@@ -151,6 +151,7 @@ export class LabSimulationCore implements SimulationCore {
     const graded=validateGradeSurface(config.gradedSurface??[]);
     const ids = new Set<number>();
     const resolveAnatomy=actorAnatomyResolver();
+    const publishedCache=new Map<UnitAnatomyDocument,CompiledUnitAnatomy>();
     const actors = config.fighters.map(f => {
       if (!Number.isInteger(f.id) || f.id < 0 || f.id > 0xffffffff || ids.has(f.id))
         throw new RangeError('Invalid or duplicate fighter ID');
@@ -161,7 +162,8 @@ export class LabSimulationCore implements SimulationCore {
       if (new Set(f.segmentIds).size !== f.segmentIds.length || f.segmentIds.some(s => !s))
         throw new RangeError('Invalid segment IDs');
       const motion=resolveMotion(f);
-      const published=f.publishedAnatomy?validatePublishedAnatomy(f.publishedAnatomy,publishedBaseline((f.bossTactics?f.unitType:'basic') as PublishedType,f.spineExtension)):undefined;
+      let published=f.publishedAnatomy?publishedCache.get(f.publishedAnatomy):undefined;
+      if(f.publishedAnatomy&&!published){published=validatePublishedAnatomy(f.publishedAnatomy,publishedBaseline((f.bossTactics?f.unitType:'basic') as PublishedType,f.spineExtension));publishedCache.set(f.publishedAnatomy,published);}
       if(published&&(!motion.authored?.stalk||!config.combatEnabled||!config.tacticalCombat||config.labContactFracture))throw Error('Published anatomy requires native P4 combat');
       const stockSpine=f.spineExtension&&f.unitAnatomy?compileSpineExtension(f.unitAnatomy,f.spineExtension):undefined;
       const spine=stockSpine&&published?publishedSpine(stockSpine,published):stockSpine;

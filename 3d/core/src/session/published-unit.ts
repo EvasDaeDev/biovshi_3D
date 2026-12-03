@@ -36,8 +36,10 @@ export function validatePublishedAnatomy(raw:unknown,stock:CompiledUnitAnatomy):
   if(p.parent!==old.parent||p.protected!==old.protected||link.parent!==before.parent)reject(p.id,'topology');
   if((p.nominalLength===0)!==(old.nominalLength===0))reject(p.id,'point/axis topology');
   const extraLimb=/^[LR]\.(arm|leg)\.2\./.test(p.id),root=/^[LR]\.(arm|leg)\.2\.(upperArm|upperLeg)$/.test(p.id);
-  if(!root&&!equal(link,before)||root&&link.childT!==before.childT)reject(p.id,'attachment (only extra limb root supports custom sockets)');
-  if(!extraLimb&&!equal(unit.joints.get(p.id),stock.joints.get(p.id)))reject(p.id,'bind/limits (native P4 joints)');
+  const sameSocket=link.parentT===before.parentT&&link.childT===before.childT&&equal(link.offset??[0,0,0],before.offset??[0,0,0]);
+  if(!root&&!sameSocket||root&&link.childT!==before.childT)reject(p.id,'attachment (only extra limb root supports custom sockets)');
+  const joint=unit.joints.get(p.id)!,oldJoint=stock.joints.get(p.id)!;
+  if(!extraLimb&&(p.id.startsWith('abdomen.ext.')?!equal(joint.bind,oldJoint.bind):!equal(joint,oldJoint)))reject(p.id,'bind/limits (native P4 joints)');
   if(!equal(unit.damage.get(p.id)!.sever,stock.damage.get(p.id)!.sever)||unit.damage.isVital(p.id)!==stock.damage.isVital(p.id)||unit.damage.isFailure(p.id)!==stock.damage.isFailure(p.id))reject(p.id,'damage topology');
  }
  if(unit.damage.criticalDamage!==stock.damage.criticalDamage)reject(b.id,'critical damage');
@@ -62,7 +64,8 @@ export function withPublishedDimensions(poses:PoseDocument,unit:CompiledUnitAnat
 export function publishedSpine(spine:SpineExtension,unit:CompiledUnitAnatomy):SpineExtension{
  const doc=spine.unit.document;
  const segments=doc.segments.map(p=>({...p,nominalLength:unit.anatomy.get(p.id)!.nominalLength,radius:unit.anatomy.get(p.id)!.radius}));
- return {...spine,unit:compileUnitAnatomy({...doc,segments})};
+ const joints=doc.joints.map(j=>unit.joints.get(j.id)!);
+ return {...spine,unit:compileUnitAnatomy({...doc,segments,joints})};
 }
 export function compilePublishedUnit(type:PublishedType,value:unknown,spec?:BossVariantSpec){
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Invalid published unit');
@@ -71,7 +74,7 @@ export function compilePublishedUnit(type:PublishedType,value:unknown,spec?:Boss
  const stock=publishedBaseline(type,spec),unit=validatePublishedAnatomy(raw.anatomy,stock);
  const behavior=compileUnitCombatProfile(raw.behavior),poses=readPoseDocument(raw.poses);
  if(Object.values(poses.slots).some(parts=>parts.some(p=>!p.enabled)))reject(type,'disabled base pose segment');
- if(!poses.slots.tPose)reject(type,'missing tPose');
+ if(!poses.slots.tPose||!poses.slots.stalk)reject(type,'missing tPose or stalk');
  withPublishedDimensions(poses,unit,stock);
  const extensionPoses=raw.extensionPoses==null?undefined:compileExtensionPose(raw.extensionPoses,type,unit).document;
  if(extensionPoses&&Object.keys(extensionPoses.slots).length&&!unit.anatomy.segments.some(p=>!standardIds.has(p.id)))reject(type,'extension poses');

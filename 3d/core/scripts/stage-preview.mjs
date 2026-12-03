@@ -1,3 +1,6 @@
+import {LabSimulationCore,createAuthoredCombatConfig,FIXED_DT} from '../dist/index.js';
+import {loadP4BossRoster} from '../../lab-next/p4-boss-roster.js';
+import {resolvePublishedRound} from '../../lab-next/published-units.js';
 import {compilePublishedUnit,PUBLISHED_TYPES} from '../dist/session/published-unit.js';
 import {cp,mkdir,readFile,writeFile,rm,readdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -47,6 +50,29 @@ await cp(resolve(core,'dist'),resolve(site,'3d/core/dist'),{recursive:true});
 // asset before computing the content-addressed release. Never ship v1 runtime.
 const catalog=await buildLocationCatalog();
 await writeFile(resolve(lab,'location-catalog.json'),JSON.stringify(catalog));
+// Validate the actual native round path, not only the JSON shape. No local
+// browser data, no synthetic alternate combat controller. Stock releases
+// without authored packages do not incur the additional simulation.
+if(Object.keys(unitCatalog.published).length){
+ const roster=await loadP4BossRoster(async path=>JSON.parse(await readFile(resolve(unitDir,path),'utf8')));
+ for(const type of Object.keys(unitCatalog.published)){
+  const cfg=createAuthoredCombatConfig(7,catalog.ring,2),fighters=type==='basic'?cfg.fighters:[cfg.fighters[0],roster.fighter(cfg.fighters[1],cfg.patientScale,type,true)];
+  const resolved=resolvePublishedRound({...cfg,fighters},catalog.ring.patientPoses,roster,{getItem:()=>null},'stock',cfg.patientScale);
+  const c=new LabSimulationCore();
+  try{
+   c.initialize({...cfg,fighters:resolved.fighters,patientPoses:resolved.patientPoses});
+   for(let i=0;i<120;i++){
+    c.step(FIXED_DT,{commands:[]});c.drainEvents();
+    if(i%30===0||i===119){
+     const snapshot=c.getSnapshot();
+     for(const parts of snapshot.rigSegments)for(const p of parts)if(![...p.a,...p.b,p.radius].every(Number.isFinite))throw Error('Non-finite published rig: '+type+' / '+p.id);
+    }
+   }
+   console.log('Published native round validated:',type);
+  }catch(error){throw new Error('Published unit combat check failed: '+type,{cause:error});}
+  finally{c.dispose();}
+ }
+}
 const modelDir=resolve(lab,'models/patients');
 await mkdir(modelDir,{recursive:true});
 const modelFiles=await readdir(modelDir,{withFileTypes:true});

@@ -14,10 +14,11 @@ const {ring}=await buildLocationCatalog(),poses=ring.patientPoses;
 test('published ordinary unit changes physical capsule and HP without localStorage',()=>{
  const stock=publishedBaseline('basic'),anatomy=structuredClone(stock.document);
  anatomy.damage.hp['L.upperArm']=8;
- anatomy.segments.find(p=>p.id==='L.upperArm').collider={radius:.15,length:.2};
+ const arm=anatomy.segments.find(p=>p.id==='L.upperArm');arm.nominalLength=.42;arm.collider={radius:.15,length:.2};
  const publication=compilePublishedUnit('basic',{schemaVersion:1,unitType:'basic',anatomy,behavior:DEFAULT_UNIT_COMBAT_PROFILE,poses});
  const fitted=withPublishedDimensions(poses,publication.unit,stock);
  assert.equal(fitted.slots.tPose.find(p=>p.id==='L.upperArm').collider.radius,.15*PATIENT_SCALE);
+ assert.equal(fitted.slots.tPose.find(p=>p.id==='L.upperArm').length,.42*PATIENT_SCALE);
  const c=new LabSimulationCore(),cfg=createAuthoredCombatConfig(7,ring,2);
  try{
   const storage={getItem(){throw Error('Published defaults must not read localStorage');}};
@@ -25,6 +26,7 @@ test('published ordinary unit changes physical capsule and HP without localStora
   c.initialize({...cfg,fighters:resolved.fighters,patientPoses:resolved.patientPoses});
   c.step(FIXED_DT,{commands:[]});const s=c.getSnapshot(),p=s.rigSegments[0].find(p=>p.id==='L.upperArm');
   assert.ok(Math.abs(p.collider.radius-.15*cfg.patientScale)<1e-8);
+  assert.ok(Math.abs(Math.hypot(...p.a.map((v,i)=>v-p.b[i]))-.42*cfg.patientScale)<1e-7);
   assert.equal(s.health[0].segments.find(p=>p.id==='L.upperArm').maxHp,8);
  }finally{c.dispose();}
 });
