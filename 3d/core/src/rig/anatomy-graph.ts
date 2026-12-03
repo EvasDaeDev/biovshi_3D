@@ -6,6 +6,8 @@ export interface AnatomySegment {
  readonly parent:string|null;
  readonly radius:number;
  readonly nominalLength:number;
+ /** Optional capsule dimensions, centred on the unchanged skeletal axis. */
+ readonly collider?:{readonly radius:number;readonly length:number};
  readonly protected:boolean;
 }
 
@@ -23,7 +25,9 @@ export class AnatomyGraph {
    if(!Number.isFinite(raw.radius)||raw.radius<=0||!Number.isFinite(raw.nominalLength)||raw.nominalLength<0||typeof raw.protected!=='boolean')
     throw Error('Invalid anatomy dimensions or protection: '+raw.id);
    if(raw.parent!==null&&typeof raw.parent!=='string')throw Error('Invalid anatomy parent: '+raw.id);
-   const part=Object.freeze({...raw});
+   const c=raw.collider;
+   if(c!==undefined&&(!c||typeof c!=='object'||!Number.isFinite(c.radius)||c.radius<=0||c.radius>1||!Number.isFinite(c.length)||c.length<0||c.length>3||(raw.nominalLength===0&&c.length!==0)))throw Error('Invalid segment collider: '+raw.id);
+   const part=Object.freeze({...raw,...(c?{collider:Object.freeze({...c})}:{})});
    this.byId.set(part.id,part);
    if(part.parent===null)roots.push(part.id);
   }

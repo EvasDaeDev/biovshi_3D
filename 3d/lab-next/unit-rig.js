@@ -1,3 +1,4 @@
+import {physicalCapsule} from '../core/dist/rig/shared-anatomy.js';
 import {pairNumber,anglePair} from './editor-number.js';
 import {editDimension} from './segment-dimensions.js';
 import {createParentOverlay,parentRelation} from './editor-parent-link.js';
@@ -103,14 +104,17 @@ function redraw(){
   const all=[...parts,...remains.flatMap(b=>b.parts)],useModel=rigidModel&&$('model-preview').checked;
   if(useModel&&$('show-geometry').checked)group.add(rigidModel.create(p,[0,0,-1],p.id===joint.value,all,unit.document.visualDimensions?.[p.id]));
   const a=new T.Vector3(...p.a),b=new T.Vector3(...p.b),axis=b.clone().sub(a),length=axis.length();
-  const geometry=length>1e-8?new T.CapsuleGeometry(p.radius,length,6,12):new T.SphereGeometry(p.radius,16,12);
+  const visual=unit.document.visualDimensions?.[p.id],vr=visual?.radius??p.radius,vl=visual?.length??length;
+  const geometry=vl>1e-8?new T.CapsuleGeometry(vr,vl,6,12):new T.SphereGeometry(vr,16,12);
   const material=new T.MeshStandardMaterial({color:detachedIds.has(p.id)?0x777e76:p.id===joint.value?0xb5eda0:0xb1c6bd,roughness:.55});
   const mesh=new T.Mesh(geometry,material);mesh.position.copy(a).add(b).multiplyScalar(.5);
   if(length>1e-8)mesh.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis.normalize());
   mesh.userData.segmentId=p.id;if(!useModel&&$('show-geometry').checked)group.add(mesh);
   if($('show-colliders').checked){
-   const outline=new T.LineSegments(new T.WireframeGeometry(geometry),new T.LineBasicMaterial({color:0x63d6ef,transparent:true,opacity:p.id===joint.value ? .94 : .38,depthTest:false}));
-   outline.position.copy(mesh.position);outline.quaternion.copy(mesh.quaternion);outline.userData.segmentId=p.id;outline.renderOrder=2;group.add(outline);
+   const cap=physicalCapsule(p),ca=new T.Vector3(...cap.a),cb=new T.Vector3(...cap.b),axis=cb.clone().sub(ca),length=axis.length();
+   const shape=length>1e-8?new T.CapsuleGeometry(cap.radius,length,6,12):new T.SphereGeometry(cap.radius,16,12);
+   const outline=new T.LineSegments(new T.WireframeGeometry(shape),new T.LineBasicMaterial({color:0x63d6ef,transparent:true,opacity:p.id===joint.value ? .94 : .38,depthTest:false}));shape.dispose();
+   outline.position.copy(ca).lerp(cb,.5);if(length>1e-8)outline.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis.normalize());outline.userData.segmentId=p.id;outline.renderOrder=2;group.add(outline);
   }
   if(!mesh.parent){geometry.dispose();material.dispose();}
   if($('show-bones').checked&&length>1e-8){const bone=new T.Line(new T.BufferGeometry().setFromPoints([a,b]),new T.LineBasicMaterial({color:0xffbc72,depthTest:false}));bone.renderOrder=3;bone.userData.segmentId=p.id;group.add(bone);}
@@ -172,12 +176,13 @@ function syncDimensions(skip=null){
  if(!unit)return;
  const id=joint.value,p=unit.anatomy.get(id),visual=unit.document.visualDimensions?.[id];
  if(!p)return;
- const values={'author-radius':p.radius,'author-length':p.nominalLength,'author-hp':unit.damage.get(id).maxHp,'visual-radius':visual?.radius??p.radius,'visual-length':visual?.length??p.nominalLength};
+ const values={'author-radius':p.collider?.radius??p.radius,'collider-axis':p.collider?.length??p.nominalLength,'author-length':p.nominalLength,'author-hp':unit.damage.get(id).maxHp,'visual-radius':visual?.radius??p.radius,'visual-length':visual?.length??p.nominalLength};
  for(const [id,value] of Object.entries(values))if(id!==skip)dimensionControls.get(id)?.set(value);
  $('visual-length').disabled=$('visual-length-range').disabled=p.nominalLength===0;
+ $('collider-axis').disabled=$('collider-axis-range').disabled=p.nominalLength===0;
  $('author-hp-range').max=String(Math.max(100,values['author-hp']));
  $('reset-visual-size').disabled=!visual;
- $('visual-size-hint').textContent=visual?'Независимые размеры GLB. Физические размеры не изменяются.':'GLB следует размерам коллайдера; измените визуальный размер для независимой настройки.';
+ $('visual-size-hint').textContent=visual?'Независимые размеры GLB. Физические размеры не изменяются.':'GLB использует базовые размеры кости, а не размеры физического коллайдера.';
 }
 function applyDimensionDocument(doc,key,skip=null){
  const before=editSnapshot(),next=compileUnitDraft(doc,profile);
@@ -194,7 +199,7 @@ function applyDimensionDocument(doc,key,skip=null){
  return true;
 }
 function setupDimensions(){
- for(const [id,field] of Object.entries({'author-radius':'radius','author-length':'nominalLength','author-hp':'hp','visual-radius':'visualRadius','visual-length':'visualLength'})){
+ for(const [id,field] of Object.entries({'author-radius':'colliderRadius','collider-axis':'colliderLength','author-length':'nominalLength','author-hp':'hp','visual-radius':'visualRadius','visual-length':'visualLength'})){
   const number=$(id),range=$(id+'-range');
   dimensionControls.set(id,pairNumber(number,range,{onValue:value=>{
    if(!unit)return false;
@@ -340,7 +345,7 @@ try{
  $('apply-anatomy').onclick=()=>authorAction(()=>{const d=readDraft();installDraft(d.anatomy,d.behavior);});
  $('apply-segment').onclick=()=>authorAction(()=>{
  const d=readDraft(),id=joint.value,num=id=>{const v=$(id).value.trim();if(!v)throw Error('Пустое числовое поле');return Number(v);};
- const patch={radius:num('author-radius'),nominalLength:num('author-length'),hp:num('author-hp'),meshKey:$('author-mesh-key').value,protected:$('author-protected').checked,offset:vector('author-offset'),bind:vector('author-bind',Math.PI/180),min:vector('author-min',Math.PI/180),max:vector('author-max',Math.PI/180)};
+ const patch={radius:unit.anatomy.get(id).radius,nominalLength:unit.anatomy.get(id).nominalLength,hp:num('author-hp'),meshKey:$('author-mesh-key').value,protected:$('author-protected').checked,offset:vector('author-offset'),bind:vector('author-bind',Math.PI/180),min:vector('author-min',Math.PI/180),max:vector('author-max',Math.PI/180)};
  let next=editUnitSegment(d.anatomy,id,patch);const other=oppositeSegment(id);
  if($('mirror-edit').checked&&other&&unit.anatomy.get(other)){
   const old=d.anatomy.segments.find(p=>p.id===id),peer=d.anatomy.segments.find(p=>p.id===other),oldLink=d.anatomy.transforms.find(p=>p.id===id),peerLink=d.anatomy.transforms.find(p=>p.id===other),oldJoint=d.anatomy.joints.find(p=>p.id===id),peerJoint=d.anatomy.joints.find(p=>p.id===other);
@@ -369,5 +374,5 @@ try{
  $('import-unit').onchange=async e=>{try{const file=e.target.files?.[0];if(!file)return;if(file.size>512*1024)throw Error('Файл превышает 512 КБ');const raw=JSON.parse(await file.text());if(raw.anatomy&&raw.behavior){if(raw.schemaVersion!==1)throw Error('Неизвестная версия пакета');installDraft(raw.anatomy,raw.behavior);}else installDraft(raw,JSON.parse($('behavior-json').value));}catch(error){$('author-status').textContent='Ошибка импорта: '+String(error.message??error);}finally{e.target.value='';}};
  addEventListener('pagehide',()=>{clearFall();clearVisualModel();});
  await load(select.value,catalog.units[select.value]);
- registerEditorSession({unit:()=>select.value,camera:editorView.getState,restoreCamera:value=>{editorView.setState(value);cameraView();},segment:()=>joint.value,selectSegment:id=>{if(unit?.anatomy.get(id)){joint.value=id;controls();segmentDraft();redraw();}},mirror:()=>$('mirror-edit').checked,setMirror:value=>{$('mirror-edit').checked=!!value;},parentVisible:()=>$('show-parent').checked,setParentVisible:value=>{$('show-parent').checked=!!value;redraw();},modified:()=>!!unit&&JSON.stringify(unit.document)!==stockAnatomy,selectionProjection:()=>{if(!gizmo?.object)return null;const center=gizmoTarget.getWorldPosition(new T.Vector3()),factor=camera.isOrthographicCamera?(camera.top-camera.bottom)/camera.zoom:center.distanceTo(camera.position)*Math.min(1.9*Math.tan(Math.PI*camera.fov/360)/camera.zoom,7);const point=center.clone().add(new T.Vector3(factor*gizmo.size/4*.35,0,0)).project(camera);return {x:(point.x+1)*viewport.clientWidth/2,y:(1-point.y)*viewport.clientHeight/2};},selectionPose:()=>{const p=(gizmoPreview?.simulation??simulation)?.snapshot().segments.find(p=>p.id===joint.value);return p?{a:p.a,b:p.b,preview:!!gizmoPreview}:null;}});
+ registerEditorSession({unit:()=>select.value,camera:editorView.getState,restoreCamera:value=>{editorView.setState(value);cameraView();},segment:()=>joint.value,selectSegment:id=>{if(unit?.anatomy.get(id)){joint.value=id;controls();segmentDraft();redraw();}},mirror:()=>$('mirror-edit').checked,setMirror:value=>{$('mirror-edit').checked=!!value;},parentVisible:()=>$('show-parent').checked,setParentVisible:value=>{$('show-parent').checked=!!value;redraw();},modified:()=>!!unit&&JSON.stringify(unit.document)!==stockAnatomy,selectionProjection:()=>{if(!gizmo?.object)return null;const center=gizmoTarget.getWorldPosition(new T.Vector3()),factor=camera.isOrthographicCamera?(camera.top-camera.bottom)/camera.zoom:center.distanceTo(camera.position)*Math.min(1.9*Math.tan(Math.PI*camera.fov/360)/camera.zoom,7);const point=center.clone().add(new T.Vector3(factor*gizmo.size/4*.35,0,0)).project(camera);return {x:(point.x+1)*viewport.clientWidth/2,y:(1-point.y)*viewport.clientHeight/2};},selectionPose:()=>{const p=(gizmoPreview?.simulation??simulation)?.snapshot().segments.find(p=>p.id===joint.value);return p?{a:p.a,b:p.b,collider:physicalCapsule(p),preview:!!gizmoPreview}:null;}});
 }catch(error){report(error);}

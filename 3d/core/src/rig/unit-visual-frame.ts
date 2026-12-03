@@ -39,7 +39,8 @@ export function unitVisualPose(unit:CompiledUnitAnatomy,pose:readonly PhysicsSeg
    else {const prior=old.get(p.id)?.orientation;if(prior){up=rotateAuthored(prior.up,deltaYaw);forward=rotateAuthored(prior.forward,deltaYaw);}}
   }
   const f=boneFrame([0,0,0],up,forward);
-  out.set(p.id,{...p,orientation:{up:f.y,forward:f.z}});
+  const collider=unit.anatomy.get(p.id)?.collider;
+  out.set(p.id,{...p,...(collider?{collider}:{}),orientation:{up:f.y,forward:f.z}});
  }
  return [...out.values()];
 }

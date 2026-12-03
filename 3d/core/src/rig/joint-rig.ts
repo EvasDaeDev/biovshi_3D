@@ -118,7 +118,7 @@ export class JointRig {
    }
    const a=add(pivot,mul(basis.y,-part.nominalLength*link.childT));
    const b=add(pivot,mul(basis.y,part.nominalLength*(1-link.childT)));
-   parts.set(def.id,{id:def.id,a,b,radius:part.radius});
+   parts.set(def.id,{id:def.id,a,b,radius:part.radius,...(part.collider?{collider:part.collider}:{})});
    frames.set(def.id,{pivot,...basis,angles:local});
   }
   return {segments:[...parts.values()],frames};
