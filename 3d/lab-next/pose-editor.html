@@ -55,6 +55,11 @@
    <h2>Положение</h2><div class="actions"><button id="translate" aria-pressed="true">Переместить</button><button id="rotate" aria-pressed="false">Повернуть</button><button id="ik" aria-pressed="false">ИК</button></div>
    <p class="hint" id="coord-hint">Координаты в метрах. Направление задаёт ось капсулы, соединения восстанавливаются по скелету.</p>
    <div id="coords"></div>
+   <section id="extra-pose-fields" hidden>
+    <p class="hint">Дополнительный сустав: локальное вращение P4, в градусах. Т-поза задаётся в редакторе анатомии.</p>
+    <div id="extra-pose-angles" class="size"></div>
+    <div class="actions"><button id="extra-export">Экспорт дополнительных поз</button><label class="button" for="extra-import">Импорт дополнительных поз</label><input id="extra-import" type="file" accept=".json,application/json" hidden></div>
+   </section>
    <div class="actions"><button id="reset-pose">Сбросить позу</button></div>
    </section>
    <section id="panel-effects" role="tabpanel" aria-labelledby="tab-effects" hidden>

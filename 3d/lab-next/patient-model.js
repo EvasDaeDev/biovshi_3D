@@ -144,6 +144,11 @@ async function loadFile(file,meshKeys=[]){
  const gltf=await new GLTFLoader().loadAsync(new URL(file,directory).href);
  return preparePatientModel(gltf.scene,meshKeys);
 }
+// Load precisely the selected unit, never silently substitute the patient.
+export async function loadEditorUnitModel(unit){
+ try{return await loadFile(unit.document.model,Object.values(unit.document.meshKeys??{}));}
+ catch(error){console.warn('Selected editor GLB unavailable; using primitive visuals.',error);return null;}
+}
 // Keep the editor's existing reference model and fallback intact.
 export async function loadPatientModel(){
  try{
