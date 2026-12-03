@@ -8,8 +8,8 @@ export function towerBossPreview(floor,catalog,seed){
  const launch={arenaId:encounter.arenaId,participants:encounter.participants.length,seed,sessionId:'tower-boss-preview:'+floor+':'+seed,player:0};
  return {encounter,launch};
 }
-export function applyTowerBossPreview(config,encounter,roster){
- if(config.location?.id!==encounter.arenaId||config.seed!==encounter.seed||config.fighters.length!==encounter.participants.length||encounter.participants.length!==4||!config.combatEnabled||!config.tacticalCombat)throw Error('Tower boss preview config mismatch');
+export function applyTowerBossEncounter(config,encounter,roster){
+ if(config.location?.id!==encounter.arenaId||config.seed!==encounter.seed||config.fighters.length!==encounter.participants.length||encounter.participants.length!==4||!config.combatEnabled||!config.tacticalCombat)throw Error('Tower boss encounter config mismatch');
  const bossCount=encounter.participants.filter(p=>p.unitType.startsWith('boss-')).length;
  if(bossCount!==1||encounter.participants[0].id!==0||!encounter.participants[0].player)throw Error('Invalid Tower boss participants');
  return {...config,fighters:config.fighters.map((f,i)=>{
@@ -21,3 +21,6 @@ export function applyTowerBossPreview(config,encounter,roster){
   return {...roster.fighter(native,config.patientScale??1,p.unitType,true),displayName:p.displayName};
  })};
 }
+
+// Compatibility alias for the isolated diagnostic route.
+export const applyTowerBossPreview=applyTowerBossEncounter;

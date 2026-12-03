@@ -18,13 +18,14 @@ test('Tower plan is reproducible and both normal offers use the same fitting are
  }
  assert.equal(seen.size,3);
 });
-test('original boss schedule and variants are represented but cannot launch as normal patients',()=>{
+test('original boss schedule launches four participants in the first cycle only',()=>{
  for(const [index,variant] of ['brute','long','legs','arms','long_legs','long_arms','brute'].entries()){
   const level=(index+1)*5,p=createTowerPlan(level,catalog,index);
   assert.deepEqual(p.options[0].profiles,['boss','basic','basic']);
   assert.equal(p.options[0].bossVariant,variant);assert.equal(bossVariant(level),variant);
   assert.deepEqual(bossStats(level),[3+2*index,3+2*index,3+2*index]);
-  assert.throws(()=>towerMatchLaunch({...newTowerProgress(),level},p,0,'local',1),/boss anatomy/);
+  if(level<=30){const launch=towerMatchLaunch({...newTowerProgress(),level},p,0,'local',1);assert.equal(launch.participants,4);assert.equal(launch.player,0);assert.equal(launch.sessionId,'tower:local:0');}
+  else assert.throws(()=>towerMatchLaunch({...newTowerProgress(),level},p,0,'local',1),/factions/);
  }
  assert.throws(()=>createTowerPlan(5,{small:catalog.small},0),/boss arena/);
 });

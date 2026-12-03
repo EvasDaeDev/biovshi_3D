@@ -1036,6 +1036,16 @@ try{
  await page.locator('#tower-abandon').waitFor({state:'visible'});
  await page.locator('#tower-abandon').click();
  assert.equal(await page.locator('#tower-floor').textContent(),'Этаж 1');
+ // Seed a legal fifth-floor save through the actual domain transitions.
+ await page.evaluate(async ({release,catalog})=>{const {newTowerRun,beginTowerAttempt,finishTowerAttempt}=await import('/releases/'+release+'/3d/core/dist/session/tower-run.js');let run=newTowerRun(catalog,7);for(let i=0;i<4;i++){run=beginTowerAttempt(run,7);run=finishTowerAttempt(run,run.attempt.token,{winnerId:0,elapsedSeconds:1,tick:60,hits:1,detached:0},catalog);}localStorage.setItem('eccepry:3d:tower:v1',JSON.stringify(run));},{release:assetRelease,catalog:locationCatalog});
+ await page.reload();await page.waitForFunction(()=>document.getElementById('tower-start')?.disabled===false);
+ assert.equal(await page.locator('#tower-floor').textContent(),'Этаж 5');assert.equal(await page.locator('#tower-offers input').count(),1);
+ await page.locator('#tower-start').click();await page.waitForFunction(()=>document.getElementById('stats')?.dataset.state==='running');
+ assert.match(await page.locator('#scene-hint').textContent(),/^Башня · этаж 5 · /);
+ assert.equal(await page.locator('#control-patient option').count(),1);
+ await page.keyboard.press('Escape');await page.locator('#audio-settings').waitFor({state:'visible'});await page.locator('#match-exit').click();await page.locator('#tower-abandon').waitFor({state:'visible'});
+ assert.equal(await page.locator('#tower-floor').textContent(),'Этаж 5');await page.locator('#tower-abandon').click();
+ await page.evaluate(()=>localStorage.removeItem('eccepry:3d:tower:v1'));
  await page.goto(base+'/');
  assert.equal(await page.locator('#launch-totalizator').isEnabled(),false);
  assert.equal(await page.locator('canvas').count(),0);

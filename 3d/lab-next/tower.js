@@ -1,5 +1,5 @@
 import {loadArenaCatalog} from './arena-options.js';
-import {towerFloorLabel,isBossFloor} from '../core/dist/session/tower.js';
+import {towerFloorLabel,TOWER_CYCLE_LENGTH} from '../core/dist/session/tower.js';
 import {bossName} from '../core/dist/session/unit-visual.js';
 import {chooseTowerOffer,beginTowerAttempt,launchTowerAttempt,abandonTowerAttempt,restartTowerRun} from '../core/dist/session/tower-run.js';
 import {loadTower,saveTower,randomTowerSeed,TOWER_KEY} from './tower-storage.js';
@@ -24,12 +24,12 @@ function render(){
   label.append(radio,text);field.append(label);
   radio.onchange=()=>{try{run=saveTower(chooseTowerOffer(loadTower(catalog),i));render();}catch(e){error(e);}};
  });
- const blocked=isBossFloor(p.level)||p.level>30;
+ const blocked=p.level>TOWER_CYCLE_LENGTH;
  field.disabled=Boolean(run.attempt)||blocked;
  $('tower-start').disabled=blocked;
  $('tower-start').textContent=run.attempt?'Возобновить попытку':'Начать бой';
  $('tower-abandon').hidden=!run.attempt;$('tower-reset').disabled=false;
- $('tower-status').textContent=blocked?'Этот этаж ожидает реализации нативной механики босса/фракций. Прогресс сохранён.':run.attempt?'Попытка сохранена. Возобновление начинает бой заново с тем же seed.':'Выберите бой. Победа приносит одно очко характеристик.';
+ $('tower-status').textContent=blocked?'Следующий цикл ожидает реализации отношений фракций. Прогресс сохранён.':run.attempt?'Попытка сохранена. Возобновление начинает бой заново с тем же seed.':'Выберите бой. Победа приносит одно очко характеристик.';
 }
 try{run=saveTower(loadTower(catalog));render();}catch(e){error(e);}
 $('tower-form').onsubmit=event=>{

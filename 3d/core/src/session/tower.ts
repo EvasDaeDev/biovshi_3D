@@ -127,12 +127,15 @@ export function nativeProfile(stats:TowerStats):PatientProfile{
  return {movement:stats[0],critical:stats[1],turning:stats[2]};
 }
 /** P5-F ordinary encounters can use exactly the existing 3D fighter contract.
- * Higher-cycle factions and bosses require native mechanics, not fake matches. */
+ * Boss encounters use the shared native roster adapter; higher-cycle factions remain gated. */
 export function towerMatchLaunch(progress:TowerProgress,plan:TowerPlan,option:number,owner:string,seed:number):MatchLaunch{
  const offer=plan.options[option];
  if(plan.floor!==progress.level||!offer)throw Error('Invalid Tower offer');
- if(offer.kind==='boss'||offer.profiles.includes('boss'))throw Error('Native boss anatomy not implemented');
  if(progress.level>TOWER_CYCLE_LENGTH)throw Error('Native Tower factions not implemented');
+ if(offer.kind==='boss'||offer.profiles.includes('boss')){
+  const encounter=prepareTowerBossEncounter(progress,plan,option,owner,seed>>>0);
+  return {arenaId:encounter.arenaId,participants:encounter.participants.length,seed:encounter.seed,sessionId:encounter.sessionId,player:0};
+ }
  return {arenaId:offer.arenaId,participants:offer.profiles.length+1,seed:seed>>>0,sessionId:towerFloorSession(owner,progress.floorHistoryGeneration),player:0};
 }
 export function applyTowerProfiles(config:WorldConfig,progress:TowerProgress,offer:TowerOffer):WorldConfig{
@@ -150,8 +153,7 @@ export function applyTowerProfiles(config:WorldConfig,progress:TowerProgress,off
 
 export interface TowerBossRosterEntry {readonly id:number;readonly unitType:UnitType;readonly stats:TowerStats;readonly displayName?:string;readonly player:boolean}
 export interface TowerBossEncounter {readonly floor:number;readonly arenaId:string;readonly participants:readonly TowerBossRosterEntry[];readonly seed:number;readonly sessionId:string}
-/** Native mixed-roster preparation. Not a MatchLaunch: the P4 runtime
- * must not accept this until it supports mixed anatomy and manual control. */
+/** Native mixed-roster preparation for both saved Tower attempts and previews. */
 export function prepareTowerBossEncounter(progress:TowerProgress,plan:TowerPlan,option:number,owner:string,seed:number):TowerBossEncounter{
  const offer=plan.options[option];
  if(plan.floor!==progress.level||!isBossFloor(progress.level)||offer?.kind!=='boss'||offer.bossVariant!==bossVariant(progress.level)||offer.profiles.length!==3||offer.profiles[0]!=='boss'||offer.profiles.slice(1).some(id=>id==='boss'||!Object.hasOwn(TOWER_PROFILES,id))||!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff)throw Error('Invalid Tower boss offer');

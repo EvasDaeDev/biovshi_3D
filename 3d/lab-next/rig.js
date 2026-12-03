@@ -8,8 +8,8 @@ import {loadRingModel,loadCrossModel,loadBiolabModel} from './arena-model.js';
 import {MatchFlow} from './match-flow.js';
 import {RoundFloorTransition,waitForSettled,boundedBake} from './round-floor-transition.js';
 import {resolveMatchLaunch,matchSetupParameters} from '../core/dist/session/quick-match.js';
-import {towerBossPreview,applyTowerBossPreview} from './tower-boss-preview.js';
-import {applyTowerProfiles,towerFloorLabel} from '../core/dist/session/tower.js';
+import {towerBossPreview,applyTowerBossEncounter} from './tower-boss-preview.js';
+import {applyTowerProfiles,towerFloorLabel,isBossFloor,prepareTowerBossEncounter} from '../core/dist/session/tower.js';
 import {launchTowerAttempt} from '../core/dist/session/tower-run.js';
 import {loadTower,completeStoredTower} from './tower-storage.js';
 import {DAMAGE} from '../core/dist/combat/damage.js';
@@ -242,6 +242,7 @@ const towerToken=query.get('tower');
 const towerRun=towerToken!==null?loadTower(authoredLocations):null;
 if(towerRun&&!/^\d+$/.test(towerToken))throw Error('Некорректная попытка Башни');
 const towerLaunch=towerRun?launchTowerAttempt(towerRun,Number(towerToken)):null;
+const towerEncounter=towerRun&&isBossFloor(towerRun.progress.level)?prepareTowerBossEncounter(towerRun.progress,towerRun.plan,towerRun.selected,'local',towerRun.attempt.seed):null;
 let towerCommitted=false;
 const previewFloor=query.get('bossFloorTest');
 if(previewFloor!==null&&(towerRun||query.get('play')!=='1'||!/^\d+$/.test(previewFloor)))throw Error('Некорректный тест этажа Башни');
@@ -370,8 +371,9 @@ function scenarioConfig(){
  if(mode.startsWith('location-')){
   const location=selectedLocation();if(!location)throw Error('Неизвестная авторская 3D арена');
   const config=createAuthoredCombatConfig(roundSeed(),location,Number(patientCount.value));
+  if(towerEncounter)return applyTowerBossEncounter(config,towerEncounter,bossRoster);
   if(towerRun)return applyTowerProfiles(config,towerRun.progress,towerRun.plan.options[towerRun.selected]);
-  if(towerPreview)return applyTowerBossPreview(config,towerPreview.encounter,bossRoster);
+  if(towerPreview)return applyTowerBossEncounter(config,towerPreview.encounter,bossRoster);
   return scaledBossRoster?{...config,fighters:config.fighters.map((f,i)=>i===config.fighters.length-1?bossRoster.fighter(f,config.patientScale??1,requestedBoss,bossTest):f)}:config;
  }
 if(mode==='normal')return {...cfg,labContactFracture:true,labDynamicBalance:true};const f=cfg.fighters[0];if(mode==='duel-traits')return {...cfg,combatEnabled:true,expandedStrikes:true,fighters:[{...f,origin:[0,0,1.2],yawRad:0,profile:{movement:4,critical:2,turning:3,temperament:'impulsive'}},{...cfg.fighters[1],origin:[0,0,-1.2],yawRad:Math.PI,profile:{movement:2,critical:4,turning:3,temperament:'hesitant'}}]};if(mode==='duel-prone')return {...cfg,combatEnabled:true,expandedStrikes:true,fighters:[{...f,origin:[0,0,1.05],yawRad:0,segmentIds:f.segmentIds.filter(s=>!/\.(upperLeg|lowerLeg|foot)$/.test(s))},{...cfg.fighters[1],origin:[0,0,-1.05],yawRad:Math.PI,segmentIds:cfg.fighters[1].segmentIds.filter(s=>!/\.(upperLeg|lowerLeg|foot)$/.test(s))}]};if(mode==='duel'||mode==='duel-mixed')return {...cfg,combatEnabled:true,expandedStrikes:mode==='duel-mixed',fighters:[{...f,origin:[0,0,1.2],yawRad:0},{...cfg.fighters[1],origin:[0,0,-1.2],yawRad:Math.PI}]};if(mode==='corpse')return {...cfg,fighters:[{...f,origin:[0,0,2.4]},{...cfg.fighters[1],origin:[0,0,0],yawRad:0}],labContactFracture:false};if(mode==='fall')return {...cfg,labDynamicBalance:true,labContactFracture:false,fighters:[{...f,origin:[0,0,0],yawRad:0},{...cfg.fighters[1],origin:[.08,0,0],yawRad:0}]};let ids=mode==='walk'||mode==='damage'?f.segmentIds:mode==='one-leg'?f.segmentIds.filter(s=>!/^R\.(upperLeg|lowerLeg|foot)$/.test(s)):f.segmentIds.filter(s=>!/\.(upperLeg|lowerLeg|foot)$/.test(s));if(mode==='one-arm')ids=ids.filter(s=>!s.startsWith('R.'));if(mode==='stump')ids=ids.filter(s=>!/\.(upperArm|lowerArm|hand)$/.test(s)||s==='L.upperArm');if(mode==='head'||mode==='torso')ids=ids.filter(s=>!/\.(upperArm|lowerArm|hand)$/.test(s));if(mode==='torso')ids=ids.filter(s=>s!=='head'&&s!=='neck');return {...cfg,fighters:[{...f,segmentIds:ids}],labContactFracture:false};}
