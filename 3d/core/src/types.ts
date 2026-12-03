@@ -53,6 +53,8 @@ export interface FighterDefinition {
   readonly segmentIds: readonly SegmentId[];
     /** Validated per-actor anatomy. Articulated two-sided combat pilot uses declared world dimensions. */
   readonly unitAnatomy?: UnitAnatomyDocument;
+  /** Explicit validated publication for an existing native P4 rig. */
+  readonly publishedAnatomy?: UnitAnatomyDocument;
   readonly spineExtension?: import('./session/boss-variant.js').BossVariantSpec;
   readonly extensionPoses?:import('./rig/extension-pose.js').ExtensionPoseDocument;
   /** Opt-in additional AI tactics on the ordinary scaled P4 skeleton. */

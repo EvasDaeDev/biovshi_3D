@@ -1,3 +1,4 @@
+import {publishedBaseline,publishedSpine,validatePublishedAnatomy,type PublishedType} from './session/published-unit.js';
 import {multiStrikeSupported} from './combat/multi-leg-strike.js';
 import {compileExtensionPose,extensionFootOffsets} from './rig/extension-pose.js';
 import {compileMultiSupport,mountMultiLegs,availableSupports,groundMultiBody} from './rig/multi-support.js';
@@ -74,6 +75,7 @@ const damp = (a: number, b: number, k: number) => a + (b - a) * (1 - Math.exp(-k
 
 interface Actor {
   readonly unit:CompiledUnitAnatomy;
+  readonly published?:boolean;
   readonly body:ArticulatedP4Body|undefined;
   readonly boss:BossTactics|undefined;
   /** Physical IDs are authoritative; segments is the derived P4 control mask. */
@@ -159,25 +161,28 @@ export class LabSimulationCore implements SimulationCore {
       if (new Set(f.segmentIds).size !== f.segmentIds.length || f.segmentIds.some(s => !s))
         throw new RangeError('Invalid segment IDs');
       const motion=resolveMotion(f);
-      const spine=f.spineExtension&&f.unitAnatomy?compileSpineExtension(f.unitAnatomy,f.spineExtension):undefined;
+      const published=f.publishedAnatomy?validatePublishedAnatomy(f.publishedAnatomy,publishedBaseline((f.bossTactics?f.unitType:'basic') as PublishedType,f.spineExtension)):undefined;
+      if(published&&(!motion.authored?.stalk||!config.combatEnabled||!config.tacticalCombat||config.labContactFracture))throw Error('Published anatomy requires native P4 combat');
+      const stockSpine=f.spineExtension&&f.unitAnatomy?compileSpineExtension(f.unitAnatomy,f.spineExtension):undefined;
+      const spine=stockSpine&&published?publishedSpine(stockSpine,published):stockSpine;
       if(f.spineExtension&&(!spine||!motion.authored?.stalk||!f.bossTactics||!config.combatEnabled||!config.tacticalCombat||config.labContactFracture))throw Error('Spine extension requires authored scaled boss combat');
       if(f.spineExtension?.limbs!==undefined&&!Array.isArray(f.spineExtension.limbs))throw Error('Invalid additional limbs');
       const grafts=f.spineExtension?.limbs?.length?f.spineExtension:undefined;
       const legType=f.unitType==='boss-legs'||f.unitType==='boss-long_legs';
       if(grafts&&(!spine||(!legType&&f.unitType!=='boss-arms'&&f.unitType!=='boss-long_arms')))throw Error('Unsupported P4 additional limb topology');
-      const multiUnit=grafts&&(f.unitType==='boss-arms'||f.unitType==='boss-long_arms'||f.unitType==='boss-legs'||f.unitType==='boss-long_legs')?compileBossVariant(f.unitType,grafts):undefined;
+      const multiUnit=grafts&&(f.unitType==='boss-arms'||f.unitType==='boss-long_arms'||f.unitType==='boss-legs'||f.unitType==='boss-long_legs')?(published??compileBossVariant(f.unitType,grafts)):undefined;
       const multiSupport=multiUnit&&legType?compileMultiSupport(multiUnit):undefined;
       const armMounts=multiUnit&&!legType?compileAdditionalArmMounts(multiUnit):undefined;
       if(armMounts&&armMounts.mounts.length!==2)throw Error('Expected two additional arm chains');
       if(f.extensionPoses&&(!spine||!motion.authored||!f.unitType))throw Error('Extension poses require a native extended anatomy');
-      const extensionPose=f.extensionPoses&&spine?compileExtensionPose(f.extensionPoses,f.unitType!,multiUnit??spine.unit):undefined;
+      const extensionPose=f.extensionPoses&&spine?compileExtensionPose(f.extensionPoses,f.unitType!,published??multiUnit??spine.unit):undefined;
       const authored=spine&&motion.authored?{...motion.authored,spine,...(armMounts?{armMounts}:{}),...(multiSupport?{multiSupport}:{}),...(extensionPose?{extensionPose}:{})}:motion.authored;
       const motionProfile=patientMotionProfile(config.seed,f.id,authored?.stalk&&f.profile?(f.profile.temperament??'balanced'):undefined);
       const physicalIds=expandLegacyTorso(f.segmentIds);
       const articulated=f.unitAnatomy&&!f.unitAnatomy.segments.some(p=>p.id==='pelvis');
       if(articulated&&(!config.combatEnabled||f.patientScale!==undefined))throw Error('Articulated P4 requires combat and resource dimensions');
       const baseUnit=articulated?compileUnitAnatomy(f.unitAnatomy):resolveAnatomy(f.unitAnatomy,spine?physicalIds.filter(id=>!spine.meshKeys.has(id)&&!armMounts?.anchorBySegment.has(id)&&!multiSupport?.legs.some(l=>l.extra&&l.ids.includes(id))):physicalIds);
-      const unit=multiUnit??spine?.unit??baseUnit;
+      const unit=published??multiUnit??spine?.unit??baseUnit;
       if(multiSupport&&unit.anatomy.segments.some(p=>!physicalIds.includes(p.id)))throw Error('Incomplete four-leg anatomy');
       if(armMounts&&[...armMounts.anchorBySegment.keys()].some(id=>!physicalIds.includes(id)))throw Error('Incomplete additional arm anatomy');
       if(spine&&(articulated||physicalIds.some(id=>!unit.anatomy.get(id))||spine.segmentIds.some(id=>!physicalIds.includes(id))))throw Error('Incomplete spine extension anatomy');
@@ -189,7 +194,7 @@ export class LabSimulationCore implements SimulationCore {
       const limbs=body?STANDARD_P4_LIMBS:armMounts?.layout??multiSupport?.limbs??bindP4Limbs(unit.limbs);
       const stamina=new StaminaState(segments,ids=>staminaCapacity(ids,limbs));
       const staminaEnabled=!!authored?.stalk&&config.location!==undefined&&config.tacticalCombat===true&&config.combatEnabled===true;
-      return {unit,body,boss,physicalIds,limbs,scale,authored,stamina,staminaEnabled,id:f.id,x,y:y+gradeHeight(x,z,graded),z,yaw:f.yawRad,baseY:y,speed:0,playerPitch:null,playerTravelOffset:0,playerFlightYaw:null,velocity:[0,0,0] as Vec3,distress:new DistressState(config.seed,f.id),throwing:new ThrowDecision(config.seed,f.id),crouchAmount:0,crouchUntil:0,wanderTimer:1+f.id*.3,
+      return {unit,...(published?{published:true}:{}),body,boss,physicalIds,limbs,scale,authored,stamina,staminaEnabled,id:f.id,x,y:y+gradeHeight(x,z,graded),z,yaw:f.yawRad,baseY:y,speed:0,playerPitch:null,playerTravelOffset:0,playerFlightYaw:null,velocity:[0,0,0] as Vec3,distress:new DistressState(config.seed,f.id),throwing:new ThrowDecision(config.seed,f.id),crouchAmount:0,crouchUntil:0,wanderTimer:1+f.id*.3,
         wanderAngle:f.yawRad,wanderSpeed:.35,raid:new RaidState(config.seed,f.id,f.profile?.temperament??(f.profile?'balanced':'baseline')),variety:new FightVariety(config.seed,f.id),gazePitch:new GazePitch(),gazeFocus:null,lookTarget:null,pivotTarget:null,manualKickUntil:0,groundStrikeUsed:false,strikeGap:0,segments,gait:new PatientGait(this.scalePoint(f.origin,1/scale),f.yawRad,scale!==1,authored,motionProfile,config.combatEnabled!==true,limbs),knockdown:new Knockdown(),fixed:false,health:new DamageState(physicalIds,unit.damage),impact:new ImpactState(),oil:new OilState(unit.oil),strike:new StrikeState(authored?.stalk&&f.profile?motionProfile.strikeTempo:1,!!authored?.stalk&&scale!==1,staminaEnabled?stamina:undefined,limbs),behavior:new PatientBehavior(config.seed,f.id,f.profile,boss?BOSS_ATTACK_PAUSE_TICKS:0),tactics:new CombatTactics(config.seed,f.id),hunt:new HuntState(config.seed,f.id,motionProfile),escape:new EscapeState(config.seed,f.id),perception:new PatientPerception(config.seed,f.id,!!authored?.stalk),route:new RouteState(),disarmedGoal:null,disarmedUntil:0,disarmedThreatIds:'',lastHitTick:0,terrainOnly:false,physicsPose:[]};
     }).sort((a,b)=>a.id-b.id);
     const navigation=config.location?new PolygonNavigation(config.location):new ArenaNavigation(config.walls);
@@ -249,7 +254,8 @@ export class LabSimulationCore implements SimulationCore {
     const striking=strike&&visual&&compatible&&(!a.knockdown.blocked||!!strike.prone&&(this.combatFloor(a)||a.knockdown.phase==='rising'))&&(!a.authored?.stalk||usableStrike(a.segments,strike.kind??'arm',strike.side,a.limbs,(strike.arm??strike.leg)?.id))?punchPose(pose,{...strike,airborne,yaw:strike.aimedByPlayer||mobile&&strike.kind!=='leg'?a.yaw:strike.yaw,aim:strike.aimedByPlayer?this.playerAttackAim(a,pose,strike):this.gaitPoint(a,strike.aim),...(strike.secondary?{secondary:{...strike.secondary,aim:this.gaitPoint(a,strike.secondary.aim)}}:{})},visual.tick,this.gaitGround(a),a.authored,visual.weight,support,false,true):undefined;
     const fitted=striking??(rawAnatomy||multi?pose:fitSharedAnatomy(pose,a.authored?.anatomy,mounts?.transforms??spine?.unit.transforms));
     const groundPose=!rawAnatomy&&a.authored?.anatomy?.size&&a.gait.posture!=='upright'?a.gait.replantGroundPose(fitted,pose,!!striking):fitted;
-    const posed=multi&&a.gait.posture!=='upright'?groundMultiBody(groundPose,this.gaitGround(a)):groundPose;
+    const resolved=multi&&a.gait.posture!=='upright'?groundMultiBody(groundPose,this.gaitGround(a)):groundPose;
+    const posed=a.published?resolved.map(p=>{const collider=a.unit.anatomy.get(p.id)?.collider;return collider?{...p,collider}:p;}):resolved;
     if(nominal)return posed;
     const world=this.worldPose(posed,a.scale);
     if(a.body&&!rawAnatomy)return a.body.pose(world,this.worldPose(full,a.scale),a.physicalIds,a.yaw,(x,z)=>this.ground(a,x,z),a.gait.posture==='upright');
