@@ -1,3 +1,4 @@
+import {createEditorViewport} from './editor-viewport.js';
 import {createLightingPreview} from './lighting-preview.js';
 import {LIGHTING_CONTROLS,LIGHTING_DEFAULTS,readSceneLighting,saveSceneLighting} from './scene-lighting.js';
 import {CameraEffects,EFFECT_DEFAULTS,readCameraEffects,saveCameraEffects} from './camera-effects.js';
@@ -59,15 +60,8 @@ const previewPortrait=portraits.values().next().value;
 const source=()=>data.slots[poseSelect.value]??defaults[poseSelect.value];
 const current=()=>useSharedAnatomy(source(),data.slots.tPose??defaults.tPose);
 
-const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x101715);
-scene.add(new THREE.HemisphereLight(0xd7f4df,0x334d53,2.8));
-const light=new THREE.DirectionalLight(0xffffff,2.6);light.position.set(-3,5,2);scene.add(light);
-scene.add(new THREE.GridHelper(7,28,0x55776b,0x283b35));
-const perspective=new THREE.PerspectiveCamera(39,1,.03,60),orthographic=new THREE.OrthographicCamera(-1,1,1,-1,.03,60),target=new THREE.Vector3(0,.825,0);
-let camera=perspective,flatView=false;
-const renderer=new THREE.WebGLRenderer({antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));workspace.append(renderer.domElement);
+const editorView=createEditorViewport(THREE,workspace),{scene,renderer}=editorView;
+let camera=editorView.camera();
 const effects=readCameraEffects(),effectsProfile=element('effects-profile');
 let previewEffects=false,cameraEffects,previewLighting=false,lightingPreview;
 let lighting=readSceneLighting();
@@ -92,9 +86,8 @@ if(referenceVisual){
 const basis=new THREE.Matrix4();
 const raycaster=new THREE.Raycaster();
 raycaster.params.Line.threshold=.018;
-let azimuth=.95,elevation=.15,distance=4.6;
 function draw(){
- camera=flatView?orthographic:perspective;
+ camera=editorView.camera();
  controls.camera=camera;
  const aspect=workspace.clientWidth/Math.max(workspace.clientHeight,1)||1;
  if(previewLighting){
@@ -102,17 +95,6 @@ function draw(){
   lightingPreview(aspect,lighting,effects.gopro);
   return;
  }
- if(flatView){
-  const half=Math.max(1,1.02/aspect)*distance/4.6;
-  Object.assign(orthographic,{top:half,bottom:-half,left:-half*aspect,right:half*aspect});
- }else perspective.aspect=aspect;
- camera.updateProjectionMatrix();
- camera.position.set(
-  target.x+distance*Math.cos(elevation)*Math.sin(azimuth),
-  target.y+distance*Math.sin(elevation),
-  target.z+distance*Math.cos(elevation)*Math.cos(azimuth),
- );
- camera.lookAt(target);
  bones.visible=showBones.checked;
  if(bones.visible){
   let vertex=0;
@@ -370,39 +352,12 @@ element('import').onchange=async event=>{
  finally{input.value='';}
 };
 const views=[...document.querySelectorAll('[data-view]')];
-for(const button of views)button.onclick=()=>{
- const angle=button.dataset.view;flatView=angle!=='perspective';
- azimuth={front:Math.PI,side:Math.PI/2,perspective:.95}[angle];elevation=angle==='perspective'?.15:0;
- for(const item of views)item.setAttribute('aria-pressed',String(item===button));
- draw();
-};
-let pointer=null;
-workspace.onpointerdown=e=>{
- if(previewLighting||e.button!==0||pointer||controls.dragging)return;
- pointer={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0};
- workspace.setPointerCapture(e.pointerId);
-};
-workspace.onpointermove=e=>{
- if(pointer?.id!==e.pointerId)return;
- const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;
- pointer.travel+=Math.hypot(dx,dy);pointer.x=e.clientX;pointer.y=e.clientY;
- if(pointer.travel<4)return;
- flatView=false;azimuth-=dx*.008;elevation=Math.max(-1.3,Math.min(1.3,elevation+dy*.008));
- for(const button of views)button.setAttribute('aria-pressed','false');
- draw();
-};
-workspace.onpointerup=e=>{
- if(pointer?.id!==e.pointerId)return;
- if(pointer.travel<4){
-  const rect=workspace.getBoundingClientRect();
-  raycaster.setFromCamera(new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2),camera);
-  const [hit]=raycaster.intersectObjects(pickable.filter(item=>item.visible&&item.parent.visible),false);
-  if(hit){segmentSelect.value=hit.object.userData.segment;refresh();}
- }
- pointer=null;
-};
-workspace.onpointercancel=()=>{pointer=null;};
-workspace.addEventListener('wheel',e=>{e.preventDefault();if(previewLighting)return;distance=Math.max(1.5,Math.min(10,distance*Math.exp(e.deltaY*.001)));draw();},{passive:false});
+editorView.bind({draw,blocked:()=>previewLighting||controls.dragging,pick:e=>{
+ const rect=workspace.getBoundingClientRect();
+ raycaster.setFromCamera(new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2),camera);
+ const [hit]=raycaster.intersectObjects(pickable.filter(item=>item.visible&&item.parent.visible),false);
+ if(hit&&nodes.has(hit.object.userData.segment)){segmentSelect.value=hit.object.userData.segment;refresh();}
+}});
 const anatomyTab=element('tab-anatomy'),effectsTab=element('tab-effects'),effectsEnabled=element('effects-enabled');
 const sliders=Object.keys(EFFECT_DEFAULTS.corner).map(name=>({name,input:element('effect-'+name),value:element(name+'-value')}));
 const showEffectValues=()=>{
@@ -488,9 +443,6 @@ showEffectValues();
 const initialPose=new URLSearchParams(location.search).get('pose');
 if(initialPose&&Object.hasOwn(POSE_SLOTS,initialPose))poseSelect.value=initialPose;
 if(initialPose==='tPose')views.find(view=>view.dataset.view==='front').click();
-new ResizeObserver(()=>{
- renderer.setSize(workspace.clientWidth,workspace.clientHeight,false);draw();
-}).observe(workspace);
 refresh();
 // Module evaluation awaits asset loading. A visible tab is not ready until
 // its click handler and the initial pose are installed. Never lose a click

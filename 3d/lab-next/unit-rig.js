@@ -1,3 +1,4 @@
+import {createEditorViewport} from './editor-viewport.js';
 import * as T from 'three';
 import {compileUnitAnatomy} from '../core/dist/session/unit-anatomy.js';
 import {compileBossVariant} from '../core/dist/session/boss-variant.js';
@@ -18,7 +19,7 @@ if(p4)$('anatomy-mode').textContent='Анатомии на базе P4 · ном
 const state=$('rig-state'),select=$('unit'),joint=$('joint'),viewport=$('viewport'),angles=new Map(),cache=new Map();
 const labels={'boss-brute':'Громила','boss-long':'Длинный','boss-legs':'Многоногий','boss-arms':'Многорукий','boss-long_legs':'Длинный многоногий','boss-long_arms':'Длинный многорукий'};
 const json=async path=>{const response=await fetch(new URL(path,root));if(!response.ok)throw Error('HTTP '+response.status);return response.json();};
-let unit=null,profile=null,simulation=null,renderer,scene,camera,group,height=2.5,fall=null,detached=null;
+let unit=null,profile=null,simulation=null,renderer,scene,camera,group,height=2.5,fall=null,detached=null,editorView;
 const monitor=new UnitFallMonitor();
 const extensionEditor=createExtensionPoseEditor({onPreview:(profile,slot)=>{clearFall();simulation=new UnitRigState(unit);simulation.setExtensionPose(profile,slot);monitor.reset();redraw();},onExit:()=>{clearFall();simulation=new UnitRigState(unit);angles.clear();controls();resetMonitor();redraw();},onExport:download});
 $('base-pose-nav').hidden=!p4;
@@ -70,16 +71,10 @@ function advanceDiagnostic(ticks,walking){
 function report(error){state.dataset.state='error';state.textContent=String(error.message??error);}
 function cameraView(){
  if(!renderer||!unit)return;
- const w=Math.max(1,viewport.clientWidth),h=Math.max(1,viewport.clientHeight),aspect=w/h;
- renderer.setSize(w,h,false);
- const span=Math.max(height*1.25,2.2/Math.min(1,aspect)),angle=Number($('view').value)*Math.PI/180;
- camera.left=-span*aspect/2;camera.right=span*aspect/2;camera.top=span/2;camera.bottom=-span/2;
  const parts=fall?.snapshot().parts;
  const z=parts?.length?parts.reduce((sum,p)=>sum+(p.a[2]+p.b[2])*.5,0)/parts.length:-(simulation?.snapshot().walk?.distance??0);
  const x=parts?.length?parts.reduce((sum,p)=>sum+(p.a[0]+p.b[0])*.5,0)/parts.length:0;
- camera.position.set(x+Math.sin(angle)*7,height*.63,z+Math.cos(angle)*7);camera.lookAt(x,height*.50,z);camera.updateProjectionMatrix();
- $('view-value').textContent=$('view').value+'°';
- renderer.render(scene,camera);
+ editorView.frame(height,x,z);camera=editorView.camera();renderer.render(scene,camera);
 }
 function redraw(){
  if(!unit)return;
@@ -91,13 +86,20 @@ function redraw(){
  const remains=detached?.snapshot()??[];
  const detachedIds=new Set(remains.flatMap(b=>b.parts.map(p=>p.id)));
  for(const p of [...parts,...remains.flatMap(b=>b.parts)]){
-  if(rigidModel&&$('model-preview').checked){group.add(rigidModel.create(p,[0,0,-1],p.id===joint.value,[...parts,...remains.flatMap(b=>b.parts)]));continue;}
+  const all=[...parts,...remains.flatMap(b=>b.parts)],useModel=rigidModel&&$('model-preview').checked;
+  if(useModel&&$('show-geometry').checked)group.add(rigidModel.create(p,[0,0,-1],p.id===joint.value,all));
   const a=new T.Vector3(...p.a),b=new T.Vector3(...p.b),axis=b.clone().sub(a),length=axis.length();
   const geometry=length>1e-8?new T.CapsuleGeometry(p.radius,length,6,12):new T.SphereGeometry(p.radius,16,12);
-  const material=new T.MeshStandardMaterial({color:detachedIds.has(p.id)?0x777e76:p.id===joint.value?0xd25348:extra.has(p.id)?0x63a48c:0xc2b18a,roughness:.86});
+  const material=new T.MeshStandardMaterial({color:detachedIds.has(p.id)?0x777e76:p.id===joint.value?0xb5eda0:0xb1c6bd,roughness:.55});
   const mesh=new T.Mesh(geometry,material);mesh.position.copy(a).add(b).multiplyScalar(.5);
   if(length>1e-8)mesh.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis.normalize());
-  mesh.userData.segmentId=p.id;group.add(mesh);
+  mesh.userData.segmentId=p.id;if(!useModel&&$('show-geometry').checked)group.add(mesh);
+  if($('show-colliders').checked){
+   const outline=new T.LineSegments(new T.WireframeGeometry(geometry),new T.LineBasicMaterial({color:0x63d6ef,transparent:true,opacity:p.id===joint.value ? .94 : .38,depthTest:false}));
+   outline.position.copy(mesh.position);outline.quaternion.copy(mesh.quaternion);outline.userData.segmentId=p.id;outline.renderOrder=2;group.add(outline);
+  }
+  if(!mesh.parent){geometry.dispose();material.dispose();}
+  if($('show-bones').checked&&length>1e-8){const bone=new T.Line(new T.BufferGeometry().setFromPoints([a,b]),new T.LineBasicMaterial({color:0xffbc72,depthTest:false}));bone.renderOrder=3;group.add(bone);}
  }
  const support=pose.support;
  if(!fall&&$('show-support').checked){
@@ -184,20 +186,17 @@ async function load(id,entry){
 }
 try{
  await RAPIER.init();
- renderer=new T.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(2,devicePixelRatio));viewport.append(renderer.domElement);
- scene=new T.Scene();scene.background=new T.Color(0x171c1b);camera=new T.OrthographicCamera(-2,2,2,-2,.01,50);
- scene.add(new T.HemisphereLight(0xfff0d7,0x414c48,2.3));const light=new T.DirectionalLight(0xffffff,2);light.position.set(3,5,4);scene.add(light);
- scene.add(new T.GridHelper(8,16,0x798273,0x39463d));group=new T.Group();scene.add(group);
+ editorView=createEditorViewport(T,viewport);({renderer,scene}=editorView);camera=editorView.camera();group=new T.Group();scene.add(group);
  const catalog=await json('catalog.json');
  select.replaceChildren(...Object.keys(catalog.units).map(id=>new Option(labels[id]??id,id)));
  select.onchange=()=>{void load(select.value,catalog.units[select.value]);};
  if(p4&&Object.hasOwn(catalog.units,query.get('unit')))select.value=query.get('unit');
- joint.onchange=()=>{controls();redraw();segmentDraft();};$('view').oninput=cameraView;
+ joint.onchange=()=>{controls();redraw();segmentDraft();};$('view').oninput=()=>{editorView.setAzimuth(Number($('view').value)*Math.PI/180);$('view-value').textContent=$('view').value+'°';cameraView();};
  $('reset-pose').onclick=()=>{extensionEditor.leavePreview();angles.clear();simulation.setAngles(angles);resetMonitor();controls();redraw();};
  $('auto-fall').onchange=()=>{try{resetMonitor();redraw();}catch(error){report(error);}};
  const walk=ticks=>{try{advanceDiagnostic(ticks,true);redraw();}catch(error){report(error);}};
  $('walk-step').onclick=()=>walk(6);$('walk-second').onclick=()=>walk(60);
- $('show-support').onchange=redraw;
+ for(const id of ['show-support','show-geometry','show-bones','show-colliders'])$(id).onchange=redraw;
  const hit=amount=>{try{if(!simulation||fall)return;const result=simulation.hit(joint.value,amount);if(result?.detached.length){detached??=new UnitDetachedWorld(RAPIER);detached.add(result.detached,result.detachedMotion);}$('damage-feedback').textContent=result?'Урон '+result.damage.amount+' · отделено '+result.detached.length:'Удар отклонён (HP, состояние или интервал)';checkFall();redraw();}catch(error){report(error);}};
  $('hit-one').onclick=()=>hit(1);$('hit-five').onclick=()=>hit(5);
  $('advance-time').onclick=()=>{try{advanceDiagnostic(60,false);$('damage-feedback').textContent='';redraw();}catch(error){report(error);}};
@@ -212,11 +211,10 @@ try{
  $('remove-limb').onclick=()=>authorAction(()=>{const d=readDraft();installDraft(removeUnitParts(d.anatomy,$('clone-source').value,true),d.behavior);});
  $('check-model').onclick=()=>{if(unit)void checkVisualModel();};$('model-preview').onchange=redraw;
  $('import-model').onchange=async e=>{const file=e.target.files?.[0];if(file&&unit){if(file.size>64*1024*1024)$('model-status').textContent='GLB превышает 64 МБ';else await checkVisualModel(file);}e.target.value='';};
- renderer.domElement.addEventListener('pointerdown',e=>{if(!unit)return;const rect=renderer.domElement.getBoundingClientRect(),ray=new T.Raycaster();ray.setFromCamera(new T.Vector2((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1),camera);const hit=ray.intersectObjects(group.children,true).find(h=>h.object.userData.segmentId);if(hit){joint.value=hit.object.userData.segmentId;controls();segmentDraft();redraw();}});
+ editorView.bind({draw:cameraView,pick:e=>{if(!unit)return;const rect=renderer.domElement.getBoundingClientRect(),ray=new T.Raycaster();ray.setFromCamera(new T.Vector2((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1),camera);const hit=ray.intersectObjects(group.children,true).find(h=>h.object.userData.segmentId);if(hit){joint.value=hit.object.userData.segmentId;controls();segmentDraft();redraw();}}});
  $('clone-limb').onclick=()=>authorAction(()=>{const d=readDraft();installDraft(cloneUnitLimb(d.anatomy,$('clone-source').value,$('clone-id').value.trim(),vector('clone-offset')),d.behavior);});
  for(const kind of ['anatomy','behavior','bundle'])$('export-'+kind).onclick=()=>authorAction(()=>{const d=readDraft(),bundle=exportUnitDraft(d.anatomy,d.behavior);download(kind==='bundle'?bundle.anatomy.id+'-unit.json':kind+'.json',kind==='bundle'?bundle:bundle[kind]);});
  $('import-unit').onchange=async e=>{try{const file=e.target.files?.[0];if(!file)return;if(file.size>512*1024)throw Error('Файл превышает 512 КБ');const raw=JSON.parse(await file.text());if(raw.anatomy&&raw.behavior){if(raw.schemaVersion!==1)throw Error('Неизвестная версия пакета');installDraft(raw.anatomy,raw.behavior);}else installDraft(raw,JSON.parse($('behavior-json').value));}catch(error){$('author-status').textContent='Ошибка импорта: '+String(error.message??error);}finally{e.target.value='';}};
- addEventListener('resize',cameraView);
  addEventListener('pagehide',()=>{clearFall();clearVisualModel();});
  await load(select.value,catalog.units[select.value]);
 }catch(error){report(error);}
