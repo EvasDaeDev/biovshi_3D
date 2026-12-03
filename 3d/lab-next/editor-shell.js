@@ -1,3 +1,5 @@
+import {compilePublishedUnit} from '../core/dist/session/published-unit.js';
+import {readUnitResource} from './published-units.js';
 // Retain the working documents while switching modes; only one panel is visible.
 // The existing isolated controllers can keep their independent histories.
 const $=id=>document.getElementById(id),select=$('editor-unit'),notice=$('editor-notice');
@@ -66,3 +68,15 @@ window.addEventListener('message',e=>{
  if(e.data?.type==='editor-modified')updateNotice();
 });
 open(mode,{rememberCurrent:false});
+
+$('export-published').onclick=async()=>{
+ try{
+  const type=select.value,a=session(frames.anatomy),b=session(frames.poses);
+  if(a?.unit()!==type||b?.unit()!==type||!a.exportPublished||!b.exportPublished)throw Error('Откройте обе вкладки выбранного существа перед экспортом.');
+  const packet={...a.exportPublished(),...b.exportPublished(),schemaVersion:1,unitType:type};
+  const catalog=await readUnitResource('catalog.json'),entry=catalog.units[type],spec=entry?.p4Extension?await readUnitResource(entry.p4Extension):undefined;
+  compilePublishedUnit(type,packet,spec);
+  const url=URL.createObjectURL(new Blob([JSON.stringify(packet,null,2)+'\n'],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download=type+'-published.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  notice.textContent='Пакет проверен. Сохраните в репозитории: 3d/lab-next/units/'+type+'/published.json';
+ }catch(error){notice.textContent=String(error.message??error);}
+};

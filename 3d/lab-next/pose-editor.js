@@ -1,3 +1,4 @@
+import {loadPublishedUnit,mergePublishedPoses,applyPublishedDimensions} from './published-units.js';
 import {addRangeNumber} from './editor-number.js';
 import {createParentOverlay,parentRelation} from './editor-parent-link.js';
 import {STANDARD_TRANSFORMS} from '../core/dist/rig/standard-transforms.js';
@@ -55,7 +56,7 @@ try{
 async function loadDefaults(){
  const response=await fetch(new URL('./patient-poses.json',import.meta.url));
  if(!response.ok)throw new Error('Не удалось загрузить исходные позы.');
- const document=readPoseDocument(await response.json()),{slots}=document;
+ const document=applyPublishedDimensions(mergePublishedPoses(readPoseDocument(await response.json()),publication),publication),{slots}=document;
  if(Object.keys(POSE_SLOTS).some(slot=>slot!=='tPose'&&slot!=='combatGuard'&&!slots[slot]))
   throw new Error('Неполный набор исходных поз.');
  return {...slots,tPose:slots.tPose??referencePose('tPose'),
@@ -63,9 +64,11 @@ async function loadDefaults(){
 }
 if(unitType&&Object.values(data.slots).some(parts=>parts.some(p=>!p.enabled)))data={schemaVersion:1,pivotVersion:2,stature:1.65,slots:{}};
 const boss=await loadEditorBoss(unitType).catch(error=>{status.textContent=error.message;workspace.dataset.state='error';throw error;});
+const publication=boss?.publication??(!unitType?await loadPublishedUnit('basic'):null);
+if(publication&&data.slots.tPose)data=applyPublishedDimensions(data,publication);
 const extraIds=boss?extensionJointIds(boss.unit):[];
 for(const id of extraIds)segmentSelect.add(new Option(id,id));
-let extensionDraft=boss?{schemaVersion:1,unitType,slots:{}}:null;
+let extensionDraft=boss?(publication?.extensionPoses??{schemaVersion:1,unitType,slots:{}}):null;
 if(boss)try{const raw=localStorage.getItem(extensionPoseDraftKey(unitType));if(raw!==null)extensionDraft=compileExtensionPose(JSON.parse(raw),unitType,boss.unit).document;}catch(error){console.warn('Extension pose draft unavailable',error);}
 const snapshot=()=>({data,extensionDraft});
 const record=(before)=>history.record(before,snapshot());
@@ -535,6 +538,6 @@ refresh();
 for(const tab of tabs)tab.disabled=false;
 poseSelect.disabled=false;scope.disabled=false;
 workspace.dataset.state='ready';
-registerEditorSession({unit:()=>unitType??'basic',camera:editorView.getState,restoreCamera:value=>{editorView.setState(value);draw();},segment:()=>segmentSelect.value,selectSegment:id=>{if([...segmentSelect.options].some(o=>o.value===id)){segmentSelect.value=id;refresh();}},mirror:()=>element('mirror-edit').checked,setMirror:value=>{element('mirror-edit').checked=!!value;},parentVisible:()=>element('show-parent').checked,setParentVisible:value=>{element('show-parent').checked=!!value;draw();}});
+registerEditorSession({exportPublished:()=>({poses:readPoseDocument({...data,slots:{...defaults,...data.slots}}),extensionPoses:extensionDraft}),unit:()=>unitType??'basic',camera:editorView.getState,restoreCamera:value=>{editorView.setState(value);draw();},segment:()=>segmentSelect.value,selectSegment:id=>{if([...segmentSelect.options].some(o=>o.value===id)){segmentSelect.value=id;refresh();}},mirror:()=>element('mirror-edit').checked,setMirror:value=>{element('mirror-edit').checked=!!value;},parentVisible:()=>element('show-parent').checked,setParentVisible:value=>{element('show-parent').checked=!!value;draw();}});
 if(status.textContent==='Загрузка редактора…')status.textContent='Правки сохраняются в этом браузере.';
 else if(status.textContent==='Загрузка исходной позы. Черновик недоступен.')status.textContent='Исходная поза загружена. Черновик недоступен.';
