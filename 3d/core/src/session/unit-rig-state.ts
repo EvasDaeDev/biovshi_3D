@@ -1,3 +1,4 @@
+import {applyExtensionPose,blendExtensionPose,type ExtensionPoseProfile,type ExtensionPoseSlot} from '../rig/extension-pose.js';
 import {boneFrame} from '../rig/bone-frame.js';
 import type {Vec3,PhysicsSegmentPose} from '../types.js';
 import {DamageState,type DamageResult,type HealthSnapshot} from '../combat/damage.js';
@@ -81,6 +82,15 @@ export class UnitRigState {
   this.visualYaw=this.yaw;
   this.parts=unitVisualPose(this.unit,pose.segments.filter(p=>live.has(p.id)),this.neutral,this.neutralFrames,[],this.yaw,0,pose.frames);
   this.frames=pose.frames;
+ }
+ /** Static authoring preview of the same additional-joint transform layer.
+  * The fixed-root diagnostic exposes support loss, rather than hiding it. */
+ setExtensionPose(profile:ExtensionPoseProfile,slot:ExtensionPoseSlot):void{
+  if(profile.unit!==this.unit)throw Error('Wrong extension pose preview anatomy');
+  this.walker=null;this.combatPose=true;this.motion=[];this.visualYaw=this.yaw;
+  const posed=applyExtensionPose(this.neutral,profile,blendExtensionPose(profile,[[slot,1]]),this.yaw).filter(p=>this.active.includes(p.id));
+  this.parts=unitVisualPose(this.unit,posed,this.neutral,this.neutralFrames,[],this.yaw).map((p,i)=>posed[i]?.orientation?{...p,orientation:posed[i]!.orientation!}:p);
+  this.frames=captureUnitIKFrames(this.unit,this.parts,this.neutralFrames);
  }
  hit(id:string,amount:number):UnitRigHit|null{
   const damage=this.health.apply(id,amount,this.tick);

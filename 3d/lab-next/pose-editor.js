@@ -5,7 +5,7 @@ import {useSharedAnatomy,fitSharedAnatomy} from '../core/dist/rig/shared-anatomy
 import {poseJointAnchor} from '../core/dist/rig/pose-joints.js';
 import {createSegmentVisual} from './segment-visual.js';
 import {loadPatientPortraits} from './patient-portraits.js';
-import {POSE_DRAFT_KEY,readPoseDraft} from './pose-draft.js';
+import {BOSS_POSE_TYPES,poseDraftKey,readPoseDraft} from './pose-draft.js';
 import {anatomicalBoneFrame} from '../core/dist/rig/bone-frame.js';
 import {headFrame} from '../core/dist/rig/head-frame.js';
 import {patientSegmentFrame} from './patient-frame.js';
@@ -20,6 +20,11 @@ import {buildEditedPose,POSE_SLOTS,readPoseDocument,referencePose} from '../core
 
 const element=id=>document.getElementById(id);
 const poseSelect=element('pose'),segmentSelect=element('segment'),status=element('status');
+const requestedUnit=new URLSearchParams(location.search).get('unit'),unitType=BOSS_POSE_TYPES.includes(requestedUnit)?requestedUnit:null;
+const scope=element('unit-pose-scope'),unitLabels=['Громила','Длиннотелый','Многорукий','Многоногий','Длинный многорукий','Длинный многоногий'];
+scope.replaceChildren(new Option('Обычный пациент',''),...BOSS_POSE_TYPES.map((id,i)=>new Option(unitLabels[i],id)));scope.value=unitType??'';
+scope.onchange=()=>{const url=new URL(location.href);if(scope.value)url.searchParams.set('unit',scope.value);else url.searchParams.delete('unit');url.searchParams.set('pose',poseSelect.value);location.href=url.href;};
+if(unitType){const hint=element('unit-pose-hint'),link=document.createElement('a');hint.hidden=false;hint.textContent='Независимые позы базовых 17 сегментов. Дополнительные суставы: ';link.href='./unit-rig.html?p4=1&unit='+encodeURIComponent(unitType);link.textContent='стенд анатомии';hint.append(link);}
 const enabled=element('enabled'),lengthInput=element('length'),radius=element('radius');
 const workspace=element('viewport'),referenceGeometry=element('reference-geometry');
 const colliderRadius=element('collider-radius'),colliderLength=element('collider-length');
@@ -34,7 +39,7 @@ for(const {id} of LAB_SEGMENTS){
 segmentSelect.value='L.upperArm';
 let data={schemaVersion:1,pivotVersion:2,stature:1.65,slots:{}};
 try{
- data=readPoseDraft(localStorage)??data;
+ data=readPoseDraft(localStorage,unitType)??data;
  // Keep the loading status until the models, handlers and initial pose are ready.
 }catch(error){status.textContent='Загрузка исходной позы. Черновик недоступен.';}
 async function loadDefaults(){
@@ -298,7 +303,7 @@ function refresh(){
  renderPose();
 }
 function save(message){
- try{localStorage.setItem(POSE_DRAFT_KEY,JSON.stringify(data));status.textContent=message;}
+ try{localStorage.setItem(poseDraftKey(unitType),JSON.stringify(data));status.textContent=message;}
  catch(error){status.textContent='Черновик недоступен. Экспортируйте JSON, чтобы сохранить правки.';}
 }
 function edit(patch){
@@ -350,7 +355,7 @@ element('reset-pose').onclick=()=>{
 element('export').onclick=()=>{
  const slots={...data.slots,[poseSelect.value]:current()};
  const url=URL.createObjectURL(new Blob([JSON.stringify({...data,slots},null,2)+'\n'],{type:'application/json'}));
- const link=document.createElement('a');link.href=url;link.download='eccepry-poses.json';link.click();
+ const link=document.createElement('a');link.href=url;link.download=unitType?unitType+'-poses.json':'eccepry-poses.json';link.click();
  setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 element('import').onchange=async event=>{
@@ -491,7 +496,7 @@ refresh();
 // its click handler and the initial pose are installed. Never lose a click
 // or a pose selection during a cold load or reload.
 for(const tab of tabs)tab.disabled=false;
-poseSelect.disabled=false;
+poseSelect.disabled=false;scope.disabled=false;
 workspace.dataset.state='ready';
 if(status.textContent==='Загрузка редактора…')status.textContent='Правки сохраняются в этом браузере.';
 else if(status.textContent==='Загрузка исходной позы. Черновик недоступен.')status.textContent='Исходная поза загружена. Черновик недоступен.';

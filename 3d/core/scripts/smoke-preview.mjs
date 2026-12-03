@@ -53,6 +53,21 @@ try{
  assert.equal(await page.locator('#rig-state').getAttribute('data-segments'),'28');
  assert.equal(await page.locator('#rig-state').getAttribute('data-planted'),'4');
  assert.ok(await page.locator('#model-preview').isChecked());
+ await page.locator('#extension-pose-editor summary').click();
+ await page.locator('#extension-slot').selectOption('stance');
+ await page.locator('#extension-joint').selectOption('abdomen.ext.1');
+ await page.locator('#extension-angles input').first().evaluate(input=>{input.value=String(Number(input.max)*.5);input.dispatchEvent(new Event('input',{bubbles:true}));});
+ await page.locator('#extension-save').click();
+ assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('eccepry:pose-editor:v1:boss-long_legs:extension')).slots.stance['abdomen.ext.1']));
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>document.getElementById('rig-state')?.dataset.state==='ready'&&!document.getElementById('unit').disabled);
+ await page.locator('#unit').selectOption('boss-long_legs');
+ await page.waitForFunction(()=>document.getElementById('rig-state')?.dataset.unit==='boss-long_legs'&&!document.getElementById('unit').disabled);
+ await page.locator('#extension-pose-editor summary').click();
+ await page.locator('#extension-slot').selectOption('stance');
+ await page.locator('#extension-joint').selectOption('abdomen.ext.1');
+ assert.ok(Number(await page.locator('#extension-angles input').first().inputValue())!==0);
+ await page.evaluate(()=>localStorage.removeItem('eccepry:pose-editor:v1:boss-long_legs:extension'));
  // Preserve the historical diagnostic tests and resources.
  await page.goto(base+'/3d/lab-next/unit-rig.html',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>document.getElementById('rig-state')?.dataset.state==='ready');
@@ -260,6 +275,14 @@ try{
   await page.locator('#match-preparation').waitFor({state:'hidden',timeout:15000});
   await page.waitForFunction(()=>Number(document.getElementById('stats')?.dataset.tick)>2);
  }
+ await page.goto(base+'/3d/lab-next/rig.html?play=1&bossFloorTest=25&seed=7&poses=stock',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>document.getElementById('stats')?.dataset.state==='running',{},{timeout:45000});
+ assert.equal(await page.locator('#stats').getAttribute('data-boss-segments'),'28');
+ assert.equal(await page.locator('#stats').getAttribute('data-boss-endurance'),'55');
+ assert.equal(await page.locator('#control-patient').inputValue(),'0');
+ assert.equal(await page.locator('#combat-hud svg rect[data-segment]').count(),17);
+ await page.locator('#match-preparation').waitFor({state:'hidden',timeout:15000});
+ await page.waitForFunction(()=>Number(document.getElementById('stats')?.dataset.tick)>2);
  await page.goto(base+'/3d/lab-next/rig.html',{waitUntil:'domcontentloaded'});
  try{
   await page.waitForFunction(()=>document.getElementById('stats')?.dataset.state==='running'&&Number(document.getElementById('stats')?.dataset.tick)>2,{},{timeout:45000});

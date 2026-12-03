@@ -15,6 +15,7 @@
  <main>
   <section class="viewport" aria-label="Просмотр пациента">
    <div class="toolbar">
+    <label>Существо <select id="unit-pose-scope" disabled></select></label>
     <label>Поза <select disabled id="pose"></select></label>
     <div class="views">
      <button data-view="front">Спереди</button><button data-view="side">Сбоку</button><button data-view="perspective" aria-pressed="true">3/4</button>
@@ -37,6 +38,7 @@
    </div>
    <section id="panel-anatomy" role="tabpanel" aria-labelledby="tab-anatomy">
    <h2>Анатомия</h2>
+   <p id="unit-pose-hint" class="hint" hidden></p>
    <p id="anatomy-hint" class="hint">Размеры костей и коллайдеров во всех позах задаются в Т-позе.</p>
    <label>Сегмент <select id="segment"></select></label>
    <label class="check"><input type="checkbox" id="enabled"> Оставить сегмент</label>

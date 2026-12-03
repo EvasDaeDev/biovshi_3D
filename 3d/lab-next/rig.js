@@ -7,6 +7,7 @@ import {loadRingModel,loadCrossModel,loadBiolabModel} from './arena-model.js';
 import {MatchFlow} from './match-flow.js';
 import {RoundFloorTransition,waitForSettled,boundedBake} from './round-floor-transition.js';
 import {resolveMatchLaunch,matchSetupParameters} from '../core/dist/session/quick-match.js';
+import {towerBossPreview,applyTowerBossPreview} from './tower-boss-preview.js';
 import {applyTowerProfiles,towerFloorLabel} from '../core/dist/session/tower.js';
 import {launchTowerAttempt} from '../core/dist/session/tower-run.js';
 import {loadTower,completeStoredTower} from './tower-storage.js';
@@ -19,7 +20,7 @@ import {loadUnitModels,disposePatientVisual,paintModel} from './patient-model.js
 import {assignPatientPortraits,loadPatientPortraits} from './patient-portraits.js';
 import {unitIdentity,isUnitType,isBossUnit,bossName} from '../core/dist/session/unit-visual.js';
 import {UnitNameplates} from './unit-nameplates.js';
-import {roundPatientPoses} from './pose-draft.js';
+import {roundPatientPoses,bossPoseOverrides} from './pose-draft.js';
 import {VISION} from '../core/dist/combat/perception.js';
 import {PATIENT_SCALE} from '../core/dist/rig/patient-scale.js';
 import {advanceCombatStep} from './combat-step.js';
@@ -240,10 +241,14 @@ const towerRun=towerToken!==null?loadTower(authoredLocations):null;
 if(towerRun&&!/^\d+$/.test(towerToken))throw Error('Некорректная попытка Башни');
 const towerLaunch=towerRun?launchTowerAttempt(towerRun,Number(towerToken)):null;
 let towerCommitted=false;
-const launch=towerLaunch??(query.get('play')==='1'?resolveMatchLaunch(Object.fromEntries(query),authoredLocations):null);
+const previewFloor=query.get('bossFloorTest');
+if(previewFloor!==null&&(towerRun||query.get('play')!=='1'||!/^\d+$/.test(previewFloor)))throw Error('Некорректный тест этажа Башни');
+const quickLaunch=query.get('play')==='1'?resolveMatchLaunch(Object.fromEntries(query),authoredLocations):null;
+const towerPreview=previewFloor!==null?towerBossPreview(Number(previewFloor),authoredLocations,quickLaunch?.seed??7):null;
+const launch=towerLaunch??towerPreview?.launch??quickLaunch;
 const requestedBoss=query.get('boss');
 const bossTest=query.get('bossTest')==='1'&&P4_BOSS_TEST_TYPES.includes(requestedBoss);
-const scaledBossRoster=!!launch&&!towerRun&&(P4_BOSS_TYPES.includes(requestedBoss)||bossTest);
+const scaledBossRoster=!!launch&&!towerRun&&!towerPreview&&(P4_BOSS_TYPES.includes(requestedBoss)||bossTest);
 if(scaledBossRoster&&!bossRoster.get(requestedBoss))throw Error('Не загружена анатомия '+requestedBoss);
 const match=launch?new MatchFlow(document.getElementById('match-preparation'),document.getElementById('match-result')):null;
 if(launch){
@@ -364,6 +369,7 @@ function scenarioConfig(){
   const location=selectedLocation();if(!location)throw Error('Неизвестная авторская 3D арена');
   const config=createAuthoredCombatConfig(roundSeed(),location,Number(patientCount.value));
   if(towerRun)return applyTowerProfiles(config,towerRun.progress,towerRun.plan.options[towerRun.selected]);
+  if(towerPreview)return applyTowerBossPreview(config,towerPreview.encounter,bossRoster);
   return scaledBossRoster?{...config,fighters:config.fighters.map((f,i)=>i===config.fighters.length-1?bossRoster.fighter(f,config.patientScale??1,requestedBoss,bossTest):f)}:config;
  }
 if(mode==='normal')return {...cfg,labContactFracture:true,labDynamicBalance:true};const f=cfg.fighters[0];if(mode==='duel-traits')return {...cfg,combatEnabled:true,expandedStrikes:true,fighters:[{...f,origin:[0,0,1.2],yawRad:0,profile:{movement:4,critical:2,turning:3,temperament:'impulsive'}},{...cfg.fighters[1],origin:[0,0,-1.2],yawRad:Math.PI,profile:{movement:2,critical:4,turning:3,temperament:'hesitant'}}]};if(mode==='duel-prone')return {...cfg,combatEnabled:true,expandedStrikes:true,fighters:[{...f,origin:[0,0,1.05],yawRad:0,segmentIds:f.segmentIds.filter(s=>!/\.(upperLeg|lowerLeg|foot)$/.test(s))},{...cfg.fighters[1],origin:[0,0,-1.05],yawRad:Math.PI,segmentIds:cfg.fighters[1].segmentIds.filter(s=>!/\.(upperLeg|lowerLeg|foot)$/.test(s))}]};if(mode==='duel'||mode==='duel-mixed')return {...cfg,combatEnabled:true,expandedStrikes:mode==='duel-mixed',fighters:[{...f,origin:[0,0,1.2],yawRad:0},{...cfg.fighters[1],origin:[0,0,-1.2],yawRad:Math.PI}]};if(mode==='corpse')return {...cfg,fighters:[{...f,origin:[0,0,2.4]},{...cfg.fighters[1],origin:[0,0,0],yawRad:0}],labContactFracture:false};if(mode==='fall')return {...cfg,labDynamicBalance:true,labContactFracture:false,fighters:[{...f,origin:[0,0,0],yawRad:0},{...cfg.fighters[1],origin:[.08,0,0],yawRad:0}]};let ids=mode==='walk'||mode==='damage'?f.segmentIds:mode==='one-leg'?f.segmentIds.filter(s=>!/^R\.(upperLeg|lowerLeg|foot)$/.test(s)):f.segmentIds.filter(s=>!/\.(upperLeg|lowerLeg|foot)$/.test(s));if(mode==='one-arm')ids=ids.filter(s=>!s.startsWith('R.'));if(mode==='stump')ids=ids.filter(s=>!/\.(upperArm|lowerArm|hand)$/.test(s)||s==='L.upperArm');if(mode==='head'||mode==='torso')ids=ids.filter(s=>!/\.(upperArm|lowerArm|hand)$/.test(s));if(mode==='torso')ids=ids.filter(s=>s!=='head'&&s!=='neck');return {...cfg,fighters:[{...f,segmentIds:ids}],labContactFracture:false};}
@@ -386,7 +392,9 @@ function reset(savedFloor=null,surface=null){try{if(frameRequest)cancelAnimation
   scene.remove(mesh);disposePatientVisual(mesh);meshes.delete(key);
  }
  const defaults=config.location?.patientPoses??authoredLocations.ring.patientPoses;
- const patientPoses=query.get('poses')==='stock'?defaults:roundPatientPoses(defaults,{getItem:key=>window.localStorage.getItem(key)});
+ const stockPoses=query.get('poses')==='stock',storage={getItem:key=>window.localStorage.getItem(key)};
+ const patientPoses=stockPoses?defaults:roundPatientPoses(defaults,storage);
+ const fighters=stockPoses?config.fighters:config.fighters.map(f=>f.bossTactics?{...f,...bossPoseOverrides(defaults,storage,f.unitType,f.spineExtension?bossRoster.get(f.unitType)?.anatomy:null)}:f);
  debris.reset(config.walls??[],savedFloor,floorArenaId(),config.location??null,config.gradedSurface??[],roundAnatomies);oilMarks.reset();archiveVisuals();for(const m of wallMeshes){scene.remove(m);m.geometry.dispose();}wallMeshes.length=0;
  for(const tri of config.gradedSurface??[]){
   const geo=new THREE.BufferGeometry(),p=new Float32Array(tri.flatMap(v=>v));
@@ -450,7 +458,7 @@ function reset(savedFloor=null,surface=null){try{if(frameRequest)cancelAnimation
    mesh.rotation.y=-Math.atan2(dz,dx);
    scene.add(mesh);wallMeshes.push(mesh);
   }
- }else for(const w of config.walls??[]){const m=new THREE.Mesh(new THREE.BoxGeometry(w.maxX-w.minX,w.height,w.maxZ-w.minZ),wallMaterial);m.castShadow=m.receiveShadow=true;m.position.set((w.minX+w.maxX)/2,w.height/2,(w.minZ+w.maxZ)/2);scene.add(m);wallMeshes.push(m);}for(const m of debrisMeshes.values()){scene.remove(m);disposePatientVisual(m);}debrisMeshes.clear();segmentTints.reset();cooling.reset();hitParticles.reset();roundClock.reset();match?.reset();if(match)resetMatchArchive();for(const m of moundMeshes.values())scene.remove(m);moundMeshes.clear();moundView=null;core.initialize({...config,patientPoses,patientScale:PATIENT_SCALE});pendingDamage=null;damageControls.hidden=scenario.value!=='damage';damageSegment.replaceChildren();if(!damageControls.hidden){for(const part of core.getSnapshot().health[0].segments){const o=document.createElement('option');o.value=part.id;o.textContent=part.id;damageSegment.append(o);}damageSegment.value='R.upperArm';}if(scenario.value==='corpse'){core.incapacitate(1);for(const e of core.drainEvents())debris.accept(e);}playback.reset();motionPeak=motionLast=null;clearPlayerInput(true);last=null;checkSnapshot=true;resetFrameHistory();assertSnapshot(currentFrame.state);cameraControl.reset(currentFrame.state);resetControl(currentFrame.state);
+ }else for(const w of config.walls??[]){const m=new THREE.Mesh(new THREE.BoxGeometry(w.maxX-w.minX,w.height,w.maxZ-w.minZ),wallMaterial);m.castShadow=m.receiveShadow=true;m.position.set((w.minX+w.maxX)/2,w.height/2,(w.minZ+w.maxZ)/2);scene.add(m);wallMeshes.push(m);}for(const m of debrisMeshes.values()){scene.remove(m);disposePatientVisual(m);}debrisMeshes.clear();segmentTints.reset();cooling.reset();hitParticles.reset();roundClock.reset();match?.reset();if(match)resetMatchArchive();for(const m of moundMeshes.values())scene.remove(m);moundMeshes.clear();moundView=null;core.initialize({...config,fighters,patientPoses,patientScale:PATIENT_SCALE});pendingDamage=null;damageControls.hidden=scenario.value!=='damage';damageSegment.replaceChildren();if(!damageControls.hidden){for(const part of core.getSnapshot().health[0].segments){const o=document.createElement('option');o.value=part.id;o.textContent=part.id;damageSegment.append(o);}damageSegment.value='R.upperArm';}if(scenario.value==='corpse'){core.incapacitate(1);for(const e of core.drainEvents())debris.accept(e);}playback.reset();motionPeak=motionLast=null;clearPlayerInput(true);last=null;checkSnapshot=true;resetFrameHistory();assertSnapshot(currentFrame.state);cameraControl.reset(currentFrame.state);resetControl(currentFrame.state);
   stats.dataset.graded=String(config.gradedSurface?.length??0);
   stats.dataset.patients=String(config.fighters.length);
   stats.dataset.location=location?.id??'';

@@ -32,7 +32,7 @@ export function coordinatedStrikeBody(pose:readonly PhysicsSegmentPose[],p:Punch
  const amplitude=kind==='arm'&&!p.secondary?Math.min(.95,.62+authoredTurn*.40):Math.min(.65,.32+authoredTurn*.35);
  const singleTurn=side*amount*amplitude-directional;
  const otherTurn=p.secondary? (p.secondary.side==='L'?-1:1)*amount*.32-strikeBearing(pose,p.secondary.aim,p.yaw)*.18*amount:singleTurn;
- const turn=p.secondary&&kind==='arm'?(singleTurn+otherTurn)*.5:singleTurn;
+ const turn=p.secondary?.kind==='arm'&&kind==='arm'?(singleTurn+otherTurn)*.5:singleTurn;
  const pivot=kind==='leg'?mid(hip):abdomen.a;
  const arm=p.arm?.chain??[p.side+'.upperArm',p.side+'.lowerArm',p.side+'.hand'];
  const shoulder=pose.find(v=>v.id===arm[0])?.a??mid(chest);

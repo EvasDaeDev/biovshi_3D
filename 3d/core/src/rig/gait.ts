@@ -9,6 +9,7 @@ import {kickTravelLimit} from '../combat/strike-locomotion.js';
 import {KnockdownMotion} from '../animation/knockdown-motion.js';
 import {localImpact,type ImpactMotionSample} from '../animation/impact-motion.js';
 import {balanceSpinePose,extendSpinePose} from '../session/spine-extension.js';
+import {applyExtensionPose,blendExtensionPose,extensionFootOffsets,type ExtensionPoseSlot} from './extension-pose.js';
 import {MultiFootPlan,mountMultiLegs,solveMultiSupport,availableSupports,lowerMultiBody} from './multi-support.js';
 import type {AuthoredMotion} from './authored-motion.js';
 import {BASE_MOTION_PROFILE,type MotionProfile} from '../animation/motion-profile.js';
@@ -78,6 +79,14 @@ export class PatientGait {
     const mounted=mountMultiLegs(extendSpinePose(full,this.authored!.spine!,1),layout,active,yaw).filter(p=>active.includes(p.id));
     return fitSharedAnatomy(mounted,this.authored!.anatomy,layout.unit.transforms);
   }
+  /** Same expression weights as the base P4 actor. The extra joints are
+   * sampled, never advanced, by the render and collision queries. */
+  sampleExtensionPose(pose:readonly RigPose[],yaw:number):readonly RigPose[]{
+    const profile=this.authored?.extensionPose;if(!profile||this.proneAmount!==0)return pose;
+    const guard=this.carriage.guardAmount,weights=this.expression.weights;
+    const samples:readonly (readonly [ExtensionPoseSlot,number])[]=[...EXPRESSION_SLOTS.map((slot,i)=>[slot,weights[i]!*(slot==='stance'?1-guard:1)] as const),['combatGuard',weights[0]!*guard]];
+    return applyExtensionPose(pose,profile,blendExtensionPose(profile,samples),yaw);
+  }
   updateMultiSupport(full:readonly RigPose[],yaw:number,dt:number,ground:(x:number,z:number)=>number,active:readonly string[],crouch=0):boolean{
     const layout=this.authored?.multiSupport,plan=this.multiFeet;
     if(!layout||!plan)return true;
@@ -85,19 +94,21 @@ export class PatientGait {
     // HopCycle owns takeoff, flight and absorption; ordinary step planning
     // must not plant a foot or reject the already accepted flight travel.
     if(this.hopSample.phase!=='idle')return true;
-    const pose=lowerMultiBody(this.multiBase(full,yaw,active),crouch),before=plan.snapshot();
+    const raw=this.multiBase(full,yaw,active),edited=this.sampleExtensionPose(raw,yaw),profile=this.authored?.extensionPose;
+    const offsets=profile?extensionFootOffsets(raw,edited,profile):undefined;
+    const pose=lowerMultiBody(edited,crouch),before=plan.snapshot();
     // Initial placement must be at the current, not a rejected proposed root.
-    if(!before.length){if(dt!==0)return false;plan.advance(pose,active,yaw,0,ground);return true;}
+    if(!before.length){if(dt!==0)return false;plan.advance(pose,active,yaw,0,ground,undefined,1,offsets);return true;}
     if(dt===0)return true;
-    return plan.tryAdvance(pose,active,yaw,dt,ground,undefined,this.sprintCycle?1.5:1).accepted;
+    return plan.tryAdvance(pose,active,yaw,dt,ground,undefined,this.sprintCycle?1.5:1,offsets).accepted;
   }
-  sampleMultiSupport(pose:readonly RigPose[],active:readonly string[],yaw:number,ground:(x:number,z:number)=>number,crouch=0):readonly RigPose[]{
+  sampleMultiSupport(pose:readonly RigPose[],active:readonly string[],yaw:number,ground:(x:number,z:number)=>number,crouch=0,offsets?:ReadonlyMap<string,Vec3>):readonly RigPose[]{
     const layout=this.authored?.multiSupport,plan=this.multiFeet;
     if(!layout||!plan||this.proneAmount!==0||!availableSupports(layout,active).length)return pose;
     pose=lowerMultiBody(pose,crouch);
     const targets=plan.snapshot();
     // Snapshot/render/strike queries must never advance a foot.
-    if(!targets.length)return solveMultiSupport(pose,layout,active,new MultiFootPlan(layout).advance(pose,active,yaw,0,ground),yaw,ground).pose;
+    if(!targets.length)return solveMultiSupport(pose,layout,active,new MultiFootPlan(layout).advance(pose,active,yaw,0,ground,undefined,1,offsets),yaw,ground).pose;
     const solved=solveMultiSupport(pose,layout,active,targets,yaw,ground).pose;
     const lift=this.hopSample.lift;
     return lift>0?solved.map(p=>({...p,a:add(p.a,[0,lift,0]),b:add(p.b,[0,lift,0])})):solved;
@@ -181,7 +192,7 @@ export class PatientGait {
       const drive=Math.max(-.65,Math.min(mobility.canSprint?1.20:.65,speed));
       const targets=this.multiFeet.snapshot();
       const supported=()=>{
-        const result=solveMultiSupport(this.multiBase(this.pose(id,root,yaw,t),yaw,this.active),layout,this.active,targets,yaw,ground);
+        const result=solveMultiSupport(this.sampleExtensionPose(this.multiBase(this.pose(id,root,yaw,t),yaw,this.active),yaw),layout,this.active,targets,yaw,ground);
         return result.reachError<1e-6&&result.planted.length===count&&result.support.margin!==null&&result.support.margin>=-.01;
       };
       const singleLaunch=idle&&count===1&&driveRequested&&Math.abs(drive)>.03&&this.proneAmount===0&&targets.length===1&&!targets[0]!.moving&&supported();

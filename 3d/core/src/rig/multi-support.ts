@@ -145,18 +145,19 @@ export class MultiFootPlan {
  private steps=0;
  get stepCount():number{return this.steps;}
  constructor(private readonly layout:MultiSupportLayout){}
- private ideal(leg:Leg,parts:ReadonlyMap<string,PhysicsSegmentPose>,yaw:number,ground:(x:number,z:number)=>number):Vec3|undefined{
+ private ideal(leg:Leg,parts:ReadonlyMap<string,PhysicsSegmentPose>,yaw:number,ground:(x:number,z:number)=>number,offset?:Vec3):Vec3|undefined{
   const root=socket(leg,this.layout,parts,yaw);if(!root)return undefined;
   const raw=parts.get(leg.ids[2])?.a;
-  const x=leg.extra?root[0]+Math.cos(yaw)*(leg.limb.id.startsWith('L.')?-.09:.09)-Math.sin(yaw)*.16:raw?.[0]??root[0];
-  const z=leg.extra?root[2]+Math.sin(yaw)*(leg.limb.id.startsWith('L.')?-.09:.09)+Math.cos(yaw)*.16:raw?.[2]??root[2];
+  let x=leg.extra?root[0]+Math.cos(yaw)*(leg.limb.id.startsWith('L.')?-.09:.09)-Math.sin(yaw)*.16:raw?.[0]??root[0];
+  let z=leg.extra?root[2]+Math.sin(yaw)*(leg.limb.id.startsWith('L.')?-.09:.09)+Math.cos(yaw)*.16:raw?.[2]??root[2];
+  if(offset){x+=offset[0];z+=offset[2];}
   return [x,ground(x,z)+leg.radius,z];
  }
- advance(pose:readonly PhysicsSegmentPose[],active:readonly string[],yaw:number,dt:number,ground:(x:number,z:number)=>number,excluded?:string,cadence=1):readonly SupportTarget[]{
+ advance(pose:readonly PhysicsSegmentPose[],active:readonly string[],yaw:number,dt:number,ground:(x:number,z:number)=>number,excluded?:string,cadence=1,offsets?:ReadonlyMap<string,Vec3>):readonly SupportTarget[]{
   if(!Number.isFinite(dt)||dt<0||dt>.1)throw Error('Invalid support timestep');
   const byId=new Map(pose.map(p=>[p.id,p])),live=new Set(availableSupports(this.layout,active,excluded)),goals=new Map<string,Vec3>();
   for(const id of this.feet.keys())if(!live.has(id))this.feet.delete(id);
-  for(const leg of this.layout.legs){const id=leg.limb.id;if(!live.has(id))continue;const goal=this.ideal(leg,byId,yaw,ground);if(!goal){this.feet.delete(id);continue;}goals.set(id,goal);
+  for(const leg of this.layout.legs){const id=leg.limb.id;if(!live.has(id))continue;const goal=this.ideal(leg,byId,yaw,ground,offsets?.get(id));if(!goal){this.feet.delete(id);continue;}goals.set(id,goal);
    let f=this.feet.get(id);if(!f){f={point:goal,start:goal,target:goal,phase:1,moving:false};this.feet.set(id,f);}
    if(f.moving&&live.size===1){f.point=[f.point[0],ground(f.point[0],f.point[2])+leg.radius,f.point[2]];f.target=f.point;f.start=f.point;f.phase=1;f.moving=false;}
    if(f.moving){f.phase=Math.min(1,f.phase+dt/.18*clamp(cadence,1,1.5));f.point=footSwingPoint(f.start,f.target,f.phase,.075,ground,leg.radius,true);if(f.phase===1)f.moving=false;}
@@ -179,9 +180,9 @@ export class MultiFootPlan {
  /** Transactional geometry probe for the existing navigation/travel path.
   * Rejected travel does not move a planted anchor or advance swing time.
   * Damage remains authoritative: never restore an unavailable foot. */
- tryAdvance(pose:readonly PhysicsSegmentPose[],active:readonly string[],yaw:number,dt:number,ground:(x:number,z:number)=>number,excluded?:string,cadence=1):MultiSupportTrial{
+ tryAdvance(pose:readonly PhysicsSegmentPose[],active:readonly string[],yaw:number,dt:number,ground:(x:number,z:number)=>number,excluded?:string,cadence=1,offsets?:ReadonlyMap<string,Vec3>):MultiSupportTrial{
   const before=new Map([...this.feet].map(([id,f])=>[id,{...f}])),beforeSteps=this.steps;
-  const targets=this.advance(pose,active,yaw,dt,ground,excluded,cadence);
+  const targets=this.advance(pose,active,yaw,dt,ground,excluded,cadence,offsets);
   const result=solveMultiSupport(pose,this.layout,active,targets,yaw,ground);
   const accepted=result.reachError<1e-6&&result.support.margin!==null&&result.support.margin>=-.01;
   if(!accepted){

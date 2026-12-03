@@ -27,6 +27,7 @@ export type AuthoredMotion=Readonly<Partial<Record<PoseSlot,ReadonlyMap<string,R
  readonly armMounts?:import('./additional-arm-mounts.js').AdditionalArmMounts;
  /** Optional physical foot plan in the existing PatientGait, not another controller. */
  readonly multiSupport?:import('./multi-support.js').MultiSupportLayout;
+ readonly extensionPose?:import('./extension-pose.js').ExtensionPoseProfile;
  readonly headOrientations?:Readonly<Partial<Record<PoseSlot,{readonly up:Vec3;readonly forward:Vec3}>>>;
  readonly torso?:Readonly<Partial<Record<PoseSlot,Pick<StandingAdjustment,'spine'|'thorax'>>>>;
  readonly standing?:Readonly<Partial<Record<'stance'|'aggressive',StandingAdjustment>>>;

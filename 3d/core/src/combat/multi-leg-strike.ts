@@ -11,7 +11,7 @@ const sub=(a:Vec3,b:Vec3):Vec3=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
 const mul=(a:Vec3,n:number):Vec3=>[a[0]*n,a[1]*n,a[2]*n];
 const mix=(a:Vec3,b:Vec3,n:number):Vec3=>add(a,mul(sub(b,a),n));
 const length=(p:PhysicsSegmentPose)=>Math.hypot(...sub(p.b,p.a));
-const chosen=(p:Punch,layout:MultiSupportLayout)=>p.kind==='leg'?p.leg??layout.limbs[p.side].leg:undefined;
+const chosen=(p:Punch,layout:MultiSupportLayout)=>p.kind==='leg'?p.leg??layout.limbs[p.side].leg:p.secondary?.kind==='leg'?p.secondary.leg??layout.limbs[p.secondary.side].leg:undefined;
 /** Same kick trajectory, actual independent socket and resource lengths. */
 export function multiKickPose(pose:readonly PhysicsSegmentPose[],p:Punch,phase:StrikePhase,t:number,layout:MultiSupportLayout,ground:(x:number,z:number)=>number,weight:number):readonly PhysicsSegmentPose[]{
  const limb=chosen(p,layout),leg=layout.legs.find(l=>l.limb.id===limb?.id);if(!leg)return pose;
