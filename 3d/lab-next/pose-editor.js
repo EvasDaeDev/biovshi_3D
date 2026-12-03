@@ -113,7 +113,7 @@ function draw(){
   return;
  }
  const getPart=id=>{const node=nodes.get(id)??extraNodes.get(id);if(!node?.userData.endpoints)return null;return {a:node.localToWorld(node.userData.endpoints[0].clone()).toArray(),b:node.localToWorld(node.userData.endpoints[1].clone()).toArray(),radius:node.userData.radius,pivot:worldPosition(node).toArray()};};
- parentOverlay.update(segmentSelect.value,parentRelation(segmentSelect.value,boss?.unit.transforms??STANDARD_TRANSFORMS,getPart),!referenceGeometry.checked);
+ parentOverlay.update(segmentSelect.value,parentRelation(segmentSelect.value,boss?.unit.transforms??STANDARD_TRANSFORMS,getPart),!referenceGeometry.checked,segmentSelect.value===(boss?.unit.transforms??STANDARD_TRANSFORMS).rootId);
  bones.visible=showBones.checked;for(const line of extraBones)line.visible=showBones.checked;
  if(bones.visible){
   let vertex=0;

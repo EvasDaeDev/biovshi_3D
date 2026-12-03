@@ -91,7 +91,7 @@ function redraw(){
  const pose=(gizmoPreview?.simulation??simulation).snapshot(),physical=fall?.snapshot();
  const parts=physical?.parts??pose.segments;
  const byId=new Map(parts.map(p=>[p.id,p]));
- parentOverlay.update(joint.value,parentRelation(joint.value,unit.transforms,id=>byId.get(id)),!fall);
+ parentOverlay.update(joint.value,parentRelation(joint.value,unit.transforms,id=>byId.get(id)),!fall,joint.value===unit.transforms.rootId);
  for(const child of [...group.children]){group.remove(child);if(child.isGroup){child.traverse(m=>{if(m.isMesh)m.material.dispose();});}else{child.geometry.dispose();child.material.dispose();}}
  height=Math.max(1,...parts.map(p=>Math.max(p.a[1],p.b[1])+p.radius));
  const extra=new Set(unit.limbs.limbs.filter(l=>l.id.endsWith('.2')).flatMap(l=>l.chain));
