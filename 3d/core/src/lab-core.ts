@@ -1,3 +1,4 @@
+import {PublishedCombatPolicy} from './combat/published-combat-policy.js';
 import {publishedBaseline,publishedSpine,validatePublishedAnatomy,type PublishedType} from './session/published-unit.js';
 import {multiStrikeSupported} from './combat/multi-leg-strike.js';
 import {compileExtensionPose,extensionFootOffsets} from './rig/extension-pose.js';
@@ -76,6 +77,7 @@ const damp = (a: number, b: number, k: number) => a + (b - a) * (1 - Math.exp(-k
 interface Actor {
   readonly unit:CompiledUnitAnatomy;
   readonly published?:boolean;
+  readonly publishedPolicy?:PublishedCombatPolicy;
   readonly body:ArticulatedP4Body|undefined;
   readonly boss:BossTactics|undefined;
   /** Physical IDs are authoritative; segments is the derived P4 control mask. */
@@ -196,7 +198,9 @@ export class LabSimulationCore implements SimulationCore {
       const limbs=body?STANDARD_P4_LIMBS:armMounts?.layout??multiSupport?.limbs??bindP4Limbs(unit.limbs);
       const stamina=new StaminaState(segments,ids=>staminaCapacity(ids,limbs));
       const staminaEnabled=!!authored?.stalk&&config.location!==undefined&&config.tacticalCombat===true&&config.combatEnabled===true;
-      return {unit,...(published?{published:true}:{}),body,boss,physicalIds,limbs,scale,authored,stamina,staminaEnabled,id:f.id,x,y:y+gradeHeight(x,z,graded),z,yaw:f.yawRad,baseY:y,speed:0,playerPitch:null,playerTravelOffset:0,playerFlightYaw:null,velocity:[0,0,0] as Vec3,distress:new DistressState(config.seed,f.id),throwing:new ThrowDecision(config.seed,f.id),crouchAmount:0,crouchUntil:0,wanderTimer:1+f.id*.3,
+      const publishedPolicy=published&&f.publishedBehavior?new PublishedCombatPolicy(f.publishedBehavior):undefined;
+      if(f.publishedBehavior&&!published)throw Error('Published behavior requires published anatomy');
+      return {unit,...(published?{published:true}:{}),...(publishedPolicy?{publishedPolicy}:{}),body,boss,physicalIds,limbs,scale,authored,stamina,staminaEnabled,id:f.id,x,y:y+gradeHeight(x,z,graded),z,yaw:f.yawRad,baseY:y,speed:0,playerPitch:null,playerTravelOffset:0,playerFlightYaw:null,velocity:[0,0,0] as Vec3,distress:new DistressState(config.seed,f.id),throwing:new ThrowDecision(config.seed,f.id),crouchAmount:0,crouchUntil:0,wanderTimer:1+f.id*.3,
         wanderAngle:f.yawRad,wanderSpeed:.35,raid:new RaidState(config.seed,f.id,f.profile?.temperament??(f.profile?'balanced':'baseline')),variety:new FightVariety(config.seed,f.id),gazePitch:new GazePitch(),gazeFocus:null,lookTarget:null,pivotTarget:null,manualKickUntil:0,groundStrikeUsed:false,strikeGap:0,segments,gait:new PatientGait(this.scalePoint(f.origin,1/scale),f.yawRad,scale!==1,authored,motionProfile,config.combatEnabled!==true,limbs),knockdown:new Knockdown(),fixed:false,health:new DamageState(physicalIds,unit.damage),impact:new ImpactState(),oil:new OilState(unit.oil),strike:new StrikeState(authored?.stalk&&f.profile?motionProfile.strikeTempo:1,!!authored?.stalk&&scale!==1,staminaEnabled?stamina:undefined,limbs),behavior:new PatientBehavior(config.seed,f.id,f.profile,boss?BOSS_ATTACK_PAUSE_TICKS:0),tactics:new CombatTactics(config.seed,f.id),hunt:new HuntState(config.seed,f.id,motionProfile),escape:new EscapeState(config.seed,f.id),perception:new PatientPerception(config.seed,f.id,!!authored?.stalk),route:new RouteState(),disarmedGoal:null,disarmedUntil:0,disarmedThreatIds:'',lastHitTick:0,terrainOnly:false,physicsPose:[]};
     }).sort((a,b)=>a.id-b.id);
     const navigation=config.location?new PolygonNavigation(config.location):new ArenaNavigation(config.walls);
@@ -596,6 +600,7 @@ export class LabSimulationCore implements SimulationCore {
     for(const a of this.actors){
       a.gazeFocus=null;a.lookTarget=null;
       const direct=commands.get(a.id);
+      if(a.staminaEnabled)a.publishedPolicy?.updateReserve(a.stamina.fraction);
       a.boss?.update(this.tick,a.health.snapshot(),a.unit.limbs.availability(a.physicalIds).filter(l=>l.working).length,!!direct);
       if(direct?.player){
         if(!a.fixed)this.playerAttack(a,direct);
@@ -647,7 +652,7 @@ export class LabSimulationCore implements SimulationCore {
         commands.set(a.id,{fighterId:a.id,forward:0,turn:0,sprint:false});
         continue;
       }
-      if(!a.authored?.multiSupport&&horror&&!prey&&!defiant&&allowed&&this.throwAttack(a,visible,commands))continue;
+      if(!a.authored?.multiSupport&&horror&&!prey&&!defiant&&allowed&&!a.publishedPolicy?.recovering&&this.throwAttack(a,visible,commands))continue;
       if(a.throwing.plan){a.throwing.plan=null;a.throwing.retry=this.tick+60;}
       if(horror&&defiant&&!armed){
         a.raid.reset(this.tick);a.escape.clear();a.tactics.setMode('search');
@@ -767,6 +772,14 @@ export class LabSimulationCore implements SimulationCore {
       const facing=wrap(Math.atan2(a.x-target.x,-(a.z-target.z))-target.yaw);
       const opportunity:FightOpportunity={distance,facing,grounded:target.gait.posture!=='upright',opponent:telegraphs?.get(target.id)??target.strike.snapshot(this.tick),temperament:a.behavior.traits.temperament,...(a.lastKind?{lastKind:a.lastKind}:{}),...(a.lastContact?{lastContact:a.lastContact}:{})};
       const unobstructed=this.navigation.clear(a,contactGoal,.0),heading=(!command&&(this.authoredArenaCombat||this.navigation.walls.length)&&!a.strike.punch)?this.routeHeading(a,contactGoal):turn;
+      const policy=!command?a.publishedPolicy:undefined;
+      if(policy?.recovering&&allowed&&!a.strike.punch&&!a.impact.active&&!prone){
+       bossAI?.cancelCharge(this.tick);a.hunt.reset(this.tick,'flee');a.raid.reset(this.tick);
+       const back={x:a.x-Math.sin(a.yaw)*.30,z:a.z+Math.cos(a.yaw)*.30};
+       const withdraw=mobility.mode==='biped'&&policy.shouldRetreat(distance)&&Math.abs(turn)<.8&&this.navigation.reachable(a,back)&&this.navigation.clear(a,back,.15);
+       a.tactics.setMode(withdraw?'retreat':'search');
+       commands.set(a.id,{fighterId:a.id,forward:withdraw?-.65:0,turn:clamp(turn*2,-1,1),sprint:false});continue;
+      }
       const charge=bossAI?.chargeIntent(this.tick,{here:a,yaw:a.yaw,target,visible:seen,ready:allowed&&a.behavior.ready(this.tick)&&!a.strike.punch&&!a.impact.active&&!a.gait.recoveringSupport&&a.gait.hopPhase==='idle'&&mobility.mode==='biped'&&a.stamina.sprintScale>0,stamina:a.stamina.fraction,clear:goal=>this.navigation.clear(a,goal,.50)&&this.navigation.clear(goal,goal,.50)});
       if(charge){if(!charge.forward)pivots.add(a.id);a.tactics.setMode('pursuit');commands.set(a.id,{fighterId:a.id,...charge});continue;}
       let retreat=!raiding&&this.tacticalCombat&&!command&&!a.strike.punch&&!mobility.prone&&mobility.mode==='biped'&&a.tactics.retreating(this.tick)&&unobstructed&&distance<1.6&&Math.abs(a.x)<5.1&&Math.abs(a.z)<5.1;
@@ -792,7 +805,7 @@ export class LabSimulationCore implements SimulationCore {
       }
       const canKick=this.expandedStrikes&&(['L','R'] as const).some(side=>legChoices(a.limbs,side).some(leg=>usableStrike(a.segments,'leg',side,a.limbs,leg===a.limbs[side].leg?undefined:leg.id)));
       const intactArm=a.segments.includes('L.hand')||a.segments.includes('R.hand')||a.limbs.additionalArms?.some(({limb})=>a.segments.includes(limb.chain[2]!));
-      const standoff=arenaFootwork?(horror&&(intactArm||canKick)&&!opportunity.grounded?.91:urgent?.50:.62):CLOSE_STANDOFF;
+      const standoff=arenaFootwork?(policy&&!urgent&&!opportunity.grounded?policy.standoff:horror&&(intactArm||canKick)&&!opportunity.grounded?.91:urgent?.50:.62):CLOSE_STANDOFF;
       const stalk=arenaFootwork&&!horror&&!command&&!retreat&&!urgent&&distance>1.25;
       const phase=(this.tick+29*a.id)%142;
       let burst=stalk&&phase>=104,pace=stalk?(phase<28?0:burst?.8:.48):1;
@@ -874,13 +887,14 @@ export class LabSimulationCore implements SimulationCore {
       const incoming=target.strike.punch;
       const timingGap=horror&&!defiant&&incoming&&this.tick-incoming.start<a.raid.profile.counterTicks
         &&(incoming.targetId===a.id||incoming.secondary?.targetId===a.id);
-      if((!a.authored?.multiSupport||!prone&&a.gait.hopPhase==='idle'&&availableSupports(a.authored.multiSupport,a.segments).length>=3&&!a.gait.footStates.some(f=>f.moving))&&!a.gait.recoveringSupport&&!timingGap&&unobstructed&&seen&&allowed&&!retreat&&!deliberateHold&&!a.impact.active&&(command?.attack??!command)&&(!command?.jump||!mobileStrikes||pounceReady)&&Math.abs(turn)<=(mobileStrikes&&!prone?SIDE_STRIKE_LIMIT:.65)&&distance<previewRange&&a.strike.ready(this.tick)&&(!!command||a.behavior.ready(this.tick))){
+      if((!a.authored?.multiSupport||!prone&&a.gait.hopPhase==='idle'&&availableSupports(a.authored.multiSupport,a.segments).length>=3&&!a.gait.footStates.some(f=>f.moving))&&!a.gait.recoveringSupport&&!timingGap&&unobstructed&&seen&&allowed&&!retreat&&!deliberateHold&&!a.impact.active&&(command?.attack??!command)&&(!command?.jump||!mobileStrikes||pounceReady)&&Math.abs(turn)<=(mobileStrikes&&!prone?SIDE_STRIKE_LIMIT:.65)&&distance<previewRange&&a.strike.ready(this.tick)&&(!!command||a.behavior.ready(this.tick))&&(!policy||policy.canDecide(this.tick))){
+        policy?.checked(this.tick);
         checkedStrikeGeometry=true;
         const pose=this.worldPose(this.actorPose(a,false,true,true,true),1/a.scale),victim=this.worldPose(this.actorPose(target),1/a.scale),eligible=(id:string)=>target.health.canDamage(id,this.tick);
         const ground=this.gaitGround(a);
         const startAttack=(kind:StrikeKind,best:PunchChoice):boolean=>{
           let secondary:StrikeChannel|undefined;
-          if(mobileStrikes&&!prone&&!best.sweep&&!best.crouch&&!best.pounce&&kind!=='head'&&a.authored&&(!a.authored.multiSupport&&!best.armId||!!bossAI&&(!!a.authored.multiSupport||!!a.authored.armMounts))){
+          if((!policy||policy.allowsSecondary)&&mobileStrikes&&!prone&&!best.sweep&&!best.crouch&&!best.pounce&&kind!=='head'&&a.authored&&(!a.authored.multiSupport&&!best.armId||!!bossAI&&(!!a.authored.multiSupport||!!a.authored.armMounts))){
             const track=a.perception.snapshot(a.yaw).tracked.find(t=>t.id!==target.id&&t.visible);
             const other=track&&attentionVisible.find(b=>b.id===track.id);
             if(other&&distanceTo(other)<1.25&&this.navigation.clear(a,other,0)&&(!!a.authored.multiSupport||Math.abs(wrap(Math.atan2(other.x-a.x,-(other.z-a.z))-a.yaw))<=SIDE_STRIKE_LIMIT)){
@@ -897,6 +911,8 @@ export class LabSimulationCore implements SimulationCore {
           if(started)a.strikeGap=Math.hypot(a.x-target.x,a.z-target.z);
           return started;
         };
+        const health=policy?new Map(target.health.snapshot().segments.map(p=>[p.id,p])):null;
+        const authorScore=(kind:StrikeKind,id:string)=>{const h=health?.get(id);return policy?.score(kind,h?.hp??0,h?.maxHp??0)??0;};
         const order:StrikeKind[]=this.expandedStrikes?(command?.attackKind?[command.attackKind]:lowVictim?['leg','arm','head']:['arm','leg','head']):['arm'];
         if(this.expandedStrikes&&!this.authoredArenaCombat&&!command&&!lowVictim&&order.length>1){const shift=(a.strike.attempts+a.id)%order.length;order.push(...order.splice(0,shift));}
         let selected:{kind:StrikeKind;best:PunchChoice;needsPlant:boolean;score:number}|null=null;
@@ -911,7 +927,7 @@ export class LabSimulationCore implements SimulationCore {
           const manualMovingKick=needsPlant&&mobileStrikes&&command?.attackKind==='leg';
           if(needsPlant&&mobileStrikes&&!manualMovingKick&&!(horror&&distance>1)&&mobility.mode!=='single-support')continue;
           if(needsPlant&&!horror&&!(a.authored?.stalk&&command?.attackKind==='leg')&&(!lowVictim||command))continue;
-          const score=(horror||bossAI)&&!prone?(c:PunchChoice)=>attackScore(kind,c,opportunity)+(kind==='leg'?clamp((distance-.85)*2,0,.65):0)+a.variety.adjustment(kind,c)+(raiding?a.raid.strikePreference(kind):0)-(a.staminaEnabled?Math.max(0,.5-a.stamina.fraction)*(kind==='leg'?.8:kind==='head'?.3:0):0)+(c.crouch?(lowVictim?.65:.12):0)+(c.pounce?.35:0)+(bossAI?.score(target.id,kind,c.side,c.contactId,!!c.sweep)??0)+(a.authored?.multiSupport&&kind==='leg'&&!!c.armId===(Math.floor(a.strike.attempts/2)%2===1)?.55:0):undefined;
+          const score=(horror||bossAI)&&!prone?(c:PunchChoice)=>attackScore(kind,c,opportunity)+authorScore(kind,c.contactId)+(kind==='leg'?clamp((distance-.85)*2,0,.65):0)+a.variety.adjustment(kind,c)+(raiding?a.raid.strikePreference(kind):0)-(a.staminaEnabled?Math.max(0,.5-a.stamina.fraction)*(kind==='leg'?.8:kind==='head'?.3:0):0)+(c.crouch?(lowVictim?.65:.12):0)+(c.pounce?.35:0)+(bossAI?.score(target.id,kind,c.side,c.contactId,!!c.sweep)??0)+(a.authored?.multiSupport&&kind==='leg'&&!!c.armId===(Math.floor(a.strike.attempts/2)%2===1)?.55:0):undefined;
           const allowSide=bossAI?(side:'L'|'R')=>bossAI.allows(target.id,kind,side):undefined;
           const armOptions=allowSide||a.limbs.additionalArms?{...(allowSide?{allowSide}:{}),...(a.limbs.additionalArms?{layout:a.limbs}:{})}:undefined;
           let best=prone&&kind!=='leg'?chooseProneStrike(pose,a.segments,victim,a.yaw,eligible,kind,ground,a.strike.attempts+a.id,horror,a.authored):kind==='arm'?choosePunch(pose,a.segments,victim,a.yaw,eligible,a.strike.attempts+a.id,a.authored,ground,score,false,horror,armOptions):chooseExtra(pose,a.segments,victim,a.yaw,eligible,kind,ground,a.authored,lowVictim,score,horror||mobileStrikes&&kind==='head'&&!command?.sprint,allowSide);

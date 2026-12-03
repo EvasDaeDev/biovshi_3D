@@ -55,6 +55,8 @@ export interface FighterDefinition {
   readonly unitAnatomy?: UnitAnatomyDocument;
   /** Explicit validated publication for an existing native P4 rig. */
   readonly publishedAnatomy?: UnitAnatomyDocument;
+  /** Optional author-selected native AI policy; never affects manual commands. */
+  readonly publishedBehavior?: import('./combat/unit-combat-profile.js').UnitCombatProfile;
   readonly spineExtension?: import('./session/boss-variant.js').BossVariantSpec;
   readonly extensionPoses?:import('./rig/extension-pose.js').ExtensionPoseDocument;
   /** Opt-in additional AI tactics on the ordinary scaled P4 skeleton. */

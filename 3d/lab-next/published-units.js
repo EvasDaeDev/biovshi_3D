@@ -36,7 +36,7 @@ export function resolvePublishedRound(config,defaults,roster,storage,mode,defaul
   publications.set(f.id,{...release,scale:f.patientScale??defaultScale});
   const poses=f.bossTactics?applyPublishedDimensions(local.patientPoses??bossDefaults,release):patientPoses;
   const extension=local.extensionPoses??release.extensionPoses;
-  return {...f,...local,publishedAnatomy:release.unit.document,patientPoses:poses,...(f.spineExtension&&extension?{extensionPoses:extension}:{})};
+  return {...f,...local,publishedAnatomy:release.unit.document,publishedBehavior:release.behavior,patientPoses:poses,...(f.spineExtension&&extension?{extensionPoses:extension}:{})};
  });
  return {fighters,patientPoses,publications};
 }

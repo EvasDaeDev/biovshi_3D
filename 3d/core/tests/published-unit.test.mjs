@@ -1,3 +1,4 @@
+import {PublishedCombatPolicy} from '../dist/combat/published-combat-policy.js';
 import {resolvePublishedRound} from '../../lab-next/published-units.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,6 +24,7 @@ test('published ordinary unit changes physical capsule and HP without localStora
  try{
   const storage={getItem(){throw Error('Published defaults must not read localStorage');}};
   const resolved=resolvePublishedRound(cfg,poses,{getPublished:type=>type==='basic'?publication:null},storage,null,PATIENT_SCALE);
+  assert.deepEqual(resolved.fighters[0].publishedBehavior,publication.behavior);
   c.initialize({...cfg,fighters:resolved.fighters,patientPoses:resolved.patientPoses});
   c.step(FIXED_DT,{commands:[]});const s=c.getSnapshot(),p=s.rigSegments[0].find(p=>p.id==='L.upperArm');
   assert.ok(Math.abs(p.collider.radius-.15*cfg.patientScale)<1e-8);
@@ -61,4 +63,15 @@ test('published poses are public defaults; local override is explicitly opt-in',
  const storage={getItem:()=>JSON.stringify(draft)};
  const rotation=mode=>resolvePublishedRound(cfg,poses,roster,storage,mode,PATIENT_SCALE).patientPoses.slots.punch.find(p=>p.id==='R.upperArm').rotation;
  assert.deepEqual(rotation(null),[.3,0,0]);assert.deepEqual(rotation('stock'),[.3,0,0]);assert.deepEqual(rotation('local'),[.6,0,0]);
+});
+
+test('published policy respects reserve hysteresis, decision interval and channel budget',()=>{
+ const policy=new PublishedCombatPolicy({...DEFAULT_UNIT_COMBAT_PROFILE,restBelow:.3,resumeAbove:.7,decisionTicks:18,maxChannels:1,kickBias:.4,injuryBias:.2});
+ assert.equal(policy.updateReserve(.29),true);assert.equal(policy.updateReserve(.69),true);assert.equal(policy.canDecide(100),false);
+ assert.equal(policy.updateReserve(.7),false);assert.equal(policy.canDecide(100),true);
+ policy.checked(100);assert.equal(policy.canDecide(117),false);assert.equal(policy.canDecide(118),true);
+ assert.equal(policy.allowsSecondary,false);assert.equal(policy.standoff,.85);
+ assert.ok(Math.abs(policy.score('leg',1,2)-.5)<1e-9);assert.ok(Math.abs(policy.score('arm',1,2)-.1)<1e-9);
+ const two=new PublishedCombatPolicy({...DEFAULT_UNIT_COMBAT_PROFILE,maxChannels:3});
+ assert.equal(two.allowsSecondary,true);
 });
