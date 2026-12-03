@@ -1,6 +1,7 @@
+import {ASCII_CELL_SIZE,ASCII_GLYPH_SHADER} from './ascii-glyphs.js';
 export const EFFECT_DEFAULTS=Object.freeze({
- corner:Object.freeze({darkness:.34,vignette:.56,grain:.15,haze:.48,signal:.42}),
- gopro:Object.freeze({darkness:.24,vignette:.48,grain:.18,haze:.30,signal:.55}),
+ corner:Object.freeze({darkness:.34,vignette:.56,ascii:1,haze:.48,signal:.42}),
+ gopro:Object.freeze({darkness:.24,vignette:.48,ascii:1,haze:.30,signal:.55}),
 });
 const previousDefaults={
  corner:{darkness:.14,vignette:.30,grain:.045},
@@ -10,13 +11,13 @@ const STORAGE_KEY='eccepry:camera-effects:v1';
 const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
 
 export function readCameraEffects(){
- const settings={version:2,enabled:true,corner:{...EFFECT_DEFAULTS.corner},gopro:{...EFFECT_DEFAULTS.gopro}};
+ const settings={version:3,enabled:true,corner:{...EFFECT_DEFAULTS.corner},gopro:{...EFFECT_DEFAULTS.gopro}};
  try{
   const saved=JSON.parse(window.localStorage.getItem(STORAGE_KEY));
   if(typeof saved?.enabled==='boolean')settings.enabled=saved.enabled;
   for(const mode of ['corner','gopro'])for(const name of Object.keys(EFFECT_DEFAULTS[mode])){
    const value=saved?.[mode]?.[name];
-   if(!Number.isFinite(value)||saved.version!==2&&value===previousDefaults[mode][name])continue;
+   if(!Number.isFinite(value)||(name==='ascii'&&saved.version!==3)||(saved.version<2&&value===previousDefaults[mode][name]))continue;
    settings[mode][name]=clamp(value,0,1);
   }
  }catch{
@@ -41,7 +42,7 @@ export class CameraEffects {
    uniforms:{
     image:{value:this.target.texture},sceneDepth:{value:this.target.depthTexture},
     amounts:{value:new T.Vector3()},atmosphere:{value:new T.Vector3()},
-    depthRange:{value:new T.Vector3()},pixelSize:{value:new T.Vector2()},frame:{value:0},
+    depthRange:{value:new T.Vector3()},pixelSize:{value:new T.Vector2()},
    },
    vertexShader:`
     varying vec2 uvAtPixel;
@@ -57,16 +58,15 @@ export class CameraEffects {
     uniform vec3 atmosphere;
     uniform vec3 depthRange;
     uniform vec2 pixelSize;
-    uniform float frame;
     varying vec2 uvAtPixel;
     float cameraLuma(vec3 color){return dot(color,vec3(.2126,.7152,.0722));}
-    float noise(vec2 pixel){
-     vec3 hash=fract(vec3(pixel.xyx)*vec3(.1031,.11369,.13787));
-     hash+=dot(hash,hash.yzx+19.19);
-     return fract((hash.x+hash.y)*hash.z)-.5;
-    }
+    ${ASCII_GLYPH_SHADER}
     void main(){
-     vec2 uv=uvAtPixel,offset=2.0*uv-1.0;
+     // Sample the centre of each fixed-size character cell. The partial
+     // cell at the viewport edge is clamped to the last valid texel.
+     vec2 pixel=gl_FragCoord.xy;
+     vec2 samplePixel=min((floor(pixel/${ASCII_CELL_SIZE}.0)+.5)*${ASCII_CELL_SIZE}.0,1.0/pixelSize-.5);
+     vec2 uv=amounts.z>0.0?samplePixel*pixelSize:uvAtPixel,offset=2.0*uv-1.0;
      float radius=length(offset);
      float head=atmosphere.z,signal=atmosphere.y;
      vec3 raw=texture2D(image,uv).rgb;
@@ -99,8 +99,13 @@ export class CameraEffects {
      color+=spill*signal*mix(vec3(.21,.32,.22),vec3(.49,.26,.10),head);
      float line=.5+.5*cos(gl_FragCoord.y*2.094395);
      color*=1.0-(1.0-head)*signal*(.12+.16*(1.0-level))*line;
-     vec2 pixel=gl_FragCoord.xy+vec2(29.0,71.0)*frame;
-     color+=noise(floor(pixel*mix(.83,.68,head)))*amounts.z*(.075+.13*sqrt(tone));
+     if(amounts.z>0.0){
+      // Choose glyphs from perceptual brightness; retain the graded tint.
+      // A black gap makes the 5x7 characters readable even on bright cells.
+      float brightness=sqrt(clamp(cameraLuma(max(color,0.0)),0.0,1.0));
+      float ink=asciiInk(brightness,pixel);
+      color=mix(color,max(color,0.0)*ink*1.65,amounts.z);
+     }
      gl_FragColor=vec4(max(color,0.0),1.0);
      #include <colorspace_fragment>
     }
@@ -114,11 +119,10 @@ export class CameraEffects {
   const {renderer,target,material}=this;
   renderer.getDrawingBufferSize(this.size);
   if(target.width!==this.size.x||target.height!==this.size.y)target.setSize(this.size.x,this.size.y);
-  material.uniforms.amounts.value.set(settings.darkness,settings.vignette,settings.grain);
+  material.uniforms.amounts.value.set(settings.darkness,settings.vignette,settings.ascii);
   material.uniforms.atmosphere.value.set(settings.haze,settings.signal,profile==='gopro'?1:0);
   material.uniforms.depthRange.value.set(camera.near,camera.far,camera.isPerspectiveCamera?1:0);
   material.uniforms.pixelSize.value.set(1/this.size.x,1/this.size.y);
-  material.uniforms.frame.value=Math.floor(time/45)%256;
   renderer.setRenderTarget(target);
   try{renderer.render(scene,camera);}
   finally{renderer.setRenderTarget(null);}

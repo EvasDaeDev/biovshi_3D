@@ -402,6 +402,32 @@ try{
  },openingSeed);
  assert.equal(await page.locator('#patient-hud .patient-card [data-segment]').count(),51);
  const assetRelease=await page.locator('#stats').getAttribute('data-build');
+ // Exercise the real GPU shader on a uniform input. At 100% a cell has
+ // both ink and background, repeats every eight pixels and is static.
+ const asciiCheck=await page.evaluate(async release=>{
+  const root='/releases/'+release+'/3d/lab-next/';
+  const T=await import(root+'vendor/three.module.js');
+  const {CameraEffects,EFFECT_DEFAULTS}=await import(root+'camera-effects.js');
+  const renderer=new T.WebGLRenderer({preserveDrawingBuffer:true,antialias:false});renderer.setSize(32,32);
+  const scene=new T.Scene();scene.background=new T.Color(1,1,1);
+  const camera=new T.PerspectiveCamera(60,1,.1,10),fx=new CameraEffects(T,renderer),gl=renderer.getContext();
+  const read=(ascii,time,profile)=>{fx.draw(scene,camera,{darkness:0,vignette:0,haze:0,signal:0,ascii},time,profile);const pixels=new Uint8Array(32*32*4);gl.readPixels(0,0,32,32,gl.RGBA,gl.UNSIGNED_BYTE,pixels);return pixels;};
+  const cell=p=>Array.from({length:64},(_,i)=>p[((i>>3)*32+(i%8))*4]);
+  const a=read(1,0,'corner'),b=read(1,500,'corner'),off=read(0,0,'corner'),mounted=read(1,0,'gopro');
+  const samples=cell(a),periodic=samples.every((v,i)=>v===a[((i>>3)*32+(i%8)+8)*4]&&v===a[(((i>>3)+8)*32+(i%8))*4]);
+  const result={periodic,static:a.every((v,i)=>v===b[i]),contrast:Math.max(...samples)-Math.min(...samples),offUniform:new Set(cell(off)).size===1,mountedContrast:Math.max(...cell(mounted))-Math.min(...cell(mounted)),defaults:[EFFECT_DEFAULTS.corner.ascii,EFFECT_DEFAULTS.gopro.ascii],error:gl.getError()};
+  // Informational GPU-inclusive wall time on the CI renderer, not a
+  // hardware FPS claim. Keep the workload small.
+  renderer.setSize(256,256);
+  const measure=ascii=>{fx.draw(scene,camera,{darkness:0,vignette:0,haze:0,signal:0,ascii},0,'corner');gl.finish();const start=performance.now();for(let i=0;i<8;i++){fx.draw(scene,camera,{darkness:0,vignette:0,haze:0,signal:0,ascii},i,'corner');gl.finish();}return (performance.now()-start)/8;};
+  result.ms={base:measure(0),ascii:measure(1)};
+  fx.target.dispose();fx.material.dispose();for(const mesh of fx.scene.children)mesh.geometry.dispose();renderer.dispose();renderer.forceContextLoss();
+  return result;
+ },assetRelease);
+ assert.equal(asciiCheck.error,0);assert.equal(asciiCheck.periodic,true);assert.equal(asciiCheck.static,true);
+ assert.ok(asciiCheck.contrast>20&&asciiCheck.mountedContrast>20);assert.equal(asciiCheck.offUniform,true);assert.deepEqual(asciiCheck.defaults,[1,1]);
+ console.log('ASCII shader 256x256 ms/frame (CI renderer)',asciiCheck.ms);
+
  const labelCheck=await page.evaluate(async release=>{
   const root='/releases/'+release+'/3d/lab-next/';
   const T=await import(root+'vendor/three.module.js');
@@ -1162,12 +1188,12 @@ try{
  await page.locator('#reset-lighting').click();
  await page.locator('#tab-effects').click();
  await page.locator('#effects-profile').selectOption('gopro');
- const grain=page.locator('#effect-grain'),defaultGrain=await grain.inputValue();
- await grain.evaluate(input=>{input.value='12';input.dispatchEvent(new Event('input',{bubbles:true}));});
- assert.equal(await page.locator('#grain-value').textContent(),'12%');
+ const ascii=page.locator('#effect-ascii'),defaultAscii=await ascii.inputValue();
+ await ascii.evaluate(input=>{input.value='12';input.dispatchEvent(new Event('input',{bubbles:true}));});
+ assert.equal(await page.locator('#ascii-value').textContent(),'12%');
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('eccepry:camera-effects:v1')));
- assert.equal(saved.gopro.grain,.12);
- assert.equal(saved.corner.grain,.15);
+ assert.equal(saved.gopro.ascii,.12);
+ assert.equal(saved.corner.ascii,1);
  // Hold a real startup dependency during reload to exercise the readiness
  // gate deterministically, rather than relying on a slow CI machine.
  const defaultsPattern='**/patient-poses.json';
@@ -1190,9 +1216,9 @@ try{
  assert.equal(await page.locator('#tab-effects').getAttribute('aria-selected'),'true');
  await page.locator('#panel-effects').waitFor({state:'visible'});
  await page.locator('#effects-profile').selectOption('gopro');
- assert.equal(await grain.inputValue(),'12');
+ assert.equal(await ascii.inputValue(),'12');
  await page.locator('#reset-effects').click();
- assert.equal(await grain.inputValue(),defaultGrain);
+ assert.equal(await ascii.inputValue(),defaultAscii);
  await page.locator('#tab-anatomy').click();
  await page.locator('#pose').selectOption('combatGuard');
  assert.equal(await editorViewport.getAttribute('data-segments'),'17');
