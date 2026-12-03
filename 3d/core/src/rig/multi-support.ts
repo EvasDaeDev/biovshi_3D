@@ -1,5 +1,6 @@
 import type {PhysicsSegmentPose,Vec3} from '../types.js';
 import type {CompiledUnitAnatomy} from '../session/unit-anatomy.js';
+import {physicalCapsule} from './shared-anatomy.js';
 import {livePrefix,type LimbDefinition} from './limb-roles.js';
 import {attachmentPoint} from './transform-graph.js';
 import {replantSupportChain,verticalSupportReach} from './support-chain.js';
@@ -190,6 +191,16 @@ export class MultiFootPlan {
   }
   return {accepted,result};
  }
+ /** During an actual HopCycle flight these are landing references, not
+  * stance contacts. Follow the accepted horizontal navigation delta and
+  * sample the destination ground; never translate planted walking feet. */
+ translateLanding(dx:number,dz:number,ground:(x:number,z:number)=>number):void{
+  for(const [id,f] of this.feet){
+   const leg=this.layout.legs.find(l=>l.limb.id===id)!;
+   const x=f.point[0]+dx,z=f.point[2]+dz,p:Vec3=[x,ground(x,z)+leg.radius,z];
+   f.point=p;f.start=p;f.target=p;f.phase=1;f.moving=false;
+  }
+ }
  footStates():readonly {readonly limbId:string;readonly point:Vec3;readonly target:Vec3;readonly moving:boolean}[]{return [...this.feet].map(([limbId,f])=>({limbId,point:[...f.point] as Vec3,target:[...f.target] as Vec3,moving:f.moving}));}
  retain(active:readonly string[]):void{const live=new Set(availableSupports(this.layout,active));for(const id of this.feet.keys())if(!live.has(id))this.feet.delete(id);}
  reset():void{this.feet.clear();}
@@ -202,4 +213,13 @@ export function lowerMultiBody(pose:readonly PhysicsSegmentPose[],amount:number)
  const drop=.30*clamp(amount,0,1);if(!drop)return pose;
  const shift:Vec3=[0,-drop,0];
  return pose.map(p=>({...p,a:add(p.a,shift),b:add(p.b,shift)}));
+}
+
+/** The original ground blend sees 17 base slots. After mounting the full
+ * anatomy, also check the added segments and physical collider envelope.
+ * A rigid vertical correction preserves every segment and socket length. */
+export function groundMultiBody(pose:readonly PhysicsSegmentPose[],ground:(x:number,z:number)=>number):readonly PhysicsSegmentPose[]{
+ let lift=0;
+ for(const part of pose)for(const p of [part,physicalCapsule(part)])for(const q of [p.a,p.b,[(p.a[0]+p.b[0])*.5,(p.a[1]+p.b[1])*.5,(p.a[2]+p.b[2])*.5] as Vec3])lift=Math.max(lift,ground(q[0],q[2])+p.radius-q[1]);
+ return lift>1e-8?pose.map(p=>({...p,a:add(p.a,[0,lift,0]),b:add(p.b,[0,lift,0])})):pose;
 }

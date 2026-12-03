@@ -69,6 +69,8 @@ export class PatientGait {
     return false;
   }
   private readonly multiFeet:MultiFootPlan|undefined;
+  private multiFlightStep=false;
+  private multiHopSingle=false;
   /** Sample the accepted P4 torso, attach the resource-defined branches,
    * and fit authored dimensions BEFORE solving independent foot anchors. */
   private multiBase(full:readonly RigPose[],yaw:number,active:readonly string[]):readonly RigPose[]{
@@ -80,6 +82,9 @@ export class PatientGait {
     const layout=this.authored?.multiSupport,plan=this.multiFeet;
     if(!layout||!plan)return true;
     if(this.proneAmount!==0||!availableSupports(layout,active).length){plan.reset();return true;}
+    // HopCycle owns takeoff, flight and absorption; ordinary step planning
+    // must not plant a foot or reject the already accepted flight travel.
+    if(this.hopSample.phase!=='idle')return true;
     const pose=lowerMultiBody(this.multiBase(full,yaw,active),crouch),before=plan.snapshot();
     // Initial placement must be at the current, not a rejected proposed root.
     if(!before.length){if(dt!==0)return false;plan.advance(pose,active,yaw,0,ground);return true;}
@@ -93,10 +98,16 @@ export class PatientGait {
     const targets=plan.snapshot();
     // Snapshot/render/strike queries must never advance a foot.
     if(!targets.length)return solveMultiSupport(pose,layout,active,new MultiFootPlan(layout).advance(pose,active,yaw,0,ground),yaw,ground).pose;
-    return solveMultiSupport(pose,layout,active,targets,yaw,ground).pose;
+    const solved=solveMultiSupport(pose,layout,active,targets,yaw,ground).pose;
+    const lift=this.hopSample.lift;
+    return lift>0?solved.map(p=>({...p,a:add(p.a,[0,lift,0]),b:add(p.b,[0,lift,0])})):solved;
   }
   retainMultiSupports(active:readonly string[]):void{this.multiFeet?.retain(active);}
-  clearMultiSupports():void{this.multiFeet?.reset();}
+  clearMultiSupports():void{
+    if(!this.multiFeet)return;
+    this.multiFeet.reset();this.hop.reset();this.leap.reset();this.multiFlightStep=false;this.multiHopSingle=false;
+    this.hopSample={distance:0,lift:0,phase:'idle',followsRoot:false};
+  }
   get stepCount():number{return this.multiFeet?.stepCount??this.steps;}
   get footStates():readonly {readonly moving:boolean;readonly target:Vec3;readonly point:Vec3;readonly limbId?:string}[]{return this.multiFeet?this.multiFeet.footStates():this.feet.map(f=>({moving:f.moving,target:[...f.target] as Vec3,point:[...f.plant] as Vec3}));}
   private expression:PoseTransition;
@@ -162,10 +173,30 @@ export class PatientGait {
   residualSupport(pose:readonly RigPose[]):ResidualTraction|null{return this.proneAmount===1?residualTraction(pose,this.mobility,this.crawlPhase,this.ground):null;}
   travel(dt:number,speed:number,mobility:Mobility,id:number,root:Vec3,yaw:number,t:number,ground:(x:number,z:number)=>number,jump=false,driveRequested=true,kickSupport?:'L'|'R',pounce=false,travelYaw=yaw,playerMomentum=false):number{
     if(this.downAnchorWeight>0){this.downAnchorWeight=0;this.anchors.reset();}
-    // Four-leg travel uses the normal drive and stamina, with a bounded
-    // speed and a checked support proposal. Faster gait still has at
-    // least three stance feet; airborne jump/landing is a separate gate.
-    if(this.multiFeet&&!mobility.prone)return this.proneAmount===0&&availableSupports(this.authored!.multiSupport!,this.active).length>=2?Math.max(-.65,Math.min(mobility.canSprint?1.20:.65,speed))*dt:0;
+    // Native HopCycle for manual four-leg leaps and impaired one-leg hops.
+    // No new clock, root integration, collision exemption or stamina rules.
+    if(this.multiFeet&&!mobility.prone){
+      const layout=this.authored!.multiSupport!,count=availableSupports(layout,this.active).length;
+      const phase=this.hopSample.phase,idle=phase==='idle';
+      const drive=Math.max(-.65,Math.min(mobility.canSprint?1.20:.65,speed));
+      const targets=this.multiFeet.snapshot();
+      const supported=()=>{
+        const result=solveMultiSupport(this.multiBase(this.pose(id,root,yaw,t),yaw,this.active),layout,this.active,targets,yaw,ground);
+        return result.reachError<1e-6&&result.planted.length===count&&result.support.margin!==null&&result.support.margin>=-.01;
+      };
+      const singleLaunch=idle&&count===1&&driveRequested&&Math.abs(drive)>.03&&this.proneAmount===0&&targets.length===1&&!targets[0]!.moving&&supported();
+      const launch=idle&&jump&&!this.leapHeld&&!pounce&&this.proneAmount===0&&count===4&&targets.length===4&&targets.every(f=>!f.moving)&&supported();
+      // A held request can wait for the current swing to finish, but
+      // cannot launch again without release after a completed manual leap.
+      this.leapHeld=jump&&(!idle||launch||this.leapHeld);
+      if(launch||singleLaunch||!idle){
+        if(idle)this.multiHopSingle=singleLaunch;
+        this.hopSample=this.multiHopSingle?this.hop.advance(dt,singleLaunch?drive:0):this.leap.advance(dt,launch?(Math.abs(drive)>.03?drive:.035):phase==='prepare'?drive:0,true);
+        this.multiFlightStep=phase==='flight'||this.hopSample.phase==='flight';
+        return this.hopSample.distance;
+      }
+      return this.proneAmount===0&&count>=2?drive*dt:0;
+    }
     let groundedLeap=false;
     if(mobility.mode==='biped'&&this.groundedStride){
       const idle=this.hopSample.phase==='idle';
@@ -259,7 +290,7 @@ export class PatientGait {
     const support=mobility.support;
     if(this.recoveryFoot!==null&&!support[this.recoveryFoot])this.recoveryFoot=null;
     if(forcedProne!==undefined){
-      this.multiFeet?.reset();
+      this.multiFeet?.reset();this.multiFlightStep=false;this.multiHopSingle=false;
       this.recoveryFoot=null;
       this.sprintCycle=false;this.sprintBob=0;this.sprintSlow=0;this.leapQueued=0;
       this.carriage.advanceMotion(dt,0,0,false,false);
@@ -285,8 +316,9 @@ export class PatientGait {
     this.proneAmount=clamp(this.proneAmount+(mobility.prone?1:-1)*dt/.65);
     if(this.multiFeet&&mobility.prone)this.multiFeet.reset();
     if(this.multiFeet&&!mobility.prone&&this.proneAmount===0){
+      if(this.multiFlightStep){this.multiFeet.translateLanding(root[0]-previousRoot[0],root[2]-previousRoot[2],ground);this.multiFlightStep=false;}
       this.signedSpeed=speed;this.moveAmount+=(clamp(Math.abs(speed)/MOVEMENT.walkSpeed)-this.moveAmount)*(1-Math.exp(-4*dt));
-      this.sprintCycle=mobility.canSprint&&multiSprint&&driveSpeed>.9;
+      this.sprintCycle=this.hopSample.phase==='idle'&&mobility.canSprint&&multiSprint&&driveSpeed>.9;
       this.runAmount+=(Number(this.sprintCycle)-this.runAmount)*(1-Math.exp(-4*dt));this.supportDrop=0;this.motion.clearPreparation();this.motion.advance(dt,speed,0,0);
       this.carriage.advanceMotion(dt,speed,driveSpeed,false,true);return;
     }

@@ -1,5 +1,5 @@
 import {multiStrikeSupported} from './combat/multi-leg-strike.js';
-import {compileMultiSupport,mountMultiLegs,availableSupports} from './rig/multi-support.js';
+import {compileMultiSupport,mountMultiLegs,availableSupports,groundMultiBody} from './rig/multi-support.js';
 import {compileSpineExtension,extendSpinePose} from './session/spine-extension.js';
 import {compileBossVariant} from './session/boss-variant.js';
 import {compileAdditionalArmMounts,mountAdditionalArms} from './rig/additional-arm-mounts.js';
@@ -242,7 +242,8 @@ export class LabSimulationCore implements SimulationCore {
     const support=!multi&&mobile&&strike?.kind==='leg'&&!strike.pounce&&!airborne?a.gait.footStates[strike.side==='L'?1:0]?.point:undefined;
     const striking=strike&&visual&&compatible&&(!a.knockdown.blocked||!!strike.prone&&(this.combatFloor(a)||a.knockdown.phase==='rising'))&&(!a.authored?.stalk||usableStrike(a.segments,strike.kind??'arm',strike.side,a.limbs,(strike.arm??strike.leg)?.id))?punchPose(pose,{...strike,airborne,yaw:strike.aimedByPlayer||mobile&&strike.kind!=='leg'?a.yaw:strike.yaw,aim:strike.aimedByPlayer?this.playerAttackAim(a,pose,strike):this.gaitPoint(a,strike.aim),...(strike.secondary?{secondary:{...strike.secondary,aim:this.gaitPoint(a,strike.secondary.aim)}}:{})},visual.tick,this.gaitGround(a),a.authored,visual.weight,support,false,true):undefined;
     const fitted=striking??(rawAnatomy||multi?pose:fitSharedAnatomy(pose,a.authored?.anatomy,mounts?.transforms??spine?.unit.transforms));
-    const posed=!rawAnatomy&&a.authored?.anatomy?.size&&a.gait.posture!=='upright'?a.gait.replantGroundPose(fitted,pose,!!striking):fitted;
+    const groundPose=!rawAnatomy&&a.authored?.anatomy?.size&&a.gait.posture!=='upright'?a.gait.replantGroundPose(fitted,pose,!!striking):fitted;
+    const posed=multi&&a.gait.posture!=='upright'?groundMultiBody(groundPose,this.gaitGround(a)):groundPose;
     if(nominal)return posed;
     const world=this.worldPose(posed,a.scale);
     if(a.body&&!rawAnatomy)return a.body.pose(world,this.worldPose(full,a.scale),a.physicalIds,a.yaw,(x,z)=>this.ground(a,x,z),a.gait.posture==='upright');
@@ -509,7 +510,7 @@ export class LabSimulationCore implements SimulationCore {
   }
   private playerAttack(a:Actor,command:FighterCommand):void{
     const multi=a.authored?.multiSupport;
-    if(multi&&(a.gait.posture!=='upright'||a.knockdown.blocked||availableSupports(multi,a.segments).length<3)){a.strike.advance(this.tick,false,a.segments);return;}
+    if(multi&&(a.gait.hopPhase!=='idle'||a.gait.posture!=='upright'||a.knockdown.blocked||availableSupports(multi,a.segments).length<3)){a.strike.advance(this.tick,false,a.segments);return;}
     const prone=a.gait.posture==='prone'||this.combatFloor(a);
     const blocked=a.knockdown.blocked&&!prone;
     a.strike.advance(this.tick,!this.fightEnded&&!blocked&&(!a.strike.punch?.arm||!prone&&a.gait.hopPhase!=='flight'&&a.gait.hopPhase!=='prepare'),a.segments,true);
@@ -859,7 +860,7 @@ export class LabSimulationCore implements SimulationCore {
       const incoming=target.strike.punch;
       const timingGap=horror&&!defiant&&incoming&&this.tick-incoming.start<a.raid.profile.counterTicks
         &&(incoming.targetId===a.id||incoming.secondary?.targetId===a.id);
-      if((!a.authored?.multiSupport||!prone&&availableSupports(a.authored.multiSupport,a.segments).length>=3&&!a.gait.footStates.some(f=>f.moving))&&!a.gait.recoveringSupport&&!timingGap&&unobstructed&&seen&&allowed&&!retreat&&!deliberateHold&&!a.impact.active&&(command?.attack??!command)&&(!command?.jump||!mobileStrikes||pounceReady)&&Math.abs(turn)<=(mobileStrikes&&!prone?SIDE_STRIKE_LIMIT:.65)&&distance<previewRange&&a.strike.ready(this.tick)&&(!!command||a.behavior.ready(this.tick))){
+      if((!a.authored?.multiSupport||!prone&&a.gait.hopPhase==='idle'&&availableSupports(a.authored.multiSupport,a.segments).length>=3&&!a.gait.footStates.some(f=>f.moving))&&!a.gait.recoveringSupport&&!timingGap&&unobstructed&&seen&&allowed&&!retreat&&!deliberateHold&&!a.impact.active&&(command?.attack??!command)&&(!command?.jump||!mobileStrikes||pounceReady)&&Math.abs(turn)<=(mobileStrikes&&!prone?SIDE_STRIKE_LIMIT:.65)&&distance<previewRange&&a.strike.ready(this.tick)&&(!!command||a.behavior.ready(this.tick))){
         checkedStrikeGeometry=true;
         const pose=this.worldPose(this.actorPose(a,false,true,true,true),1/a.scale),victim=this.worldPose(this.actorPose(target),1/a.scale),eligible=(id:string)=>target.health.canDamage(id,this.tick);
         const ground=this.gaitGround(a);
@@ -1098,6 +1099,8 @@ export class LabSimulationCore implements SimulationCore {
         }
         if(a.authored?.stalk&&this.combat)a.perception.advanceLook(a.yaw,a,a.lookTarget);
         a.gait.advanceExpression(dt,a.impact.active);
+        // Rebuild every surviving anchor in the actual recovery tick.
+        if(a.authored?.multiSupport&&a.gait.posture==='upright')this.updateMultiSupport(a,0);
         continue;
       }
       if(a.gait.recoveringSupport&&!mobility.prone){
@@ -1111,7 +1114,7 @@ export class LabSimulationCore implements SimulationCore {
       const beforeYaw=a.yaw,organic=!!a.authored?.stalk&&a.scale!==1;
       // A manual turn is part of the same four-leg navigation proposal,
       // not a pre-contact teleport that would survive a rejected step.
-      if(a.authored?.multiSupport&&c?.player&&!this.fightEnded)a.yaw=wrap(a.yaw+clamp(c.player.yawDelta,-1,1));
+      if(a.authored?.multiSupport&&c?.player&&!this.fightEnded&&a.gait.hopPhase==='idle')a.yaw=wrap(a.yaw+clamp(c.player.yawDelta,-1,1));
       const attack=a.strike.punch;
       if(attack?.crouch)a.crouchUntil=this.tick+30;
       const singleSupport=mobility.mode==='single-support';
@@ -1121,7 +1124,7 @@ export class LabSimulationCore implements SimulationCore {
       a.crouchAmount=canCrouch?clamp(a.crouchAmount+(holdCrouch?1:-1)*dt/.28,0,1):0;
       const movement=organic?HORROR_MOVEMENT:MOVEMENT;
       if (c || a.id === 0) {
-        const turn=c?.player||a.crouchAmount>.01?0:c?.turn??0,quick=!!a.authored?.stalk&&a.scale!==1&&mobility.mode==='biped'&&a.gait.posture==='upright'&&a.gait.hopPhase==='idle';
+        const turn=c?.player||a.crouchAmount>.01||a.authored?.multiSupport&&a.gait.hopPhase!=='idle'?0:c?.turn??0,quick=!!a.authored?.stalk&&a.scale!==1&&mobility.mode==='biped'&&a.gait.posture==='upright'&&a.gait.hopPhase==='idle';
         a.yaw += (quick?horrorTurnRate(turn):turn*2.15)*dt*flinch*a.behavior.traits.turnMultiplier;
         const direction=Math.sign(forward)||1;
         const drive=strafe===0?forward:direction*Math.min(1,Math.hypot(forward,strafe));
@@ -1275,7 +1278,7 @@ export class LabSimulationCore implements SimulationCore {
       const celebratory=victoryPose(this.worldPose(pose,1/a.scale),a.yaw,elapsed,this.gaitGround(a));
       return this.copyPose(this.worldPose(celebratory,a.scale));
     });
-    const supports=rigSegments.map((parts,i)=>analyzeSupport(parts.map(physicalCapsule),(x,z)=>this.ground(this.actors[i]!,x,z)));
+    const supports=rigSegments.map((parts,i)=>analyzeSupport(parts.map(physicalCapsule),(x,z)=>this.ground(this.actors[i]!,x,z),this.actors[i]!.authored?.multiSupport&&!this.actors[i]!.fixed&&this.actors[i]!.gait.hopPhase==='flight'?new Set<string>():undefined));
     return {...(this.actors.some(a=>a.boss)?{bossTactics:this.actors.map(a=>a.boss?.snapshot()??null)}:{}),tick:this.tick,elapsedSeconds:this.tick*FIXED_DT,fighterIds,roots,
       segmentIds:this.actors.map(a=>Object.freeze([...a.physicalIds])),
       mobilityModes:this.actors.map(a=>mobilityFor(a.segments,a.limbs).mode),
@@ -1301,7 +1304,7 @@ export class LabSimulationCore implements SimulationCore {
       health:this.actors.map(a=>a.health.snapshot()),distress:this.actors.map(a=>a.distress.snapshot()),
       lifeStates:this.actors.map(a=>a.fixed?'incapacitated':'active'),
       balanceStates:this.actors.map(a=>a.knockdown.phase),
-      stepCounts:this.actors.map(a=>a.gait.stepCount),footStates:this.actors.map((a,i)=>a.gait.footStates.map(f=>{const leg=a.authored?.multiSupport&&a.strike.visual(this.tick)?.punch.leg;const kicking=leg&&f.limbId===leg.id?rigSegments[i]?.find(p=>p.id===leg.chain[2]):undefined;return {...f,moving:kicking?true:f.moving,point:kicking?kicking.a:this.scalePoint(f.point,a.scale),target:this.scalePoint(f.target,a.scale)};})),
+      stepCounts:this.actors.map(a=>a.gait.stepCount),footStates:this.actors.map((a,i)=>a.gait.footStates.map(f=>{const leg=a.authored?.multiSupport&&a.strike.visual(this.tick)?.punch.leg;const flight=a.authored?.multiSupport&&a.gait.hopPhase==='flight'?a.authored.multiSupport.legs.find(l=>l.limb.id===f.limbId):undefined;const kicking=flight?rigSegments[i]?.find(p=>p.id===flight.ids[2]):leg&&f.limbId===leg.id?rigSegments[i]?.find(p=>p.id===leg.chain[2]):undefined;return {...f,moving:kicking?true:f.moving,point:kicking?kicking.a:this.scalePoint(f.point,a.scale),target:this.scalePoint(f.target,a.scale)};})),
       hopHeights:this.actors.map(a=>a.gait.hopHeight*a.scale),hopPhases:this.actors.map(a=>a.gait.hopPhase),
       damageStats:{hits:this.hitCount,detached:this.detachedCount}, collisionStats:{...this.collisionStats}, rigVersion:2, rigSegments,supports,crawlAnchors:rigSegments.map((parts,i)=>this.actors[i]!.fixed||this.actors[i]!.body?[]:this.actors[i]!.gait.crawlAnchors(this.worldPose(parts,1/this.actors[i]!.scale)).map(c=>({...c,point:this.scalePoint(c.point,this.actors[i]!.scale)}))),residualTraction:rigSegments.map((parts,i)=>this.actors[i]!.fixed||this.actors[i]!.body?null:this.actors[i]!.gait.residualSupport(this.worldPose(parts,1/this.actors[i]!.scale)))};
   }

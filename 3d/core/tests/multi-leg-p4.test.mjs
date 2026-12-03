@@ -162,3 +162,97 @@ test('manual multi-leg crouch folds the knees with fixed feet and returns to sta
   assert.ok(start-low>.25);assert.ok(Math.abs(hip(before)-start)<.05);assert.equal(before.stepCounts[1],0);
  }finally{c.dispose();}}
 });
+
+/** Airborne references are not contacts: snapshot reports the actual foot
+ * geometry, not the next landing target. Grounded anchors remain unchanged. */
+function checkHopFeet(s,previous,count){
+ const feet=s.footStates[1],parts=s.rigSegments[1],flight=s.hopPhases[1]==='flight';
+ assert.equal(feet.length,count);
+ if(!flight)return checkFeet(s,previous);
+ assert.equal(s.supports[1].contacts.length,0);assert.equal(s.supports[1].margin,null);
+ for(const f of feet){const p=parts.find(p=>p.id===footId(f.limbId));assert.ok(p);assert.ok(f.moving);near(distance(f.point,p.a),0);assert.ok(p.a[1]-p.radius>=-1e-7);}
+ return feet.length;
+}
+const upperLegIds=['L.upperLeg','R.upperLeg','L.leg.2.upperLeg','R.leg.2.upperLeg'];
+test('manual four-leg jump uses native preparation, flight and absorption, landing anchors and one stamina charge',()=>{
+ for(const f of fixtures)for(const drive of [0,.5,1]){
+  const c=new LabSimulationCore();try{
+   c.initialize(wideFixture(f));let before=c.getSnapshot(),start=before.roots[6],lengths=new Map(before.rigSegments[1].map(p=>[p.id,distance(p.a,p.b)]));
+   const phases=[];let flight=0,lift=0,stamina=100,landing=0;
+   for(let i=0;i<120;i++){
+    const attack=before.hopPhases[1]==='flight';
+    c.step(FIXED_DT,{commands:[cmd(0),cmd(1,drive,0,0,{jump:i<90,attack,attackKind:'leg'})]});
+    const s=c.getSnapshot(),phase=s.hopPhases[1];assert.equal(s.postures[1],'upright');checkHopFeet(s,before,4);
+    if(phase!==before.hopPhases[1]){phases.push(phase);if(phase==='pause')landing=s.roots[6]-start;}
+    if(phase==='flight'){flight++;for(const foot of s.footStates[1]){const p=s.rigSegments[1].find(v=>v.id===footId(foot.limbId));lift=Math.max(lift,p.a[1]-p.radius);}}
+    for(const p of s.rigSegments[1])near(distance(p.a,p.b),lengths.get(p.id));
+    if(i%20===0)assert.deepEqual(c.getSnapshot(),s);
+    assert.ok(!c.drainEvents().some(e=>e.type==='combat-windup'&&e.fighterId===1));
+    stamina=Math.min(stamina,s.stamina[1].current);before=s;
+   }
+   assert.deepEqual(phases,['prepare','flight','pause','idle']);assert.ok(flight>15);assert.ok(lift>.20&&lift<.50);near(stamina,90);
+   if(drive)assert.ok(landing>.05);else near(landing,0);
+   assert.equal(before.footStates[1].length,4);
+  }finally{c.dispose();}
+ }
+});
+test('every one-leg survivor can use native support hops without fabricating a second foot',()=>{
+ for(const f of fixtures)for(const survivor of upperLegIds){
+  const c=new LabSimulationCore();try{
+   c.initialize(wideFixture(f));for(const id of upperLegIds.filter(id=>id!==survivor))assert.ok(c.applyDamage({fighterId:1,segmentId:id,amount:4}));
+   let before=c.getSnapshot(),start=before.roots[6],lengths=new Map(before.rigSegments[1].map(p=>[p.id,distance(p.a,p.b)])),hops=0;
+   const limb=f.unit.limbs.limbs.find(l=>l.chain[0]===survivor);
+   for(let i=0;i<180;i++){
+    c.step(FIXED_DT,{commands:[cmd(0),cmd(1,1)]});const s=c.getSnapshot();
+    assert.equal(s.mobilityModes[1],'single-support');assert.equal(checkHopFeet(s,before,1),1);assert.equal(s.footStates[1][0].limbId,limb.id);
+    if(s.hopPhases[1]==='flight'&&before.hopPhases[1]!=='flight')hops++;
+    assert.equal(s.rigSegments[1].length,lengths.size);
+    for(const p of s.rigSegments[1])near(distance(p.a,p.b),lengths.get(p.id));
+    before=s;c.drainEvents();
+   }
+   assert.ok(hops>=3);assert.ok(before.roots[6]-start>.40);assert.equal(before.stamina[1].maximum,62.5);
+  }finally{c.dispose();}
+ }
+});
+test('mid-flight severing cannot restore destroyed landing references or leave incapacitated actors airborne',()=>{
+ for(const f of fixtures)for(const count of [3,2,1,0]){
+  const c=new LabSimulationCore();try{
+   c.initialize(wideFixture(f));let before=c.getSnapshot(),landed=false,flight=false;
+   for(let i=0;i<120;i++){
+    if(i===20){assert.equal(before.hopPhases[1],'flight');for(const id of upperLegIds.slice(count))assert.ok(c.applyDamage({fighterId:1,segmentId:id,amount:4}));before=c.getSnapshot();}
+    c.step(FIXED_DT,{commands:[cmd(0),cmd(1,.5,0,0,{jump:i<90})]});const s=c.getSnapshot();
+    if(s.hopPhases[1]==='flight')flight=true;if(s.hopPhases[1]==='pause'&&i>20)landed=true;
+    const activeCount=i>=20?count:4;
+    assert.equal(s.rigSegments[1].length,f.boss.segmentIds.length-3*(4-activeCount));
+    assert.equal(s.footStates[1].length,activeCount);
+    assert.ok(s.rigSegments[1].every(p=>[...p.a,...p.b].every(Number.isFinite)));
+    if(activeCount)checkHopFeet(s,before,activeCount);
+    if(i>=20)for(const id of upperLegIds.slice(count)){const limb=f.unit.limbs.limbs.find(l=>l.chain[0]===id);assert.ok(limb.chain.every(id=>!s.rigSegments[1].some(p=>p.id===id)));}
+    before=s;c.drainEvents();
+   }
+   assert.ok(flight);if(count)assert.ok(landed);else assert.equal(before.postures[1],'prone');
+   assert.equal(before.stamina[1].maximum,100-12.5*(4-count));
+   c.initialize(wideFixture(f));
+   for(let i=0;i<20;i++)c.step(FIXED_DT,{commands:[cmd(0),cmd(1,0,0,0,{jump:true})]});
+   assert.equal(c.getSnapshot().hopPhases[1],'flight');assert.ok(c.incapacitate(1));assert.equal(c.getSnapshot().hopPhases[1],'idle');assert.equal(c.getSnapshot().footStates[1].length,0);
+  }finally{c.dispose();}
+ }
+});
+test('native knockdown and rise of complete and impaired multi-leg bodies correct the full capsule envelope and restore anchors on recovery',()=>{
+ for(const f of fixtures)for(const lost of [[],['L.upperLeg'],['L.upperLeg','R.upperLeg']]){
+  const c=new LabSimulationCore();try{
+   c.initialize(wideFixture(f));for(const id of lost)assert.ok(c.applyDamage({fighterId:1,segmentId:id,amount:4}));
+   // Deliberately drive the existing knockdown gate in isolation rather
+   // than depending on a random combat critical or a particular animation.
+   assert.ok(c.startCombatFall(c.actors[1],0,-1,.12,-.05));
+   let before=c.getSnapshot(),recovered=false;const phases=new Set([before.balanceStates[1]]),lengths=new Map(before.rigSegments[1].map(p=>[p.id,distance(p.a,p.b)]));
+   for(let i=0;i<180;i++){
+    c.step(FIXED_DT,{commands:[cmd(0),cmd(1)]});const s=c.getSnapshot();phases.add(s.balanceStates[1]);
+    for(const p of s.rigSegments[1]){near(distance(p.a,p.b),lengths.get(p.id));assert.ok(Math.min(p.a[1],p.b[1])-p.radius>=-1e-7,p.id);}
+    for(const e of c.drainEvents())if(e.type==='fighter-recovered'&&e.fighterId===1){assert.equal(s.balanceStates[1],'standing');assert.equal(checkFeet(s),4-lost.length);recovered=true;}
+    before=s;
+   }
+   assert.ok(phases.has('down')&&phases.has('rising')&&phases.has('standing'));assert.ok(recovered);assert.equal(before.footStates[1].length,4-lost.length);
+  }finally{c.dispose();}
+ }
+});
