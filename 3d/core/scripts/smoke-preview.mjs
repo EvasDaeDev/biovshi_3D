@@ -1144,7 +1144,8 @@ try{
  assert.equal(await reference.isVisible(),expectedGeometry==='glb');
  await page.locator('#tab-lighting').click();
  assert.equal(await page.locator('#viewport').getAttribute('data-preview'),'lighting');
- await page.locator('#light-flashlight').evaluate(input=>{input.value='12';input.dispatchEvent(new Event('input',{bubbles:true}));});
+ await page.locator('#light-flashlight-number').fill('12');await page.locator('#light-flashlight-number').press('Enter');
+ assert.equal(Number(await page.locator('#light-flashlight').inputValue()),12);
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('eccepry:scene-lighting:v1')).flashlight),12);
  await page.locator('#reset-lighting').click();
  await page.locator('#tab-effects').click();

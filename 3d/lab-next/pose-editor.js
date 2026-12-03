@@ -1,3 +1,4 @@
+import {addRangeNumber} from './editor-number.js';
 import {createParentOverlay,parentRelation} from './editor-parent-link.js';
 import {STANDARD_TRANSFORMS} from '../core/dist/rig/standard-transforms.js';
 import {embeddedEditor,registerEditorSession} from './editor-workspace.js';
@@ -451,11 +452,11 @@ editorView.bind({draw,blocked:()=>previewLighting||controls.dragging,pick:e=>{
  if(hit&&(nodes.has(hit.object.userData.segment)||extraNodes.has(hit.object.userData.segment))){segmentSelect.value=hit.object.userData.segment;refresh();}
 }});
 const anatomyTab=element('tab-anatomy'),effectsTab=element('tab-effects'),effectsEnabled=element('effects-enabled');
-const sliders=Object.keys(EFFECT_DEFAULTS.corner).map(name=>({name,input:element('effect-'+name),value:element(name+'-value')}));
+const sliders=Object.keys(EFFECT_DEFAULTS.corner).map(name=>{const input=element('effect-'+name),value=element(name+'-value');const pair=addRangeNumber(input,input.parentElement.textContent.trim()+' %',v=>{effects[effectsProfile.value][name]=v/100;applyEffects();});return {name,input,value,pair};});
 const showEffectValues=()=>{
  effectsEnabled.checked=effects.enabled;
- for(const {name,input,value} of sliders){
-  input.value=effects[effectsProfile.value][name]*100;
+ for(const {name,input,value,pair} of sliders){
+  pair.set(effects[effectsProfile.value][name]*100);
   value.value=Number(input.value).toLocaleString('ru-RU')+'%';
  }
 };
@@ -473,12 +474,13 @@ const lightingSliders=Object.entries(lightingFields).map(([name,field])=>{
  for(const key of ['min','max','step'])input[key]=field[key];
  caption.append(field.label,value);label.append(caption,input);
  element('lighting-sliders').append(label);
- return {name,input,value};
+ const pair=addRangeNumber(input,field.label,v=>{if(name==='darkness')effects.gopro.darkness=v/100;else lighting[name]=v;applyLighting();});
+ return {name,input,value,pair};
 });
 const colors=[['flashlightColor',element('flashlight-color')],['ambientColor',element('ambient-color')]];
 function showLighting(){
- for(const {name,input,value} of lightingSliders){
-  input.value=name==='darkness'?effects.gopro.darkness*100:lighting[name];
+ for(const {name,input,value,pair} of lightingSliders){
+  pair.set(name==='darkness'?effects.gopro.darkness*100:lighting[name]);
   value.value=Number(input.value).toLocaleString('ru-RU')+(name==='darkness'?'%':'');
  }
  for(const [name,input] of colors)input.value=lighting[name];
@@ -488,11 +490,6 @@ function applyLighting(){
   ?'Настройки сохранены.':'Настройки действуют до закрытия страницы.';
  showLighting();showEffectValues();draw();
 }
-for(const {name,input} of lightingSliders)input.oninput=()=>{
- if(name==='darkness')effects.gopro.darkness=Number(input.value)/100;
- else lighting[name]=Number(input.value);
- applyLighting();
-};
 for(const [name,input] of colors)input.oninput=()=>{lighting[name]=input.value;applyLighting();};
 element('reset-lighting').onclick=()=>{
  lighting={...LIGHTING_DEFAULTS};effects.gopro.darkness=EFFECT_DEFAULTS.gopro.darkness;
@@ -523,10 +520,6 @@ for(const [index,tab] of tabs.entries()){
 }
 effectsProfile.onchange=()=>{showEffectValues();draw();};
 effectsEnabled.onchange=()=>{effects.enabled=effectsEnabled.checked;applyEffects();};
-for(const {name,input} of sliders)input.oninput=()=>{
- effects[effectsProfile.value][name]=Number(input.value)/100;
- applyEffects();
-};
 element('reset-effects').onclick=()=>{
  effects[effectsProfile.value]={...EFFECT_DEFAULTS[effectsProfile.value]};
  applyEffects();

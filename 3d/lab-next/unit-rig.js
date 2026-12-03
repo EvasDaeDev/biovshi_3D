@@ -174,6 +174,8 @@ function syncDimensions(skip=null){
  if(!p)return;
  const values={'author-radius':p.radius,'author-length':p.nominalLength,'author-hp':unit.damage.get(id).maxHp,'visual-radius':visual?.radius??p.radius,'visual-length':visual?.length??p.nominalLength};
  for(const [id,value] of Object.entries(values))if(id!==skip)dimensionControls.get(id)?.set(value);
+ $('visual-length').disabled=$('visual-length-range').disabled=p.nominalLength===0;
+ $('author-hp-range').max=String(Math.max(100,values['author-hp']));
  $('reset-visual-size').disabled=!visual;
  $('visual-size-hint').textContent=visual?'Независимые размеры GLB. Физические размеры не изменяются.':'GLB следует размерам коллайдера; измените визуальный размер для независимой настройки.';
 }
@@ -196,6 +198,7 @@ function setupDimensions(){
   const number=$(id),range=$(id+'-range');
   dimensionControls.set(id,pairNumber(number,range,{onValue:value=>{
    if(!unit)return false;
+   if(id==='author-hp')range.max=String(Math.max(100,value));
    try{const selected=joint.value,other=oppositeSegment(selected),peer=$('mirror-edit').checked&&other&&unit.anatomy.get(other)?other:null;
     return applyDimensionDocument(editDimension(unit.document,selected,field,value,peer),'dimension:'+selected+':'+field,id);
    }catch(e){$('dimension-status').textContent='Ошибка: '+String(e.message??e);return false;}
