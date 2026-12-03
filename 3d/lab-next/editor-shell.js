@@ -54,7 +54,7 @@ for(const m of modes){
 }
 select.onchange=()=>{
  const a=session(frames.anatomy);
- if(a?.modified?.()&&frames.anatomy.dataset.unit!==select.value&&!confirm('Изменения анатомии ещё не опубликованы. При смене существа черновик стенда будет сброшен. Продолжить?')){
+ if(a?.modified?.()&&!a.draftSaved?.()&&frames.anatomy.dataset.unit!==select.value&&!confirm('Черновик не сохранён. Продолжить смену существа?')){
   select.value=frames.anatomy.dataset.unit;return;
  }
  remember();selection=null;
