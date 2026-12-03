@@ -35,6 +35,7 @@ export interface UnitRigHit {readonly damage:DamageResult;readonly detached:read
  * This is not locomotion or a rigid body solver. */
 export class UnitRigState {
  private readonly health:DamageState;
+ private readonly hasIndependentColliders:boolean;
  private readonly oil:OilState;
  private readonly origin:Vec3;
  private active:string[];
@@ -55,6 +56,7 @@ export class UnitRigState {
   if(offset.length!==2||!offset.every(Number.isFinite))throw Error('Invalid diagnostic offset');
   if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff)throw Error('Invalid diagnostic seed');
   this.rng=seed;
+  this.hasIndependentColliders=unit.anatomy.segments.some(p=>p.collider!==undefined);
   this.active=unit.anatomy.segments.map(p=>p.id);
   this.health=new DamageState(this.active,unit.damage);
   this.oil=new OilState(unit.oil);
@@ -146,7 +148,7 @@ export class UnitRigState {
  /** Transfer only surviving geometry and its last observable motion.
   * A manual pose or a stationary clock advance has no inherited velocity. */
  handoff(){
-  const support=analyzeSupport(this.parts.map(p=>this.unit.anatomy.get(p.id)?.collider?physicalCapsule(p):p),this.ground),[x,z]=support.correction,n=Math.hypot(x,z);
+  const support=analyzeSupport(this.hasIndependentColliders?this.parts.map(p=>this.unit.anatomy.get(p.id)?.collider?physicalCapsule(p):p):this.parts,this.ground),[x,z]=support.correction,n=Math.hypot(x,z);
   const direction:Vec3=n>1e-8?[-x/n,0,-z/n]:[0,0,-1];
   const frames=this.walker?captureUnitIKFrames(this.unit,this.parts,this.neutralFrames):this.frames;
   const procedural=this.walker!==null||this.combatPose||!!this.unit.authoredRest;
@@ -156,7 +158,7 @@ export class UnitRigState {
  /** Copy only for archive/presentation consumers, not every combat snapshot. */
  floorOilMarks():readonly Omit<OilMark,'fighterId'>[]{return this.marks.map(m=>({...m,point:[...m.point] as Vec3}));}
  snapshot():UnitRigSnapshot{
-  const limbs=this.unit.limbs.availability(this.active),support=analyzeSupport(this.parts.map(p=>this.unit.anatomy.get(p.id)?.collider?physicalCapsule(p):p),this.ground);
+  const limbs=this.unit.limbs.availability(this.active),support=analyzeSupport(this.hasIndependentColliders?this.parts.map(p=>this.unit.anatomy.get(p.id)?.collider?physicalCapsule(p):p):this.parts,this.ground);
   const contacts=new Set(support.contacts.map(c=>c.segmentId));
   const planted=limbs.filter(l=>l.support&&l.source!==null&&contacts.has(l.source)).map(l=>l.id);
   return {tick:this.tick,segments:this.parts,health:this.health.snapshot(),oil:this.oil.snapshot(),limbs,support,planted,emitted:this.emitted,walk:this.walker?.snapshot()??null};
