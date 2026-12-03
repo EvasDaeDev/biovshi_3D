@@ -1,3 +1,4 @@
+import {withPublishedSockets} from '../core/dist/session/published-unit.js';
 import {loadPublishedUnit,mergePublishedPoses,applyPublishedDimensions} from './published-units.js';
 import {addRangeNumber} from './editor-number.js';
 import {createParentOverlay,parentRelation} from './editor-parent-link.js';
@@ -270,8 +271,12 @@ function renderPose(){
  actor.updateMatrixWorld(true);
  // The same T-pose mounts used by the game apply once to every non-T slot.
  // Keep this translation out of serialized pose offsets and gizmo edits.
- if(!reference&&poseSelect.value!=='tPose'){
-  const canonical=compileSlot(parts).pose,fit=fitSharedAnatomy([...canonical.values()],compileSharedAnatomy(data.slots.tPose??defaults.tPose));
+ if(!reference&&(poseSelect.value!=='tPose'||publication)){
+  const canonical=compileSlot(parts).pose;
+  let dimensions=compileSharedAnatomy(data.slots.tPose??defaults.tPose);
+  if(poseSelect.value==='tPose')dimensions=new Map([...dimensions].map(([id,{offset,...spec}])=>[id,spec]));
+  if(publication)dimensions=withPublishedSockets(dimensions,publication.unit,publication.stock)??dimensions;
+  const fit=fitSharedAnatomy([...canonical.values()],dimensions);
   const shifts=new Map(fit.map(p=>[p.id,new THREE.Vector3(...p.a).sub(new THREE.Vector3(...canonical.get(p.id).a)).multiplyScalar(PATIENT_SCALE)]));
   for(const [id,node] of nodes){
    const delta=shifts.get(id)?.clone()??new THREE.Vector3();

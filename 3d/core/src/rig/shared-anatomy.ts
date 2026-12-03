@@ -1,12 +1,14 @@
 import type {PhysicsSegmentPose,Vec3} from '../types.js';
 import {STANDARD_TRANSFORMS} from './standard-transforms.js';
-import {attachmentPoint} from './transform-graph.js';
+import {attachmentPoint,type TransformLink} from './transform-graph.js';
 import type {PoseSegment} from './pose-editor.js';
 
 export interface SegmentDimensions {
  readonly length:number;
  readonly radius:number;
  readonly offset?:Vec3;
+ /** Relative anatomical socket edit, in the live parent frame. */
+ readonly socket?:{readonly from:TransformLink;readonly to:TransformLink};
  readonly collider?:{readonly length?:number;readonly radius?:number};
 }
 export type SharedAnatomy=ReadonlyMap<string,SegmentDimensions>;
@@ -50,9 +52,14 @@ export function fitSharedAnatomy(pose:readonly PhysicsSegmentPose[],anatomy:Shar
  const across=thorax[0]*lateral[0]+thorax[1]*lateral[1]+thorax[2]*lateral[2];
  const bodyUp=unit(sub(thorax,mul(lateral,across)),[0,1,0]);
  for(const part of pose){
-  const spec=anatomy.get(part.id),link=transforms.get(part.id),parent=link?.parent;
+  const spec=anatomy.get(part.id),link=spec?.socket?.from??transforms.get(part.id),parent=link?.parent;
   const from=parent?old.get(parent):undefined,to=parent?next.get(parent):undefined;
   let offset=link&&from&&to&&from!==to?sub(attachmentPoint(to,link),attachmentPoint(from,link)):null;
+  if(spec?.socket&&to){
+   const forward=unit(cross(lateral,bodyUp),[0,0,1]);
+   const delta=sub(attachmentPoint(to,spec.socket.to,forward),attachmentPoint(to,spec.socket.from,forward));
+   offset=add(offset??[0,0,0],delta);
+  }
   if(spec?.offset){
    const up=part.id==='head'&&from?unit(sub(from.b,from.a),bodyUp):bodyUp;
    const forward=unit(cross(lateral,up),[0,0,1]);

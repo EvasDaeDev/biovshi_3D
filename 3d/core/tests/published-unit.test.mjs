@@ -1,3 +1,5 @@
+import {fitSharedAnatomy} from '../dist/rig/shared-anatomy.js';
+import {withPublishedSockets} from '../dist/session/published-unit.js';
 import {relocateLimbAnchor} from '../dist/session/limb-attachment.js';
 import {reparentUnitSegment} from '../../lab-next/unit-authoring.js';
 import {PublishedCombatPolicy} from '../dist/combat/published-combat-policy.js';
@@ -97,5 +99,23 @@ test('additional limb root can move to another spine segment with both graphs an
   c.initialize({...cfg,fighters:resolved.fighters,patientPoses:resolved.patientPoses});
   for(let i=0;i<60;i++)c.step(FIXED_DT,{commands:[]});
   assert.equal(c.getSnapshot().rigSegments[1].length,28);
+ }finally{c.dispose();}
+});
+
+test('native shoulder socket moves the whole arm in the current parent frame, not its length',()=>{
+ const stock=publishedBaseline('basic'),doc=structuredClone(stock.document),id='L.upperArm';
+ doc.transforms.find(p=>p.id===id).offset=[0,.12,0];
+ const publication=compilePublishedUnit('basic',{schemaVersion:1,unitType:'basic',anatomy:doc,behavior:DEFAULT_UNIT_COMBAT_PROFILE,poses});
+ const rig=stock.joints.solve([0,0,0]).segments;
+ const fit=fitSharedAnatomy(rig,withPublishedSockets(undefined,publication.unit,stock));
+ const before=new Map(rig.map(p=>[p.id,p])),after=new Map(fit.map(p=>[p.id,p]));
+ const delta=p=>after.get(p).a.map((v,i)=>v-before.get(p).a[i]);
+ for(const part of ['L.upperArm','L.lowerArm','L.hand'])assert.ok(Math.abs(delta(part)[0]-.12)<1e-8,part);
+ assert.deepEqual(after.get('R.upperArm'),before.get('R.upperArm'));
+ const cfg=createAuthoredCombatConfig(7,ring,2),c=new LabSimulationCore();try{
+  const resolved=resolvePublishedRound(cfg,poses,{getPublished:type=>type==='basic'?publication:null}, {getItem:()=>null},'stock',PATIENT_SCALE);
+  c.initialize({...cfg,fighters:resolved.fighters,patientPoses:resolved.patientPoses});
+  for(let i=0;i<60;i++)c.step(FIXED_DT,{commands:[]});
+  assert.ok(c.getSnapshot().rigSegments.flat().every(p=>[...p.a,...p.b].every(Number.isFinite)));
  }finally{c.dispose();}
 });

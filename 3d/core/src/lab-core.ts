@@ -1,5 +1,5 @@
 import {PublishedCombatPolicy} from './combat/published-combat-policy.js';
-import {publishedBaseline,publishedSpine,validatePublishedAnatomy,type PublishedType} from './session/published-unit.js';
+import {publishedBaseline,publishedSpine,validatePublishedAnatomy,withPublishedSockets,type PublishedType} from './session/published-unit.js';
 import {multiStrikeSupported} from './combat/multi-leg-strike.js';
 import {compileExtensionPose,extensionFootOffsets} from './rig/extension-pose.js';
 import {compileMultiSupport,mountMultiLegs,availableSupports,groundMultiBody} from './rig/multi-support.js';
@@ -163,9 +163,13 @@ export class LabSimulationCore implements SimulationCore {
         throw new RangeError('Invalid transform');
       if (new Set(f.segmentIds).size !== f.segmentIds.length || f.segmentIds.some(s => !s))
         throw new RangeError('Invalid segment IDs');
-      const motion=resolveMotion(f);
+      let motion=resolveMotion(f);
       let published=f.publishedAnatomy?publishedCache.get(f.publishedAnatomy):undefined;
       if(f.publishedAnatomy&&!published){published=validatePublishedAnatomy(f.publishedAnatomy,publishedBaseline((f.bossTactics?f.unitType:'basic') as PublishedType,f.spineExtension));publishedCache.set(f.publishedAnatomy,published);}
+      if(published&&motion.authored){
+       const anatomy=withPublishedSockets(motion.authored.anatomy,published,publishedBaseline((f.bossTactics?f.unitType:'basic') as PublishedType,f.spineExtension));
+       if(anatomy!==motion.authored.anatomy&&anatomy)motion={...motion,authored:{...motion.authored,anatomy}};
+      }
       if(published&&(!motion.authored?.stalk||!config.combatEnabled||!config.tacticalCombat||config.labContactFracture))throw Error('Published anatomy requires native P4 combat');
       const stockSpine=f.spineExtension&&f.unitAnatomy?compileSpineExtension(f.unitAnatomy,f.spineExtension):undefined;
       const spine=stockSpine&&published?publishedSpine(stockSpine,published):stockSpine;

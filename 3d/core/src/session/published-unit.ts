@@ -1,3 +1,4 @@
+import type {SharedAnatomy,SegmentDimensions} from '../rig/shared-anatomy.js';
 import {relocateLimbAnchor} from './limb-attachment.js';
 import {compileUnitAnatomy,type CompiledUnitAnatomy} from './unit-anatomy.js';
 import {compileBossVariant,type BossVariantSpec} from './boss-variant.js';
@@ -22,6 +23,7 @@ function equal(a:unknown,b:unknown):boolean{
  const x=a as Record<string,unknown>,y=b as Record<string,unknown>;
  return Object.keys(x).length===Object.keys(y).length&&Object.keys(x).every(k=>Object.hasOwn(y,k)&&equal(x[k],y[k]));
 }
+const editableSocket=(id:string)=>id==='neck'||id==='head'||/^[LR]\\.upperArm$/.test(id);
 function reject(id:string,field:string):never{throw Error('P4 publication: '+id+' / '+field+' — unsupported by native combat');}
 export function publishedBaseline(type:PublishedType,spec?:BossVariantSpec):CompiledUnitAnatomy{
  return type==='basic'?standardUnit('basic'):compileBossVariant(type,spec);
@@ -47,10 +49,11 @@ export function validatePublishedAnatomy(raw:unknown,stock:CompiledUnitAnatomy):
   if((p.nominalLength===0)!==(old.nominalLength===0))reject(p.id,'point/axis topology');
   const extraLimb=/^[LR]\.(arm|leg)\.2\./.test(p.id),root=/^[LR]\.(arm|leg)\.2\.(upperArm|upperLeg)$/.test(p.id);
   const sameSocket=link.parentT===before.parentT&&link.childT===before.childT&&equal(link.offset??[0,0,0],before.offset??[0,0,0]);
-  if(!root&&!sameSocket||root&&link.childT!==before.childT)reject(p.id,'attachment (only extra limb root supports custom sockets)');
+  if(!root&&!editableSocket(p.id)&&!sameSocket|| (root||editableSocket(p.id))&&link.childT!==before.childT)reject(p.id,'attachment (native socket or child pivot not supported)');
   const joint=unit.joints.get(p.id)!,oldJoint=stock.joints.get(p.id)!;
   if(!extraLimb&&(p.id.startsWith('abdomen.ext.')?!equal(joint.bind,oldJoint.bind):!equal(joint,oldJoint)))reject(p.id,'bind/limits (native P4 joints)');
-  if(!equal(unit.damage.get(p.id)!.sever,topology.damage.get(p.id)!.sever)||unit.damage.isVital(p.id)!==stock.damage.isVital(p.id)||unit.damage.isFailure(p.id)!==stock.damage.isFailure(p.id))reject(p.id,'damage topology');
+  const cut=unit.damage.get(p.id)!.sever,expectedCut=topology.damage.get(p.id)!.sever;
+  if(cut[0]!==expectedCut[0]||cut.length!==expectedCut.length||cut.some(id=>!expectedCut.includes(id))||unit.damage.isVital(p.id)!==stock.damage.isVital(p.id)||unit.damage.isFailure(p.id)!==stock.damage.isFailure(p.id))reject(p.id,'damage topology');
  }
  if(unit.damage.criticalDamage!==stock.damage.criticalDamage)reject(b.id,'critical damage');
  const arms=a.limbs.filter(l=>l.role==='arm').length>2,legs=a.limbs.filter(l=>l.role==='leg').length>2;
@@ -91,3 +94,20 @@ export function compilePublishedUnit(type:PublishedType,value:unknown,spec?:Boss
  return {stock,unit,behavior,poses,extensionPoses};
 }
 export type PublishedUnit=ReturnType<typeof compilePublishedUnit>;
+
+/** Native P4's author offsets stay intact. Apply additional shoulder,
+ * neck and head attachment edits as a relative delta on the current
+ * parent bone, not as a second global pose or a fixed world translation.
+ * Changes to the child's own pivot or lower-body IK remain gated. */
+export function withPublishedSockets(anatomy:SharedAnatomy|undefined,unit:CompiledUnitAnatomy,stock:CompiledUnitAnatomy):SharedAnatomy|undefined{
+ let next:Map<string,SegmentDimensions>|undefined;
+ for(const id of unit.transforms.order){
+  if(!editableSocket(id))continue;
+  const from=stock.transforms.get(id)!,to=unit.transforms.get(id)!;
+  if(from.parentT===to.parentT&&equal(from.offset??[0,0,0],to.offset??[0,0,0]))continue;
+  next??=new Map(anatomy);
+  const old=next.get(id),part=unit.anatomy.get(id)!;
+  next.set(id,{...(old??{length:part.nominalLength,radius:part.radius}),socket:{from,to}});
+ }
+ return next??anatomy;
+}
