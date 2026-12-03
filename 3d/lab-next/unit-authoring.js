@@ -1,3 +1,4 @@
+import {relocateLimbAnchor} from '../core/dist/session/limb-attachment.js';
 import {compileUnitAnatomy} from '../core/dist/session/unit-anatomy.js';
 import {compileUnitCombatProfile} from '../core/dist/combat/unit-combat-profile.js';
 /** No persistence or mutation of the loaded catalog: validate a copy before
@@ -49,7 +50,9 @@ export function exportUnitDraft(anatomy,behavior){
 /** Change the two parent graphs explicitly. A functional limb's continuity
  * is enforced by compileUnitAnatomy, not silently rewritten. */
 export function reparentUnitSegment(document,id,damageParent,transformParent,parentT,childT){
- const next=structuredClone(document),part=next.segments.find(p=>p.id===id),link=next.transforms.find(p=>p.id===id);
+ const limb=document.limbs.find(l=>l.chain[0]===id);
+ if(limb&&damageParent!==transformParent)throw Error('Корень конечности требует общего родителя в обоих графах');
+ const next=structuredClone(limb&&limb.anchor!==transformParent?relocateLimbAnchor(document,limb.id,transformParent):document),part=next.segments.find(p=>p.id===id),link=next.transforms.find(p=>p.id===id);
  if(!part||!link||part.parent===null||link.parent===null||!next.segments.some(p=>p.id===damageParent)||!next.segments.some(p=>p.id===transformParent)||![parentT,childT].every(Number.isFinite))throw Error('Недопустимое крепление');
  part.parent=damageParent;Object.assign(link,{parent:transformParent,parentT,childT});
  return next;

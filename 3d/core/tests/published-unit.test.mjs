@@ -1,3 +1,5 @@
+import {relocateLimbAnchor} from '../dist/session/limb-attachment.js';
+import {reparentUnitSegment} from '../../lab-next/unit-authoring.js';
 import {PublishedCombatPolicy} from '../dist/combat/published-combat-policy.js';
 import {resolvePublishedRound} from '../../lab-next/published-units.js';
 import test from 'node:test';
@@ -74,4 +76,26 @@ test('published policy respects reserve hysteresis, decision interval and channe
  assert.ok(Math.abs(policy.score('leg',1,2)-.5)<1e-9);assert.ok(Math.abs(policy.score('arm',1,2)-.1)<1e-9);
  const two=new PublishedCombatPolicy({...DEFAULT_UNIT_COMBAT_PROFILE,maxChannels:3});
  assert.equal(two.allowsSecondary,true);
+});
+
+test('additional limb root can move to another spine segment with both graphs and cut rules',async()=>{
+ const type='boss-long_arms',catalog=await read('catalog.json'),spec=await read(catalog.units[type].p4Extension),stock=publishedBaseline(type,spec);
+ const limb=stock.limbs.get('L.arm.2'),anchor=spec.segments.find(p=>p.id!==limb.anchor).id;
+ const doc=reparentUnitSegment(stock.document,limb.chain[0],anchor,anchor,.4,0);
+ const publication=compilePublishedUnit(type,{schemaVersion:1,unitType:type,anatomy:doc,behavior:DEFAULT_UNIT_COMBAT_PROFILE,poses},spec);
+ assert.equal(publication.unit.limbs.get(limb.id).anchor,anchor);
+ assert.equal(publication.unit.transforms.get(limb.chain[0]).parent,anchor);
+ assert.equal(publication.unit.anatomy.get(limb.chain[0]).parent,anchor);
+ for(const p of stock.anatomy.segments){
+  if(limb.chain.includes(p.id))continue;
+  const cut=publication.unit.damage.get(p.id).sever;
+  assert.equal(cut.includes(anchor),limb.chain.every(id=>cut.includes(id)),p.id);
+ }
+ const cfg=createAuthoredCombatConfig(7,ring,2),roster=await loadP4BossRoster(async p=>p==='catalog.json'?{...catalog,published:{[type]:type+'/published.json'}}:p===type+'/published.json'?{schemaVersion:1,unitType:type,anatomy:doc,behavior:DEFAULT_UNIT_COMBAT_PROFILE,poses}:read(p));
+ const resolved=resolvePublishedRound({...cfg,fighters:[cfg.fighters[0],roster.fighter(cfg.fighters[1],cfg.patientScale,type)]},poses,roster,{getItem:()=>null},'stock',PATIENT_SCALE);
+ const c=new LabSimulationCore();try{
+  c.initialize({...cfg,fighters:resolved.fighters,patientPoses:resolved.patientPoses});
+  for(let i=0;i<60;i++)c.step(FIXED_DT,{commands:[]});
+  assert.equal(c.getSnapshot().rigSegments[1].length,28);
+ }finally{c.dispose();}
 });

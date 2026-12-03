@@ -1,3 +1,4 @@
+import {relocateLimbAnchor} from './limb-attachment.js';
 import {compileUnitAnatomy,type CompiledUnitAnatomy} from './unit-anatomy.js';
 import {compileBossVariant,type BossVariantSpec} from './boss-variant.js';
 import {standardUnit} from './standard-unit.js';
@@ -28,11 +29,20 @@ export function publishedBaseline(type:PublishedType,spec?:BossVariantSpec):Comp
 /** Keep the admitted controller and damage graph. Reject unsupported edits. */
 export function validatePublishedAnatomy(raw:unknown,stock:CompiledUnitAnatomy):CompiledUnitAnatomy{
  const unit=compileUnitAnatomy(raw),a=unit.document,b=stock.document;
+ let expected=b;
+ for(const limb of a.limbs){
+  const old=stock.limbs.get(limb.id);
+  if(old&&old.anchor!==limb.anchor){
+   if(!/^[LR]\\.(arm|leg)\\.2$/.test(limb.id)||!limb.anchor.startsWith('abdomen.ext.')||!stock.anatomy.get(limb.anchor))reject(limb.id,'unsupported new anchor');
+   expected=relocateLimbAnchor(expected,limb.id,limb.anchor);
+  }
+ }
+ const topology=expected===b?stock:compileUnitAnatomy(expected);
  if(a.id!==b.id||a.model!==b.model||a.eyes!==b.eyes)reject(b.id,'identity');
  if(a.segments.length!==b.segments.length||a.segments.some(p=>!stock.anatomy.get(p.id)))reject(b.id,'segment IDs');
- if(!equal(a.limbs,b.limbs))reject(b.id,'limb layout');
+ if(!equal(a.limbs,topology.document.limbs))reject(b.id,'limb layout');
  for(const p of a.segments){
-  const old=stock.anatomy.get(p.id)!,link=unit.transforms.get(p.id)!,before=stock.transforms.get(p.id)!;
+  const old=topology.anatomy.get(p.id)!,link=unit.transforms.get(p.id)!,before=topology.transforms.get(p.id)!;
   if(p.parent!==old.parent||p.protected!==old.protected||link.parent!==before.parent)reject(p.id,'topology');
   if((p.nominalLength===0)!==(old.nominalLength===0))reject(p.id,'point/axis topology');
   const extraLimb=/^[LR]\.(arm|leg)\.2\./.test(p.id),root=/^[LR]\.(arm|leg)\.2\.(upperArm|upperLeg)$/.test(p.id);
@@ -40,7 +50,7 @@ export function validatePublishedAnatomy(raw:unknown,stock:CompiledUnitAnatomy):
   if(!root&&!sameSocket||root&&link.childT!==before.childT)reject(p.id,'attachment (only extra limb root supports custom sockets)');
   const joint=unit.joints.get(p.id)!,oldJoint=stock.joints.get(p.id)!;
   if(!extraLimb&&(p.id.startsWith('abdomen.ext.')?!equal(joint.bind,oldJoint.bind):!equal(joint,oldJoint)))reject(p.id,'bind/limits (native P4 joints)');
-  if(!equal(unit.damage.get(p.id)!.sever,stock.damage.get(p.id)!.sever)||unit.damage.isVital(p.id)!==stock.damage.isVital(p.id)||unit.damage.isFailure(p.id)!==stock.damage.isFailure(p.id))reject(p.id,'damage topology');
+  if(!equal(unit.damage.get(p.id)!.sever,topology.damage.get(p.id)!.sever)||unit.damage.isVital(p.id)!==stock.damage.isVital(p.id)||unit.damage.isFailure(p.id)!==stock.damage.isFailure(p.id))reject(p.id,'damage topology');
  }
  if(unit.damage.criticalDamage!==stock.damage.criticalDamage)reject(b.id,'critical damage');
  const arms=a.limbs.filter(l=>l.role==='arm').length>2,legs=a.limbs.filter(l=>l.role==='leg').length>2;
