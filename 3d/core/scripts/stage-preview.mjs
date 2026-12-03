@@ -16,13 +16,14 @@ await cp(resolve(repo,'3d/lab-next'),lab,{recursive:true});
 // Checked-in publication packages are the public source of truth. Discover
 // them without a second catalog edit and validate before release hashing.
 const unitDir=resolve(lab,'units'),unitCatalog=JSON.parse(await readFile(resolve(unitDir,'catalog.json'),'utf8'));
+unitCatalog.published={};
 for(const type of PUBLISHED_TYPES){
  const path=type+'/published.json';let raw;
  try{raw=JSON.parse(await readFile(resolve(unitDir,path),'utf8'));}catch(error){if(error.code==='ENOENT')continue;throw error;}
  const entry=unitCatalog.units[type]??{model:UNIT_MODELS[type]};
  const spec=entry.p4Extension?JSON.parse(await readFile(resolve(unitDir,entry.p4Extension),'utf8')):undefined;
  compilePublishedUnit(type,raw,spec);
- unitCatalog.units[type]={...entry,published:path};
+ unitCatalog.published[type]=path;
  console.log('Published unit validated:',type,path);
 }
 await writeFile(resolve(unitDir,'catalog.json'),JSON.stringify(unitCatalog,null,2)+'\n');

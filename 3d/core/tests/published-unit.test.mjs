@@ -1,3 +1,4 @@
+import {resolvePublishedRound} from '../../lab-next/published-units.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -19,7 +20,9 @@ test('published ordinary unit changes physical capsule and HP without localStora
  assert.equal(fitted.slots.tPose.find(p=>p.id==='L.upperArm').collider.radius,.15*PATIENT_SCALE);
  const c=new LabSimulationCore(),cfg=createAuthoredCombatConfig(7,ring,2);
  try{
-  c.initialize({...cfg,fighters:cfg.fighters.map((f,i)=>i===0?{...f,publishedAnatomy:anatomy,patientPoses:fitted}:f)});
+  const storage={getItem(){throw Error('Published defaults must not read localStorage');}};
+  const resolved=resolvePublishedRound(cfg,poses,{getPublished:type=>type==='basic'?publication:null},storage,null,PATIENT_SCALE);
+  c.initialize({...cfg,fighters:resolved.fighters,patientPoses:resolved.patientPoses});
   c.step(FIXED_DT,{commands:[]});const s=c.getSnapshot(),p=s.rigSegments[0].find(p=>p.id==='L.upperArm');
   assert.ok(Math.abs(p.collider.radius-.15*cfg.patientScale)<1e-8);
   assert.equal(s.health[0].segments.find(p=>p.id==='L.upperArm').maxHp,8);
@@ -31,16 +34,29 @@ test('published extended boss loads through catalog, validates extensions, rejec
  const packet={schemaVersion:1,unitType:type,anatomy,behavior:DEFAULT_UNIT_COMBAT_PROFILE,poses,extensionPoses:{schemaVersion:1,unitType:type,slots:{stance:{'abdomen.ext.1':[.1,0,0]}}}};
  const publication=compilePublishedUnit(type,packet,spec);
  assert.equal(publication.unit.anatomy.get('L.arm.2.lowerArm').collider.radius,.12);
- catalog.units[type].published=type+'/published.json';
- const roster=await loadP4BossRoster(p=>p==='catalog.json'?catalog:p===catalog.units[type].published?packet:read(p));
+ catalog.published={[type]:type+'/published.json'};
+ const roster=await loadP4BossRoster(p=>p==='catalog.json'?catalog:p===catalog.published[type]?packet:read(p));
  assert.equal(roster.getPublished(type).unit.document.id,type);
  const cfg=createAuthoredCombatConfig(7,ring,2),boss=roster.fighter(cfg.fighters[1],cfg.patientScale,type);
  const c=new LabSimulationCore();
  try{
-  c.initialize({...cfg,fighters:[cfg.fighters[0],{...boss,publishedAnatomy:anatomy,patientPoses:withPublishedDimensions(poses,publication.unit,stock),extensionPoses:publication.extensionPoses}]});
+  const resolved=resolvePublishedRound({...cfg,fighters:[cfg.fighters[0],boss]},poses,roster,{getItem:()=>null},'stock',PATIENT_SCALE);
+  assert.deepEqual(resolved.fighters[1].extensionPoses,publication.extensionPoses);
+  c.initialize({...cfg,fighters:resolved.fighters,patientPoses:resolved.patientPoses});
   c.step(FIXED_DT,{commands:[]});assert.equal(c.getSnapshot().rigSegments[1].length,28);
   assert.ok(Math.abs(c.getSnapshot().rigSegments[1].find(p=>p.id==='L.arm.2.lowerArm').collider.radius-.12*boss.patientScale)<1e-8);
  }finally{c.dispose();}
  const bad=structuredClone(packet);bad.anatomy.joints.find(p=>p.id==='L.upperArm').bind[0]+=.1;
  assert.throws(()=>compilePublishedUnit(type,bad,spec),/bind\/limits/);
+});
+
+test('published poses are public defaults; local override is explicitly opt-in',()=>{
+ const stock=publishedBaseline('basic'),anatomy=structuredClone(stock.document),custom=structuredClone(poses);
+ custom.slots.punch.find(p=>p.id==='R.upperArm').rotation=[.3,0,0];
+ const publication=compilePublishedUnit('basic',{schemaVersion:1,unitType:'basic',anatomy,behavior:DEFAULT_UNIT_COMBAT_PROFILE,poses:custom});
+ const roster={getPublished:type=>type==='basic'?publication:null},cfg=createAuthoredCombatConfig(7,ring,2),draft=structuredClone(poses);
+ draft.slots.punch.find(p=>p.id==='R.upperArm').rotation=[.6,0,0];
+ const storage={getItem:()=>JSON.stringify(draft)};
+ const rotation=mode=>resolvePublishedRound(cfg,poses,roster,storage,mode,PATIENT_SCALE).patientPoses.slots.punch.find(p=>p.id==='R.upperArm').rotation;
+ assert.deepEqual(rotation(null),[.3,0,0]);assert.deepEqual(rotation('stock'),[.3,0,0]);assert.deepEqual(rotation('local'),[.6,0,0]);
 });

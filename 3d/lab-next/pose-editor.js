@@ -75,7 +75,7 @@ const record=(before)=>history.record(before,snapshot());
 const [defaults,portraits,patientModel]=await Promise.all([loadDefaults().catch(error=>{
  status.textContent=error.message;
  throw error;
-}),loadPatientPortraits(),boss?loadEditorUnitModel(boss.unit):loadPatientModel()]);
+}),loadPatientPortraits(),boss?loadEditorUnitModel(boss.unit):publication?loadEditorUnitModel(publication.unit):loadPatientModel()]);
 const previewPortrait=portraits.values().next().value;
 const source=()=>data.slots[poseSelect.value]??defaults[poseSelect.value];
 const current=()=>useSharedAnatomy(source(),data.slots.tPose??defaults.tPose);
@@ -246,8 +246,10 @@ function renderPose(){
   if(!reference){
    const modelFrame=patientModel?patientSegmentFrame(part,pose,0,head):frame;
    const palette=part.id===segmentSelect.value?selected:primary;
-   const visual=patientModel?patientModel.create(part.id,part.radius,modelFrame.length,palette,previewPortrait)
-    :createSegmentVisual(part.id,part.radius,frame.length,palette,previewPortrait);
+   const vd=publication?.unit.document.visualDimensions?.[part.id],key=publication?.unit.document.meshKeys?.[part.id]??part.id;
+   const vr=vd?vd.radius*PATIENT_SCALE:part.radius,vl=vd?vd.length*PATIENT_SCALE:modelFrame.length;
+   const visual=patientModel?.has(key)?patientModel.create(part.id,vr,vl,palette,previewPortrait,key)
+    :createSegmentVisual(part.id,vr,vd?vl:frame.length,patientModel?palette.clone():palette,previewPortrait);
    patientVisuals.push(visual);
    visual.position.copy(vector(modelFrame.center)).sub(anchor).add(bind);
    visual.quaternion.setFromRotationMatrix(orientation(modelFrame));
@@ -298,9 +300,11 @@ function renderPose(){
    actor.add(mount);parent.attach(mount);mount.add(joint);joint.userData.id=id;joint.userData.radius=part.radius;
    joint.userData.endpoints=[joint.worldToLocal(vector(part.a)),joint.worldToLocal(vector(part.b))];extraNodes.set(id,joint);
    const key=boss.unit.document.meshKeys?.[id]??id,palette=id===segmentSelect.value?selected:primary;
-   const visual=patientModel?.has(key)?patientModel.create(id,part.radius,frame.length,palette,previewPortrait,key):createSegmentVisual(id,part.radius,frame.length,patientModel?palette.clone():palette,previewPortrait);
+   const vd=publication?.unit.document.visualDimensions?.[id],vr=vd?vd.radius*PATIENT_SCALE:part.radius,vl=vd?vd.length*PATIENT_SCALE:frame.length;
+   const visual=patientModel?.has(key)?patientModel.create(id,vr,vl,palette,previewPortrait,key):createSegmentVisual(id,vr,vl,patientModel?palette.clone():palette,previewPortrait);
    visual.position.set(...frame.center);visual.quaternion.setFromRotationMatrix(orient(frame));visual.visible=showGeometry.checked;actor.add(visual);joint.attach(visual);patientVisuals.push(visual);pickable.push(...visual.children);
-   const shape=frame.length>1e-8?new THREE.CapsuleGeometry(part.radius,frame.length,5,12):new THREE.SphereGeometry(part.radius,12,10);
+   const cap=publication?.unit.anatomy.get(id)?.collider,cr=cap?cap.radius*PATIENT_SCALE:part.radius,cl=cap?cap.length*PATIENT_SCALE:frame.length;
+   const shape=cl>1e-8?new THREE.CapsuleGeometry(cr,cl,5,12):new THREE.SphereGeometry(cr,12,10);
    const outline=new THREE.LineSegments(new THREE.WireframeGeometry(shape),id===segmentSelect.value?selectedCollider:colliderMaterial);shape.dispose();
    outline.position.set(...frame.center);outline.quaternion.setFromRotationMatrix(orient(frame));outline.visible=showColliders.checked;outline.renderOrder=2;outline.userData.segment=id;actor.add(outline);joint.attach(outline);outlines.push(outline);pickable.push(outline);
    const line=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([vector(part.a),vector(part.b)]),new THREE.LineBasicMaterial({color:0xffbc72,depthTest:false}));

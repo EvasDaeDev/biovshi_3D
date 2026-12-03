@@ -1,4 +1,4 @@
-import {mergePublishedPoses,applyPublishedDimensions} from './published-units.js';
+import {resolvePublishedRound} from './published-units.js';
 import {P4_BOSS_TYPES,P4_BOSS_TEST_TYPES,loadP4BossRoster,bossMeshKey} from './p4-boss-roster.js';
 import {compileUnitAnatomy} from '../core/dist/session/unit-anatomy.js';
 import {BattlefieldAudio} from './footstep-audio.js';
@@ -21,7 +21,6 @@ import {loadUnitModels,disposePatientVisual,paintModel} from './patient-model.js
 import {assignPatientPortraits,loadPatientPortraits} from './patient-portraits.js';
 import {unitIdentity,isUnitType,isBossUnit,bossName} from '../core/dist/session/unit-visual.js';
 import {UnitNameplates} from './unit-nameplates.js';
-import {roundPatientPoses,bossPoseOverrides} from './pose-draft.js';
 import {VISION} from '../core/dist/combat/perception.js';
 import {PATIENT_SCALE} from '../core/dist/rig/patient-scale.js';
 import {advanceCombatStep} from './combat-step.js';
@@ -395,22 +394,11 @@ function reset(savedFloor=null,surface=null){try{if(frameRequest)cancelAnimation
   scene.remove(mesh);disposePatientVisual(mesh);meshes.delete(key);
  }
  const defaults=config.location?.patientPoses??authoredLocations.ring.patientPoses;
- const stockPoses=query.get('poses')==='stock',storage={getItem:key=>window.localStorage.getItem(key)};
- const native=!!config.location&&config.combatEnabled===true&&config.tacticalCombat===true&&!config.labContactFracture;
- const basic=native?bossRoster.getPublished('basic'):null,baseDefaults=mergePublishedPoses(defaults,basic);
- const patientPoses=applyPublishedDimensions(stockPoses?baseDefaults:roundPatientPoses(baseDefaults,storage),basic);
- roundPublished=new Map();
- const fighters=config.fighters.map(f=>{
-  const release=native?(f.bossTactics?bossRoster.getPublished(f.unitType):!f.unitAnatomy?basic:null):null;
-  const bossDefaults=mergePublishedPoses(defaults,release);
-  const local=f.bossTactics&&!stockPoses?bossPoseOverrides(bossDefaults,storage,f.unitType,f.spineExtension?bossRoster.get(f.unitType)?.anatomy:null):{};
-  if(!release)return {...f,...local};
-  const scale=f.patientScale??PATIENT_SCALE;
-  roundPublished.set(f.id,{...release,scale});roundAnatomies.set(f.id,release.unit);
-  const poses=f.bossTactics?applyPublishedDimensions(local.patientPoses??bossDefaults,release):patientPoses;
-  const extension=local.extensionPoses??release.extensionPoses;
-  return {...f,...local,publishedAnatomy:release.unit.document,patientPoses:poses,...(f.spineExtension&&extension?{extensionPoses:extension}:{})};
- });
+ const storage={getItem:key=>window.localStorage.getItem(key)};
+ const {fighters,patientPoses,publications}=resolvePublishedRound(config,defaults,bossRoster,storage,query.get('poses'),PATIENT_SCALE);
+ roundPublished=publications;
+ for(const [id,release] of publications)roundAnatomies.set(id,release.unit);
+
  debris.reset(config.walls??[],savedFloor,floorArenaId(),config.location??null,config.gradedSurface??[],roundAnatomies);oilMarks.reset();archiveVisuals();for(const m of wallMeshes){scene.remove(m);m.geometry.dispose();}wallMeshes.length=0;
  for(const tri of config.gradedSurface??[]){
   const geo=new THREE.BufferGeometry(),p=new Float32Array(tri.flatMap(v=>v));
