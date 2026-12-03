@@ -23,7 +23,7 @@ function equal(a:unknown,b:unknown):boolean{
  const x=a as Record<string,unknown>,y=b as Record<string,unknown>;
  return Object.keys(x).length===Object.keys(y).length&&Object.keys(x).every(k=>Object.hasOwn(y,k)&&equal(x[k],y[k]));
 }
-const editableSocket=(id:string)=>id==='neck'||id==='head'||/^[LR]\\.upperArm$/.test(id);
+const editableSocket=(id:string)=>id==='neck'||id==='head'||/^[LR]\.upperArm$/.test(id);
 function reject(id:string,field:string):never{throw Error('P4 publication: '+id+' / '+field+' — unsupported by native combat');}
 export function publishedBaseline(type:PublishedType,spec?:BossVariantSpec):CompiledUnitAnatomy{
  return type==='basic'?standardUnit('basic'):compileBossVariant(type,spec);
@@ -35,7 +35,7 @@ export function validatePublishedAnatomy(raw:unknown,stock:CompiledUnitAnatomy):
  for(const limb of a.limbs){
   const old=stock.limbs.get(limb.id);
   if(old&&old.anchor!==limb.anchor){
-   if(!/^[LR]\\.(arm|leg)\\.2$/.test(limb.id)||!limb.anchor.startsWith('abdomen.ext.')||!stock.anatomy.get(limb.anchor))reject(limb.id,'unsupported new anchor');
+   if(!/^[LR]\.(arm|leg)\.2$/.test(limb.id)||!limb.anchor.startsWith('abdomen.ext.')||!stock.anatomy.get(limb.anchor))reject(limb.id,'unsupported new anchor');
    expected=relocateLimbAnchor(expected,limb.id,limb.anchor);
   }
  }
