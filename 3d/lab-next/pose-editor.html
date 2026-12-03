@@ -7,15 +7,15 @@
  <link rel="stylesheet" href="./pose-editor.css">
  <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
-<body>
+<body><script>if(window.top===window&&!new URLSearchParams(location.search).has('standalone')){const target=new URL('./editor.html',location.href),query=new URLSearchParams(location.search);target.searchParams.set('tab','poses');target.searchParams.set('unit',query.get('unit')||'basic');if(query.has('pose'))target.searchParams.set('pose',query.get('pose'));location.replace(target.href);}</script>
  <header>
   <div><a href="./rig.html">ЭКЦЕПРИ 3D / Ринг</a><h1>Редактор пациента</h1></div>
-  <div class="actions"><label class="button" for="import">Импорт JSON</label><input id="import" type="file" accept=".json,application/json" hidden><button id="export">Экспорт JSON</button></div>
+  <a href="./editor.html?tab=anatomy">Анатомия</a>
  </header>
  <main>
   <section class="viewport" aria-label="Просмотр пациента">
    <div class="toolbar">
-    <label>Существо <select id="unit-pose-scope" disabled></select></label>
+    <label class="embedded-hide">Существо <select id="unit-pose-scope" disabled></select></label>
     <label>Поза <select disabled id="pose"></select></label>
     <div class="views">
      <button data-view="front">Спереди</button><button data-view="side">Сбоку</button><button data-view="perspective" aria-pressed="true">3/4</button>
@@ -30,7 +30,7 @@
    <div id="viewport" data-state="loading"></div>
    <p class="hint">ЛКМ — вращение / выбор сегмента. Shift+ЛКМ, СКМ или ПКМ — сдвиг. Колесо — масштаб.</p>
   </section>
-  <aside aria-label="Настройки редактора">
+  <aside aria-label="Настройки редактора"><div class="actions editor-imports"><label class="button" for="import">Импорт JSON</label><input id="import" type="file" accept=".json,application/json" hidden><button id="export">Экспорт JSON</button></div>
    <div class="settings-tabs" role="tablist" aria-label="Разделы редактора">
     <button disabled id="tab-anatomy" role="tab" aria-selected="true" aria-controls="panel-anatomy">Анатомия</button>
     <button disabled id="tab-effects" role="tab" aria-selected="false" aria-controls="panel-effects" tabindex="-1">Постэффекты</button>

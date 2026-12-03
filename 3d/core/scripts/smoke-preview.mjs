@@ -32,8 +32,28 @@ try{
  page.on('pageerror',e=>errors.push(String(e)));
  page.on('console',m=>{if(m.type()==='error'&&/WebGLProgram|Shader Error/.test(m.text()))errors.push(m.text());});
  await page.route('**/*',route=>{if(route.request().url().startsWith(base+'/')){if(route.request().resourceType()==='script')modules.push(route.request().url());return route.continue();}external.push(route.request().url());return route.abort();});
+ // Unified workspace keeps one visible editor, one entity selector and the projection while the sidebar scrolls.
+ await page.goto(base+'/3d/lab-next/editor.html?tab=anatomy&unit=boss-long_arms',{waitUntil:'domcontentloaded'});
+ const anatomyFrame=page.frameLocator('#editor-anatomy'),poseFrame=page.frameLocator('#editor-poses');
+ await anatomyFrame.locator('#rig-state[data-state=ready]').waitFor({timeout:45000});
+ await anatomyFrame.locator('#unit:enabled').waitFor({state:'attached'});
+ const scroll=await anatomyFrame.locator('aside').evaluate(el=>{const before=document.getElementById('viewport').getBoundingClientRect().top;el.scrollTop=500;return {before,after:document.getElementById('viewport').getBoundingClientRect().top,scroll:el.scrollTop};});
+ assert.ok(scroll.scroll>0);assert.equal(scroll.before,scroll.after);
+ await anatomyFrame.locator('#joint').selectOption('L.arm.2.lowerArm');
+ await anatomyFrame.locator('#translate').click();
+ assert.ok(await anatomyFrame.locator('#translate').isEnabled());
+ await anatomyFrame.locator('#mirror-edit').check();
+ await page.locator('#workspace-poses').click();
+ await poseFrame.locator('#viewport[data-state=ready]').waitFor({timeout:45000});
+ assert.equal(await poseFrame.locator('#viewport').getAttribute('data-segments'),'28');
+ assert.equal(await poseFrame.locator('#segment').inputValue(),'L.arm.2.lowerArm');
+ assert.ok(await poseFrame.locator('#mirror-edit').isChecked());
+ assert.equal(await page.locator('#editor-anatomy').isVisible(),false);
+ await page.locator('#workspace-anatomy').click();
+ assert.equal(await anatomyFrame.locator('#joint').inputValue(),'L.arm.2.lowerArm');
+ assert.equal(await page.locator('#editor-poses').isVisible(),false);
  // Corrected anatomy editor uses P4 topology and the production GLB templates.
- await page.goto(base+'/3d/lab-next/unit-rig.html?p4=1',{waitUntil:'domcontentloaded'});
+ await page.goto(base+'/3d/lab-next/unit-rig.html?p4=1&standalone=1',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>document.getElementById('rig-state')?.dataset.state==='ready'&&!document.getElementById('unit').disabled);
  assert.equal(await page.locator('#rig-state').getAttribute('data-segments'),'17');
  assert.ok(await page.locator('#model-preview').isChecked());
@@ -448,7 +468,7 @@ try{
   await page.waitForFunction(()=>{const d=document.getElementById('stats')?.dataset;return d?.state==='running'&&d.location==='ring'&&Number(d.tick)>3;},{},{timeout:45000});
   assert.equal(await page.locator('#stats').getAttribute('data-arena-geometry'),expectedRingGeometry);
   assert.equal(await page.locator('#stats').getAttribute('data-segment-geometry'),expectedGeometry);
-  await page.goto(base+'/3d/lab-next/pose-editor.html');
+  await page.goto(base+'/3d/lab-next/pose-editor.html?standalone=1');
   await page.waitForFunction(()=>document.getElementById('viewport')?.dataset.state==='ready',{},{timeout:45000});
   assert.equal(await page.locator('#viewport').getAttribute('data-segments'),'17');
   assert.equal(await page.locator('#viewport').getAttribute('data-geometry'),expectedGeometry);
@@ -1055,7 +1075,7 @@ try{
  assert.deepEqual(retained,{visuals:quickFloor.visuals,mounds:quickFloor.mounds,png:quickFloor.png});
  // The editor must render the actual selected P4 topology, not a 17-slot dummy.
  for(const [type,count] of [['boss-brute',17],['boss-long',20],['boss-arms',26],['boss-legs',26],['boss-long_arms',28],['boss-long_legs',28]]){
-  await page.goto(base+'/3d/lab-next/pose-editor.html?unit='+type+'&pose=stance',{waitUntil:'domcontentloaded'});
+  await page.goto(base+'/3d/lab-next/pose-editor.html?standalone=1&unit='+type+'&pose=stance',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>document.getElementById('viewport')?.dataset.state==='ready',{},{timeout:45000});
   assert.equal(await page.locator('#viewport').getAttribute('data-anatomy'),type);
   assert.equal(await page.locator('#viewport').getAttribute('data-segments'),String(count));
@@ -1069,7 +1089,7 @@ try{
  await page.locator('#undo').click();assert.equal(await angle.inputValue(),original);
  await page.locator('#redo').click();assert.ok(Math.abs(Number(await angle.inputValue())-Number(changed))<.001);
  await page.evaluate(()=>{localStorage.removeItem('eccepry:pose-editor:v1:boss-long_legs');localStorage.removeItem('eccepry:pose-editor:v1:boss-long_legs:extension');});
- await page.goto(base+'/3d/lab-next/pose-editor.html');
+ await page.goto(base+'/3d/lab-next/pose-editor.html?standalone=1');
  await page.waitForFunction(()=>document.getElementById('viewport')?.dataset.state==='ready',{},{timeout:45000});
   assert.equal(await page.locator('#viewport').getAttribute('data-segments'),'17');
  const editorViewport=page.locator('#viewport'),reference=page.locator('#reference-geometry');

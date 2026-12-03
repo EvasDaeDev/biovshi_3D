@@ -89,6 +89,7 @@ await cp(resolve(site,'3d/core/dist'),resolve(releaseDir,'core/dist'),{recursive
 const prefix='../../releases/'+release+'/3d/lab-next/';
 const rig=await readFile(resolve(lab,'rig.html'),'utf8');
 const editor=await readFile(resolve(lab,'pose-editor.html'),'utf8');
+const shell=await readFile(resolve(lab,'editor.html'),'utf8');
 const unitRig=await readFile(resolve(lab,'unit-rig.html'),'utf8');
 const unitDuel=await readFile(resolve(lab,'unit-duel.html'),'utf8');
 const mixedMatch=await readFile(resolve(lab,'mixed-match.html'),'utf8');
@@ -96,6 +97,7 @@ const play=await readFile(resolve(lab,'play.html'),'utf8');
 const tower=await readFile(resolve(lab,'tower.html'),'utf8');
 const map=await readFile(resolve(lab,'index.html'),'utf8');
 await writeFile(resolve(lab,'rig.html'),rig.replaceAll('./vendor/',prefix+'vendor/').replace('href="./audio-settings.css"','href="'+prefix+'audio-settings.css"').replace('href="./combat-hud.css"','href="'+prefix+'combat-hud.css"').replace("import('./rig.js')","import('"+prefix+"rig.js')").replace('data-build="dev"','data-build="'+release+'"'));
+await writeFile(resolve(lab,'editor.html'),shell.replace('src="./editor-shell.js"','src="'+prefix+'editor-shell.js"'));
 await writeFile(resolve(lab,'pose-editor.html'),editor.replaceAll('./vendor/',prefix+'vendor/').replace('src="./pose-editor.js"','src="'+prefix+'pose-editor.js"'));
 await writeFile(resolve(lab,'unit-rig.html'),unitRig.replaceAll('./vendor/',prefix+'vendor/').replace('src="./unit-rig.js"','src="'+prefix+'unit-rig.js"'));
 await writeFile(resolve(lab,'unit-duel.html'),unitDuel.replaceAll('./vendor/',prefix+'vendor/').replace('src="./unit-duel.js"','src="'+prefix+'unit-duel.js"'));

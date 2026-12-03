@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Редактор существ — ЭКЦЕПРИ 3D</title><link rel="stylesheet" href="./pose-editor.css"></head>
+<body class="editor-shell">
+<header><div><a href="../">ЭКЦЕПРИ 3D / Главное меню</a><h1>Редактор существ</h1></div>
+<div class="actions"><label>Существо <select id="editor-unit"><option value="basic">Обычный пациент</option><option value="boss-brute">Громила</option><option value="boss-long">Длиннотелый</option><option value="boss-arms">Многорукий</option><option value="boss-legs">Многоногий</option><option value="boss-long_arms">Длинный многорукий</option><option value="boss-long_legs">Длинный многоногий</option></select></label></div></header>
+<nav class="workspace-tabs" role="tablist" aria-label="Режим редактора"><button id="workspace-anatomy" role="tab" aria-controls="editor-anatomy">Анатомия</button><button id="workspace-poses" role="tab" aria-controls="editor-poses">Боевые позы</button><span id="editor-notice" role="status" class="hint"></span></nav>
+<section id="editor-panels"><iframe id="editor-anatomy" title="Анатомия" role="tabpanel" aria-labelledby="workspace-anatomy" hidden></iframe><iframe id="editor-poses" title="Боевые позы" role="tabpanel" aria-labelledby="workspace-poses" hidden></iframe></section>
+<script type="module" src="./editor-shell.js"></script></body></html>

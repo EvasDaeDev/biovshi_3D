@@ -42,5 +42,11 @@ export function createEditorViewport(T,element){
   element.addEventListener('wheel',e=>{e.preventDefault();if(blocked())return;distance=Math.max(1.5*scale,Math.min(10*scale,distance*Math.exp(e.deltaY*.001)));draw();},{passive:false});
   new ResizeObserver(()=>{renderer.setSize(Math.max(1,element.clientWidth),Math.max(1,element.clientHeight),false);draw();}).observe(element);
  }
- return {scene,renderer,camera,frame,bind,setView,setAzimuth(value){azimuth=value;flat=false;for(const button of views)button.setAttribute('aria-pressed','false');}};
+ function getState(){return {azimuth,elevation,zoom:distance/scale,flat,pan:pan.toArray().map(v=>v/scale),view:views.find(b=>b.getAttribute('aria-pressed')==='true')?.dataset.view??null};}
+ function setState(value){
+  if(!value||![value.azimuth,value.elevation,value.zoom,...(value.pan??[])].every(Number.isFinite)||value.pan?.length!==3)return;
+  azimuth=value.azimuth;elevation=Math.max(-1.3,Math.min(1.3,value.elevation));distance=Math.max(1.5,Math.min(10,value.zoom))*scale;flat=!!value.flat;
+  pan.set(...value.pan.map(v=>v*scale));for(const b of views)b.setAttribute('aria-pressed',String(b.dataset.view===value.view));
+ }
+ return {scene,renderer,camera,frame,bind,setView,getState,setState,setAzimuth(value){azimuth=value;flat=false;for(const button of views)button.setAttribute('aria-pressed','false');}};
 }
